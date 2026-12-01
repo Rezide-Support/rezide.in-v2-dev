@@ -201,9 +201,13 @@ export async function getCompareListings(ids: string[]): Promise<{ roomLabels: s
   };
   const [records, labels] = await Promise.all([
     loadRecords(),
-    api
-      .get<{ data?: { name?: string }[] }>("/repository/partitionLabel/")
-      .then((r) => (r.data.data ?? []).flatMap((l) => (l.name ? [l.name] : [])))
+    // The room-label master barely changes: shared by every visitor for an hour (it was read on every load).
+    pickerSearches
+      .get("partition-labels", 60 * 60_000, () =>
+        api
+          .get<{ data?: { name?: string }[] }>("/repository/partitionLabel/")
+          .then((r) => (r.data.data ?? []).flatMap((l) => (l.name ? [l.name] : []))),
+      )
       .catch(() => [] as string[]),
   ]);
   // The bulk endpoint can omit a live listing that the detail endpoint still returns.

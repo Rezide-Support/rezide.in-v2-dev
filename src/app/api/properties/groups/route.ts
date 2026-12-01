@@ -1,3 +1,4 @@
+import { publicCache } from "@/lib/api/cache-headers";
 import { ApiError } from "@/lib/api/client";
 import { parsePropertyCriteria } from "@/features/search/criteria";
 import { listingGroups } from "@/services/properties";
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     return Response.json({ message: "groupBy must be locality or project.", code: "bad_request" }, { status: 400 });
   }
   try {
-    return Response.json(await listingGroups(parsePropertyCriteria(params), groupBy));
+    return Response.json(await listingGroups(parsePropertyCriteria(params), groupBy), { headers: publicCache(60) });
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/properties/groups failed", error);
     return Response.json({ message: "Couldn't load these listings. Please try again." }, { status: 502 });

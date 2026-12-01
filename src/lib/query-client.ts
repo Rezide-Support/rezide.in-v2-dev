@@ -1,4 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/api/client";
+
+/**
+ * Browser: one retry, but never for a 4xx (not found, bad request, unauthorised): those fail the
+ * same way again, so a retry only doubles the requests (e.g. the realtor dashboard's 404s).
+ */
+const browserRetry = (failures: number, error: unknown) =>
+  failures < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -9,7 +17,7 @@ function makeQueryClient() {
         staleTime: 30_000,
         // The browser retries once. The server doesn't: a retry there doubles the backend load
         // exactly when the backend is struggling (incident review FE-14).
-        retry: typeof window === "undefined" ? 0 : 1,
+        retry: typeof window === "undefined" ? 0 : browserRetry,
         refetchOnWindowFocus: false,
       },
     },

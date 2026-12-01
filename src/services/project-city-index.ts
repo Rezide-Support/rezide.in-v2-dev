@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { cityLabel } from "./locations";
 import type { ProjectCityOf } from "./project-mapper";
 
@@ -14,12 +15,15 @@ import type { ProjectCityOf } from "./project-mapper";
  * src/services/catalog.ts, where it never runs.
  */
 
-const TTL_MS = 60 * 60_000;
+const TTL_MS = 3 * 60 * 60_000;
+/** The cities the locality list names change rarely: kept for a day, so a rebuild doesn't re-read every locality. */
+const CITIES_TTL_MS = 24 * 60 * 60_000;
 /** After a failed build, no new build until this much time has passed. */
 const FAILURE_BACKOFF_MS = 60_000;
-const PAGE_SIZE = 2_500;
+/** Rows per backend request: the shared cap (src/lib/api/page-size.ts). Pages are read one at a time. */
+const PAGE_SIZE = MAX_PAGE_SIZE;
 /** A safety stop per city (Mumbai, the largest, has ~6,100 projects). */
-const MAX_PAGES = 20;
+const MAX_PAGES = 120;
 const FILTER_URL = "/Inventory/project/filter/new";
 
 type Index = Map<string, string>;
@@ -32,6 +36,9 @@ type State = {
   building?: Promise<Index>;
   /** When the last build failed. */
   failedAt?: number;
+  /** The city names, and when they were read. */
+  cities?: string[];
+  citiesAt?: number;
 };
 /**
  * Kept on globalThis: Next bundles route handlers separately, and a module-level variable would
@@ -79,14 +86,21 @@ async function projectIdsIn(city: string): Promise<string[]> {
   return ids;
 }
 
+/** The city names, re-read at most once a day. */
+async function knownCities(now = Date.now()): Promise<string[]> {
+  if (state.cities?.length && state.citiesAt !== undefined && now - state.citiesAt < CITIES_TTL_MS) return state.cities;
+  const names = await cities();
+  state.cities = names;
+  state.citiesAt = now;
+  return names;
+}
+
 async function build(): Promise<Index> {
   const index: Index = new Map();
-  // A few cities at a time, so the backend isn't flooded.
-  const all = await cities();
-  for (let i = 0; i < all.length; i += 4) {
-    const batch = all.slice(i, i + 4);
-    const found = await Promise.all(batch.map(async (city) => [city, await projectIdsIn(city)] as const));
-    for (const [city, ids] of found) for (const id of ids) if (!index.has(id)) index.set(id, cityLabel(city));
+  // One city at a time, one page at a time: a steady trickle of small requests rather than a burst
+  // (requests never wait for this build, see projectCityLookup).
+  for (const city of await knownCities()) {
+    for (const id of await projectIdsIn(city)) if (!index.has(id)) index.set(id, cityLabel(city));
   }
   return index;
 }

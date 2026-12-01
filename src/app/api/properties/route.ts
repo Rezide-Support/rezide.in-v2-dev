@@ -1,3 +1,4 @@
+import { publicCache } from "@/lib/api/cache-headers";
 import { ApiError } from "@/lib/api/client";
 import { parsePropertyCriteria } from "@/features/search/criteria";
 import { parseMapArea } from "@/features/search/match";
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   // No full-city listing download here: a plain search needs one page from the backend.
   // The city index loads only when a feature needs it (area sort, map list, drawer localities).
   try {
-    return Response.json(await (area ? searchListingsInArea(criteria, area, focus, mapZoom) : searchListings(criteria)));
+    return Response.json(await (area ? searchListingsInArea(criteria, area, focus, mapZoom) : searchListings(criteria)), { headers: publicCache(60) });
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/properties failed", error);
     // 503: the map list is busy or rate limited (src/services/map-search.ts), so the browser can retry.

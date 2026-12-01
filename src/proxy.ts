@@ -5,6 +5,7 @@ import { localityPath, localityRowSlug, type LocalitySlugRow } from "@/lib/local
 import { projectPath } from "@/lib/project-url";
 import { isProjectCityIndexReady } from "@/services/project-city-index";
 import { getProjectsByIds } from "@/services/projects";
+import { sharedCache } from "@/lib/shared-cache";
 
 /*
  * Old links with a bare backend id → a permanent (308) redirect to the page's SEO URL, so search
@@ -20,6 +21,22 @@ import { getProjectsByIds } from "@/services/projects";
  */
 
 const LOOKUP_TIMEOUT_MS = 10_000;
+
+/**
+ * Found SEO paths, kept for a few hours: old links are mostly crawlers asking for the same ids again,
+ * and each lookup cost the backend 1-2 queries (two aggregations for a project). Not-found answers
+ * aren't kept (a project's path waits for the city index), and lookups that arrive together share one.
+ */
+const SEO_PATH_TTL_MS = 6 * 60 * 60_000;
+const seoPaths = sharedCache("legacySeoPaths.v1", 5000);
+
+const cachedSeoPath = (section: string, id: string, find: () => Promise<string | undefined>) =>
+  seoPaths.get(`${section}|${id.toLowerCase()}`, SEO_PATH_TTL_MS, async () => {
+    const path = await find();
+    // Rejecting keeps an empty answer out of the cache; the caller treats it as "no redirect".
+    if (!path) throw new Error("No SEO path yet");
+    return path;
+  }).catch(() => undefined);
 
 const getJson = async <T,>(url: string | URL, body?: unknown): Promise<T | undefined> => {
   const response = await fetch(url, {
@@ -78,8 +95,8 @@ async function developerSeoPath(id: string): Promise<string | undefined> {
 export async function proxy(request: NextRequest) {
   const [, section, id] = request.nextUrl.pathname.split("/");
   try {
-    const path =
-      section === "projects" ? await projectSeoPath(id) : section === "locality" ? await localitySeoPath(id) : await developerSeoPath(id);
+    const path = await cachedSeoPath(section, id, () =>
+      section === "projects" ? projectSeoPath(id) : section === "locality" ? localitySeoPath(id) : developerSeoPath(id));
     if (!path || path === request.nextUrl.pathname) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = path;

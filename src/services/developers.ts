@@ -2,6 +2,7 @@ import { uploadUrl } from "@/lib/api/origins";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { developerRecordSlug } from "@/lib/developer-url";
 import { ApiError, api } from "@/lib/api/client";
+import { sharedCache } from "@/lib/shared-cache";
 
 /*
  * A developer's contact details, shown after the "Contact Builder" form as rezide.in shows
@@ -138,6 +139,16 @@ export function toDeveloperPage(d: BackendDeveloper): DeveloperPage | null {
 /** A developer, or null when the backend doesn't have it. */
 export async function fetchDeveloper(id: string): Promise<DeveloperPage | null> {
   if (!BACKEND_ID_PATTERN.test(id)) return null;
+  // Server: the public page fields, shared by every visitor for a few minutes (every view used to
+  // read the full record, API inspection J-29). A failure (a 404 too) isn't kept.
+  if (typeof window === "undefined") return developerPages.get(id, DEVELOPER_PAGE_TTL_MS, () => loadDeveloperPage(id));
+  return loadDeveloperPage(id);
+}
+
+const DEVELOPER_PAGE_TTL_MS = 10 * 60_000;
+const developerPages = sharedCache("developerPages.v1", 1000);
+
+async function loadDeveloperPage(id: string): Promise<DeveloperPage | null> {
   const { data } = await api.get<BackendDeveloper | { data?: BackendDeveloper }>(`/repository/developer/${encodeURIComponent(id)}`);
   const record = data && "data" in data && data.data ? data.data : (data as BackendDeveloper);
   return toDeveloperPage(record);

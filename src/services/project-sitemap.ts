@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { isThinProject } from "@/features/projects/seo";
 import { api } from "@/lib/api/client";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { projectPath } from "@/lib/project-url";
 import { projectCityLookup } from "./project-city-index";
 import { toProject, type BackendProjectRow } from "./project-mapper";
@@ -15,10 +16,10 @@ import { toProject, type BackendProjectRow } from "./project-mapper";
 
 /** Projects per sitemap file (Google allows 50,000; smaller files are quicker to fetch and read). */
 export const PROJECTS_PER_SITEMAP = 5_000;
-/** The backend answers 2,500 rows in about half a second. */
-const PAGE_SIZE = 2_500;
+/** Rows per backend request: the shared cap (src/lib/api/page-size.ts). Pages are read one at a time. */
+const PAGE_SIZE = MAX_PAGE_SIZE;
 /** A safety stop, far above the catalogue's size (~9,500 in Nov 2026). */
-const MAX_PAGES = 40;
+const MAX_PAGES = 400;
 
 export type ProjectSitemapEntry = { path: string; updatedAt?: string; image?: string };
 

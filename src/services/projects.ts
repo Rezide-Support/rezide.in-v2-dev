@@ -1,4 +1,5 @@
 import { setBounded } from "@/lib/bounded-cache";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { sharedCache } from "@/lib/shared-cache";
 import { cache as cacheDetail } from "react";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
@@ -25,12 +26,13 @@ const postFilters = (body: Filters, timeout?: number) => api.post<ProjectPage>(F
 
 /* ---------------- Search ---------------- */
 
-const PAGE_SIZE = 250;
+/** Rows per backend request: the shared cap (src/lib/api/page-size.ts). */
+const PAGE_SIZE = MAX_PAGE_SIZE;
 const MAX_PROJECTS = 6000;
 const TTL_MS = 5 * 60_000;
 /** A big page is slow, and many at once overload the backend, so they go a few at a time. */
 const PAGE_TIMEOUT_MS = 60_000;
-const PAGE_CONCURRENCY = 4;
+const PAGE_CONCURRENCY = 3;
 /**
  * Full downloads (up to 24 pages each) running at once in this process. Others wait for a slot,
  * so many year or multi-budget searches can't download thousands of projects together (FE-15).
@@ -64,6 +66,7 @@ async function withDownloadSlot<T>(work: () => Promise<T>): Promise<T> {
 /** Empties the cache (tests). */
 export const resetProjectCache = () => {
   cache.clear();
+  projectSearches.clear();
   detailCache.clear();
   listingExtras.clear();
   pickerSearches.clear();
@@ -113,9 +116,24 @@ function allMatching(c: ProjectSearchCriteria, now = Date.now()): Promise<Projec
  * The project search. Most filters are the backend's. It ignores possession years and
  * treats budgets as one range, so those searches are checked here.
  */
-export async function searchProjects(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
-  // if (c.years.length === 0 && c.budget.length <= 1) {
-  if (c.years.length === 0 && c.possessionAfter === undefined && !c.projectPeriod && c.budget.length <= 1) {
+export function searchProjects(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
+  // Shared by every visitor for a minute, as the browser already treats it (see projectSearches).
+  return projectSearches.get(`search|${JSON.stringify(c)}`, PROJECT_SEARCH_TTL_MS, () => loadProjectSearch(c));
+}
+
+/**
+ * Project searches and counts, shared by every visitor for a minute: the server sends no session to
+ * the backend, so an answer is the same for everyone. Failures aren't kept. Results are shared:
+ * callers must not change them.
+ */
+const PROJECT_SEARCH_TTL_MS = 60_000;
+const projectSearches = sharedCache("projectSearches.v1", 500);
+
+async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
+  // projectPeriod is a backend filter (toProjectFilters sends it) and no local check reads it, so it
+  // no longer forces the full download: every Projects-home card click used to fetch every matching
+  // project in pages to show 9 (API inspection J-07). Same filters, order and total.
+  if (c.years.length === 0 && c.possessionAfter === undefined && c.budget.length <= 1) {
     const [page, cityOf] = await Promise.all([postFilters(toProjectFilters(c)), projectCityLookup()]);
     const total = page.result_count ?? 0;
     return {
@@ -143,7 +161,11 @@ const passesLocalChecks = (p: Project, c: ProjectSearchCriteria) =>
  * The same number as searchProjects' total, without what only the result cards need (their price
  * tables cost the backend a tower scan per project, and the city index for their links).
  */
-export async function countProjects(c: ProjectSearchCriteria): Promise<number> {
+export function countProjects(c: ProjectSearchCriteria): Promise<number> {
+  return projectSearches.get(`count|${JSON.stringify(c)}`, PROJECT_SEARCH_TTL_MS, () => loadProjectCount(c));
+}
+
+async function loadProjectCount(c: ProjectSearchCriteria): Promise<number> {
   if (c.years.length === 0 && c.budget.length <= 1) {
     const page = await postFilters(toProjectFilters({ ...c, page: 1, perPage: 1 }));
     return page.result_count ?? 0;
@@ -158,22 +180,53 @@ export async function countProjects(c: ProjectSearchCriteria): Promise<number> {
  * details, so only the ranges are copied. A failure leaves the cards without the table.
  */
 async function withConfigurations(items: Project[]): Promise<Project[]> {
-  const ids = items.map((p) => p.id).filter((id) => BACKEND_ID_PATTERN.test(id));
+  const ids = [...new Set(items.map((p) => p.id).filter((id) => BACKEND_ID_PATTERN.test(id)))];
   if (ids.length === 0) return items;
   try {
-    type Row = Parameters<typeof toConfigurationPlans>[0] & Parameters<typeof projectMediaOf>[0] & { _id?: string };
-    const { data } = await api.post<{ data?: Row[] }>("/Inventory/project/ids", { projectIds: ids });
-    const byId = new Map((data.data ?? []).flatMap((r) => (r?._id ? [[r._id, r] as const] : [])));
+    const extras = await cardExtras(ids);
     return items.map((p) => {
-      const row = byId.get(p.id);
-      if (!row) return p;
-      const plans = toConfigurationPlans(row);
-      // The same rows carry the video and the 360° tour (the card's buttons, as on rezide.in).
-      return { ...p, ...projectMediaOf(row), ...(plans.length ? { configurationPlans: plans } : {}) };
+      const extra = extras.get(p.id);
+      return extra ? { ...p, ...extra } : p;
     });
   } catch {
     return items;
   }
+}
+
+type CardExtra = Partial<Pick<Project, "configurationPlans">> & ReturnType<typeof projectMediaOf>;
+/**
+ * Each project's card extras (price table, video, 360° tour), shared by every visitor for a few
+ * minutes. The backend builds them with a tower query per project and nothing cached them, so
+ * every search, developer and project page re-ran up to 50 of those (API inspection J-06). Only
+ * the projects not already kept are asked for, in one batched request. Only the copied fields
+ * are kept (the records hold the developer's bank details).
+ */
+const CARD_EXTRAS_TTL_MS = 10 * 60_000;
+const cardExtrasCache = sharedCache("projectCardExtras.v1", 3000);
+
+async function cardExtras(ids: string[]): Promise<Map<string, CardExtra | null>> {
+  type Row = Parameters<typeof toConfigurationPlans>[0] & Parameters<typeof projectMediaOf>[0] & { _id?: string };
+  let batch: Promise<Map<string, CardExtra>> | undefined;
+  const load = () =>
+    (batch ??= api.post<{ data?: Row[] }>("/Inventory/project/ids", { projectIds: missing }).then(({ data }) => {
+      const out = new Map<string, CardExtra>();
+      for (const row of data.data ?? []) {
+        if (!row?._id) continue;
+        const plans = toConfigurationPlans(row);
+        // The same rows carry the video and the 360° tour (the card's buttons, as on rezide.in).
+        out.set(String(row._id), { ...projectMediaOf(row), ...(plans.length ? { configurationPlans: plans } : {}) });
+      }
+      return out;
+    }));
+  const now = Date.now();
+  // Which ids aren't kept yet: a get() for those calls the loader, which joins the one batch.
+  const missing: string[] = [];
+  const entries = ids.map((id) => cardExtrasCache.get<CardExtra | null>(`extra|${id}`, CARD_EXTRAS_TTL_MS, () => {
+    missing.push(id);
+    return Promise.resolve().then(load).then((found) => found.get(id) ?? null);
+  }, now));
+  const values = await Promise.all(entries);
+  return new Map(ids.map((id, i) => [id, values[i]]));
 }
 
 /**
@@ -330,14 +383,12 @@ const loadProjectDetail = async (id: string): Promise<ProjectDetail> => {
 const DEVELOPER_PAGE = 50;
 
 /**
- * The About developer counts, worked out as rezide.in does: the backend has no developer
- * filter, so projects are searched by the developer's name. The total is the search's
- * count; the statuses are counted on its first page of 50.
+ * A developer's projects as the search finds them by name (the developer page and the About
+ * Developer counts ask the same thing), shared by every visitor for a few minutes: every developer
+ * page view used to run it (API inspection J-30).
  */
-async function developerStats(project: Project): Promise<DeveloperStats | undefined> {
-  const name = project.developerProfile?.name || project.developer;
-  if (!name.trim()) return undefined;
-  const page = await postFilters({
+const developerSearch = (name: string) =>
+  pickerSearches.get(`developer-projects|${name.trim()}`, PICKER_SEARCH_TTL_MS, () => postFilters({
     page: 1,
     pageSize: DEVELOPER_PAGE,
     city: [],
@@ -347,7 +398,17 @@ async function developerStats(project: Project): Promise<DeveloperStats | undefi
     views: [],
     sortBy: "Latest",
     ids: [],
-  });
+  }));
+
+/**
+ * The About developer counts, worked out as rezide.in does: the backend has no developer
+ * filter, so projects are searched by the developer's name. The total is the search's
+ * count; the statuses are counted on its first page of 50.
+ */
+async function developerStats(project: Project): Promise<DeveloperStats | undefined> {
+  const name = project.developerProfile?.name || project.developer;
+  if (!name.trim()) return undefined;
+  const page = await developerSearch(name);
   const statuses = (page.data ?? []).map((r) => r.status?.trim().toLowerCase());
   const count = (s: string) => statuses.filter((v) => v === s).length;
   return {
@@ -371,17 +432,7 @@ export type DeveloperProjects = { total: number; all: Project[]; rtm: Project[];
 export async function getDeveloperProjects(name: string, city = ""): Promise<DeveloperProjects> {
   const empty = { total: 0, all: [], rtm: [], uc: [], nl: [] };
   if (!name.trim()) return empty;
-  const page = await postFilters({
-    page: 1,
-    pageSize: DEVELOPER_PAGE,
-    city: [],
-    project_names_localities_subRegions: [name.trim()],
-    subRegions: [],
-    project_age: [],
-    views: [],
-    sortBy: "Latest",
-    ids: [],
-  });
+  const page = await developerSearch(name);
   const rows = page.data ?? [];
   const cityOf = await projectCityLookup();
   const all = await withConfigurations(rows.map((r) => toProject(r, r.city?.trim() || city, undefined, cityOf)));

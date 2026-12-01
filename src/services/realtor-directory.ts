@@ -59,10 +59,14 @@ const AREA_BODY_KEY: Record<FirmAreaKind, string> = { "sub-region": "sub_region"
  */
 export async function fetchFirmAreaCounts(firmId: string, kind: FirmAreaKind, names: string[]): Promise<Record<string, number>> {
   const { api } = await import("@/lib/api/client");
-  const { data } = await api.post<{ data?: { _id?: string; listing_count?: number }[] }>(
-    `/brokers/${kind}/count/${encodeURIComponent(firmId)}`,
-    { type: "firm_id", [AREA_BODY_KEY[kind]]: names },
-  );
+  // The browser goes through this app's server (src/app/api/brokers/area-counts), which shares one
+  // firm's counts with every visitor for a few minutes: each is an aggregation over all its listings.
+  const { data } = typeof window === "undefined"
+    ? await api.post<{ data?: { _id?: string; listing_count?: number }[] }>(
+        `/brokers/${kind}/count/${encodeURIComponent(firmId)}`,
+        { type: "firm_id", [AREA_BODY_KEY[kind]]: names },
+      )
+    : await api.post<{ data?: { _id?: string; listing_count?: number }[] }>("/api/brokers/area-counts", { firmId, kind, names }, { baseURL: "" });
   return Object.fromEntries((data?.data ?? []).flatMap((r) => (r._id ? [[r._id, Number(r.listing_count) || 0]] : [])));
 }
 

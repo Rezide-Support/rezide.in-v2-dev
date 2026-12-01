@@ -127,21 +127,82 @@ function isUnpopulated(listing: BackendListing): boolean {
   return [d.project, d.bhk, c.furnishing, c.availablility_status].some(isObjectId);
 }
 
-/** Replaces each unpopulated listing with its full record; one that fails keeps the row's copy. */
-/** Listing lookups in flight at once per tab: a tab can need ~48, which used to go all at once (FE-10). */
-const LISTING_LOOKUP_CONCURRENCY = 6;
+/** Lookups in flight at once per tab (only for the few rows the batch below misses). */
+const LISTING_LOOKUP_CONCURRENCY = 4;
+/** Ids per batched listing request (backend pages are capped at 100; a tab needs at most ~72). */
+const LISTING_BATCH_SIZE = 50;
 
+/**
+ * Full listing records for these ids. One batched request (POST /Inventory/listing/ids, the same
+ * one the compare table uses) replaces the one detail request per row the tabs used to make: up to
+ * ~48 per tab, each ~14 Mongo queries plus a view-count write (API inspection AC-01..AC-05).
+ * The batch carries the same populated lookups as the detail endpoint except the firm name, which
+ * is filled from the broker record, once per distinct broker. Ids the batch doesn't return fall
+ * back to the detail endpoint, as before.
+ */
+async function fullListings(ids: string[]): Promise<Map<string, BackendListing>> {
+  const wanted = [...new Set(ids.filter((id) => BACKEND_ID_PATTERN.test(id)))];
+  const byId = new Map<string, BackendListing>();
+  if (wanted.length === 0) return byId;
+  for (let i = 0; i < wanted.length; i += LISTING_BATCH_SIZE) {
+    try {
+      const { data } = await api.post<{ data?: BackendListing[] }>("/Inventory/listing/ids", { listingIds: wanted.slice(i, i + LISTING_BATCH_SIZE) });
+      for (const listing of Array.isArray(data?.data) ? data.data : []) {
+        if (listing?._id) byId.set(String(listing._id), listing);
+      }
+    } catch {
+      // Falls back to one lookup per listing below.
+    }
+  }
+  const missing = wanted.filter((id) => !byId.has(id));
+  await mapLimited(missing, LISTING_LOOKUP_CONCURRENCY, async (id) => {
+    try {
+      const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
+      if (data?._id) byId.set(id, data);
+    } catch {
+      // Left out: the caller keeps the row's own copy, or drops a share row, as before.
+    }
+  });
+  await withFirmNames([...byId.values()].filter((listing) => !listing.firm_name));
+  return byId;
+}
+
+type BrokerFirm = { general_information?: { firm_name?: string } };
+
+/** Fills `firm_name` (the detail endpoint adds it; the batch doesn't), one broker lookup per broker. */
+async function withFirmNames(listings: BackendListing[]): Promise<void> {
+  const brokerIds = [...new Set(listings.flatMap((l) => {
+    const id = l.broker_and_agent?.broker_id;
+    return id && BACKEND_ID_PATTERN.test(id) ? [id] : [];
+  }))];
+  const names = new Map<string, string>();
+  await mapLimited(brokerIds, LISTING_LOOKUP_CONCURRENCY, async (id) => {
+    try {
+      const { data } = await api.get<BrokerFirm & { data?: BrokerFirm }>(`/brokers/get-broker/${encodeURIComponent(id)}`);
+      const name = (data?.data?.general_information?.firm_name ?? data?.general_information?.firm_name)?.trim();
+      if (name) names.set(id, name);
+    } catch {
+      // The card still shows the firm from the realtor lookup it already makes.
+    }
+  });
+  for (const listing of listings) {
+    const name = names.get(listing.broker_and_agent?.broker_id ?? "");
+    if (name) listing.firm_name = name;
+  }
+}
+
+/** Replaces each unpopulated listing with its full record; one that fails keeps the row's copy. */
 async function withFullListings(rows: ActivityRow[]): Promise<ActivityRow[]> {
-  return mapLimited(rows, LISTING_LOOKUP_CONCURRENCY, async (row) => {
+  const full = await fullListings(rows.flatMap((row) => {
+    const listing = listingOf(row);
+    return listing?._id && isUnpopulated(listing) ? [listing._id] : [];
+  }));
+  return rows.map((row) => {
     const listing = listingOf(row);
     const id = listing?._id;
     if (!id || !isUnpopulated(listing)) return listing ? { ...row, listing } : row;
-    try {
-      const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
-      return data?._id ? { ...row, listing: data } : row;
-    } catch {
-      return row;
-    }
+    const data = full.get(id);
+    return data ? { ...row, listing: data } : row;
   });
 }
 
@@ -182,19 +243,15 @@ async function sharedRows(phone: string | undefined, status?: "reject"): Promise
     )
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, ACTIVITY_LIMIT);
-  // Share rows don't carry the whole listing. One that can't be loaded (removed) is left out.
-  // A few at a time, not all 24 at once (FE-10).
-  const loaded = await mapLimited(rows, LISTING_LOOKUP_CONCURRENCY, async (row): Promise<ActivityRow | null> => {
+  // Share rows don't carry the whole listing: one batched lookup for all of them (it used to be
+  // one detail request per row). One that can't be loaded (removed) is left out, as before.
+  const full = await fullListings(rows.flatMap((row) => sharedListingId(row) ?? []));
+  return rows.flatMap((row): ActivityRow[] => {
     const id = sharedListingId(row);
-    if (!id) return {};
-    try {
-      const { data: listing } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
-      return { listing, timestamp: row.createdAt };
-    } catch {
-      return null;
-    }
+    if (!id) return [{}];
+    const listing = full.get(id);
+    return listing ? [{ listing, timestamp: row.createdAt }] : [];
   });
-  return loaded.filter((row): row is ActivityRow => row !== null);
 }
 
 /** Server only: one account tab from the backend, in the UI's shape. */

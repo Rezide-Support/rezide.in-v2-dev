@@ -1,6 +1,7 @@
 import { getQueryClient } from "@/lib/query-client";
 import { responseArray } from "@/lib/arrays";
 import { api } from "@/lib/api/client";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { CITY_DISPLAY_NAMES, cityLabel } from "@/lib/city-names";
 
 /*
@@ -20,8 +21,35 @@ export const toBackendCity = (name: string) => BACKEND_NAMES[name] ?? name;
 
 type CityMasterRow = { _id?: string; value?: string; label?: string; name?: string };
 
+/** A safety stop: ~730 active cities today (8 pages). */
+const CITY_MASTER_MAX_PAGES = 30;
+
+/**
+ * Server: the whole city master, MAX_PAGE_SIZE rows a request (one request for 5,000 used to be
+ * the norm; the backend now never serves more than 100 a page). Pages are read one at a time.
+ */
 const loadCityMaster = async () => {
-  const { data } = await api.get("/master/city/search", { params: { page: 1, pageSize: 5000 } });
+  const rows: CityMasterRow[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= CITY_MASTER_MAX_PAGES; page++) {
+    const { data } = await api.get("/master/city/search", { params: { page, pageSize: MAX_PAGE_SIZE } });
+    const batch = responseArray<CityMasterRow>(data);
+    const before = rows.length;
+    for (const row of batch) {
+      const id = row._id ?? row.value;
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      rows.push(row);
+    }
+    // A short page is the last; a page of only repeats means the backend ignored `page`.
+    if (batch.length < MAX_PAGE_SIZE || rows.length === before) break;
+  }
+  return rows;
+};
+
+/** Browser: the server's copy (src/app/api/cities), shared by every visitor and kept for an hour. */
+const loadCityMasterFromServer = async () => {
+  const { data } = await api.get<{ data?: CityMasterRow[] }>("/api/cities", { baseURL: "" });
   return responseArray<CityMasterRow>(data);
 };
 
@@ -38,7 +66,7 @@ const cityMasterStore = globalThis as typeof globalThis & { [CITY_MASTER_KEY]?: 
  * made every locality page download the whole list again (incident review FE-16). Requests that
  * arrive together share one download; a failure isn't kept.
  */
-function serverCityMaster(now = Date.now()): Promise<CityMasterRow[]> {
+export function serverCityMaster(now = Date.now()): Promise<CityMasterRow[]> {
   const cached = (cityMasterStore[CITY_MASTER_KEY] ??= {});
   if (cached.value && (cached.doneAt === undefined || now - cached.doneAt < SERVER_CITY_MASTER_TTL_MS)) return cached.value;
   const value = loadCityMaster();
@@ -63,7 +91,8 @@ export const resetServerCityMaster = () => {
 /** Names and ID lookups share one raw city-master query and in-flight request. */
 export function fetchCityMaster(): Promise<CityMasterRow[]> {
   if (typeof window === "undefined") return serverCityMaster();
-  return getQueryClient().ensureQueryData({ queryKey: ["locations", "city-master"], staleTime: 5 * 60_000, queryFn: loadCityMaster });
+  // The city master barely changes: read once per visit, through this app's server cache.
+  return getQueryClient().ensureQueryData({ queryKey: ["locations", "city-master"], staleTime: Infinity, queryFn: loadCityMasterFromServer });
 }
 /** A city's shown name from its city-master id (localities name their city by id). */
 export async function fetchCityName(cityId: string): Promise<string | undefined> {

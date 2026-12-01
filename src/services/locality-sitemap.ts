@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { isThinLocality } from "@/features/localities/seo";
 import { api } from "@/lib/api/client";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { localityPath, localityRowSlug, type LocalitySlugRow } from "@/lib/locality-url";
 import { cdnImage } from "./property-mapper";
 
@@ -14,10 +15,10 @@ import { cdnImage } from "./property-mapper";
 
 /** Localities per sitemap file. */
 export const LOCALITIES_PER_SITEMAP = 5_000;
-/** The backend answers 2,500 rows in under two seconds. */
-const PAGE_SIZE = 2_500;
+/** Rows per backend request: the shared cap (src/lib/api/page-size.ts). Pages are read one at a time. */
+const PAGE_SIZE = MAX_PAGE_SIZE;
 /** A safety stop, far above the list's size (~3,400 in Nov 2026). */
-const MAX_PAGES = 40;
+const MAX_PAGES = 400;
 
 export type LocalitySitemapEntry = { path: string; updatedAt?: string; image?: string };
 

@@ -2,6 +2,7 @@ import { guardSearch } from "./search-guard";
 import { publicFirm, image, membershipNames, publicSocials, publicAddresses, publicAddressCards } from "@/features/realtors/public-mapper";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import "server-only";
+import { publicCache } from "@/lib/api/cache-headers";
 import { guardLead, checkLeadBot } from "./lead-guard";
 import { ProxyError, upstream } from "./rezide-upstream";
 import { z } from "zod";
@@ -65,14 +66,14 @@ export async function countsRoute(request: Request) {
 export async function firmProfileRoute(request: Request) {
   return handle(async () => {
     const firmName = z.string().trim().min(1).max(200).parse(new URL(request.url).searchParams.get("name"));
-    const raw = record(await upstream(`/brokers/filter/web?searchParams=${encodeURIComponent(firmName)}&page=1&pageSize=9`, { searchParams: firmName }, 60));
+    const raw = record(await upstream(`/brokers/filter/web?searchParams=${encodeURIComponent(firmName)}&page=1&pageSize=1`, { searchParams: firmName }, 60));
     if (!Array.isArray(raw.data)) throw new ProxyError("The firm service returned an invalid response.", 502);
     if (!raw.data.length) throw new ProxyError("Firm not found.", 404);
     const source = record(raw.data[0]), info = record(source.general_information);
     const socials = publicSocials(info);
     return { ...publicFirm(source), about: text(info.about_us), entityType: text(record(info.firm_type).name),
       addresses: publicAddresses(source.addresses), addressCards: publicAddressCards(source.addresses), socials };
-  });
+  }, 60);
 }
 
 /** Map listings on the server; raw prices and private backend fields never leave here. */
@@ -90,7 +91,7 @@ export async function firmListingsRoute(request: Request) {
     if (sale === null || rent === null) throw new ProxyError("The listing service did not return listing totals.", 502);
     const total = purpose === "sale" ? sale : rent;
     return { items: raw.data.filter(value => text(record(record(value).commercial_details).property_purpose) === purpose).map(value => toProperty(record(value) as BackendListing)), sale, rent, total, page, perPage: pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
-  });
+  }, 60);
 }
 /* ---------------- Realtor person cache (incident review FE-8) ---------------- */
 
@@ -149,7 +150,7 @@ export async function personProfileRoute(request: Request) {
   return handle(async () => {
     const lookupId = z.string().regex(BACKEND_ID_PATTERN, "A valid realtor ID is required.").parse(new URL(request.url).searchParams.get("lookupId"));
     return cachedPerson(lookupId);
-  });
+  }, 60);
 }
 
 /** One realtor's public profile from the backend. Use cachedPerson, which caches it. */
@@ -187,8 +188,9 @@ export async function invitationRoute(request: Request) {
     return { message: text(raw.message) || "Your invitation request has been sent." };
   });
 }
-async function handle(action: () => Promise<unknown>) {
-  try { return Response.json(await action(), { headers: { "Cache-Control": "no-store" } }); }
+/** `sharedSeconds`: a public GET answer the same for every visitor, which a cache in front of the app may keep that long. */
+async function handle(action: () => Promise<unknown>, sharedSeconds = 0) {
+  try { return Response.json(await action(), { headers: sharedSeconds > 0 ? publicCache(sharedSeconds) : { "Cache-Control": "no-store" } }); }
   catch (error) {
     if (error instanceof z.ZodError) return Response.json({ message: error.issues[0]?.message || "Invalid request." }, { status: 422 });
     return Response.json({ message: error instanceof ProxyError ? error.message : "The realtor request could not be completed." }, { status: error instanceof ProxyError ? error.status : 500 });

@@ -398,7 +398,7 @@ describe("backend reads", () => {
     let peak = 0;
     let downloads = 0;
     backend.onPost("/Inventory/project/filter/new").reply((config) => {
-      if (JSON.parse(config.data).pageSize !== 250) return [200, { data: [], result_count: 0 }];
+      if (JSON.parse(config.data).pageSize !== 100) return [200, { data: [], result_count: 0 }];
       downloads++;
       inFlight++;
       peak = Math.max(peak, inFlight);

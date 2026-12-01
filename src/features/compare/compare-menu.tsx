@@ -33,7 +33,7 @@ export function CompareMenu() {
   const signedIn = !!session;
   const listed = pageProjects ? [...items.filter((i) => i.kind !== "project"), ...pageProjects] : items;
   const shown = signedIn ? listed : [];
-  const entries = useCompareEntries(shown, open);
+  const entries = useCompareEntries(shown, open, { cardsOnly: true });
   // On a project's page the count is that page's comparison, as its Compare section shows.
   const total = signedIn ? (pageProjects ? pageProjects.length : shown.length) : 0;
   const pageIds = new Set(pageProjects?.map((p) => p.id));

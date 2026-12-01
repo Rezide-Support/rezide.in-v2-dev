@@ -2,6 +2,7 @@ import { API_BASE_URL, API_SERVER_BASE_URL } from "./origins";
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { API_DOMAINS, isDomainMocked, parseMockingSetting, type ApiDomain, type MockingSetting } from "./mocking";
 import { backendAgents } from "./backend-agents-key";
+import { capPageSizeIn, capPageSizeInUrl } from "./page-size";
 
 /**
  * Shared Axios instance for every service call (src/services/*). The API
@@ -96,6 +97,11 @@ export function configureAuth(hooks: AuthHooks) {
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   await mockReady;
+  // No request may ask the backend for more than MAX_PAGE_SIZE rows (pageSize / limit in the
+  // URL, the params or a JSON body): big pages overloaded the database at launch.
+  if (config.url) config.url = capPageSizeInUrl(config.url);
+  config.params = capPageSizeIn(config.params);
+  if (config.data && typeof config.data === "object") config.data = capPageSizeIn(config.data);
   // Server: the shared keep-alive pools with a connection cap (src/lib/api/backend-agents.ts).
   if (isServer) {
     const agents = backendAgents();

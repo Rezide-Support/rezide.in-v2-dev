@@ -70,7 +70,7 @@ describe("city listing index", () => {
   it("requests at most 4 pages at a time", async () => {
     let inFlight = 0;
     let peak = 0;
-    // 2,000 listings: 8 pages of 250.
+    // 2,000 listings: 20 pages of 100 (the shared page-size cap).
     backend.onPost(URL).reply((config) => {
       const n = JSON.parse(config.data).page as number;
       inFlight++;
@@ -82,15 +82,15 @@ describe("city listing index", () => {
         }, 5),
       );
     });
-    expect(await ids(0)).toHaveLength(8);
+    expect(await ids(0)).toHaveLength(20);
     expect(peak).toBeLessThanOrEqual(4);
   });
 
-  it("never caches a city outside the site's list", async () => {
+  it("keeps a city outside the site's list in its own small cache", async () => {
     backend.onPost(URL).reply(() => (calls++, [200, page("x")]));
     await listingIndex("Nowhere", "buy", "homes", 0);
     await listingIndex("Nowhere", "buy", "homes", 0);
-    expect(calls).toBe(2);
+    expect(calls).toBe(1);
   });
 
   it("evicts the least recently used city, not the one just read", async () => {

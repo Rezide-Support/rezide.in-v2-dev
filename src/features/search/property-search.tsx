@@ -23,6 +23,7 @@ import { BUDGET_POINTS, CATEGORIES, categoryById } from "@/lib/constants";
 import { formatPrice, pluralize } from "@/lib/format";
 import { projectQueries, propertyQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { Intent, PropertyCategory, PropertySearchCriteria, ResultsView } from "@/types/models";
 import {
@@ -227,9 +228,12 @@ function PropertyListingSearch() {
     enabled: drawerOpen && !isMap,
   });
   // The drawer's "Show N results" total: one backend count call. Options show no per-option counts.
-  const drawerCount = useQuery({ ...propertyQueries.count(drawerCriteria), enabled: drawerOpen && !isMap });
+  // Counted once the choices settle (300 ms), not on every tick of a checkbox.
+  const countCriteria = useDebouncedValue(drawerCriteria, 300);
+  const countSettling = JSON.stringify(propertyQueries.count(countCriteria).queryKey) !== JSON.stringify(propertyQueries.count(drawerCriteria).queryKey);
+  const drawerCount = useQuery({ ...propertyQueries.count(countCriteria), enabled: drawerOpen && !isMap });
 
-  const mapDrawerFilters = mapFiltersFor(drawerCriteria);
+  const mapDrawerFilters = mapFiltersFor(countCriteria);
   const mapCount = useQuery({
     queryKey: ["map-filter-count", area, mapArea?.zoom, mapDrawerFilters],
     queryFn: ({ signal }) => searchMap({ bbox: area!, zoom: mapArea!.zoom, ...mapDrawerFilters }, signal),
@@ -592,7 +596,7 @@ function PropertyListingSearch() {
       update={updateDraft}
       onApply={() => { update(drawerCriteria); setDrawerOpen(false); }}
       total={isMap ? mapCount.data?.count : drawerCount.data}
-      pending={isMap ? mapCount.isFetching : drawerCount.isFetching || drawerCount.data === undefined}
+      pending={countSettling || (isMap ? mapCount.isFetching : drawerCount.isFetching || drawerCount.data === undefined)}
       countError={isMap ? mapCount.isError : drawerCount.isError}
       onRetryCount={() => { if (isMap) void mapCount.refetch(); else void drawerCount.refetch(); }}
       prefetchedLocalities={localityChoices.data?.groups.map(group => group.key) ?? [...new Set(data?.items.map(property => property.locality).filter(Boolean) ?? [])]}

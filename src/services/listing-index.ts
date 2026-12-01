@@ -1,4 +1,5 @@
 import { setBounded } from "@/lib/bounded-cache";
+import { MAX_PAGE_SIZE } from "@/lib/api/page-size";
 import { ApiError, api } from "@/lib/api/client";
 import { ALL_CITIES } from "@/lib/constants";
 import { defaultPropertyCriteria } from "@/features/search/criteria";
@@ -21,7 +22,8 @@ const TTL_MS = 10 * 60_000;
  * takes seconds (~30 MB from the backend for Mumbai sale), so nobody waits for it twice.
  */
 const STALE_MS = 60 * 60_000;
-const PAGE_SIZE = 250;
+/** Rows per backend request: the shared cap (src/lib/api/page-size.ts). */
+const PAGE_SIZE = MAX_PAGE_SIZE;
 /** Safety cap: no city has anywhere near this many live listings today. */
 const MAX_LISTINGS = 5000;
 /** Pages requested at once. All of them together overloaded the backend and the server's memory. */
@@ -51,6 +53,14 @@ const GLOBAL_KEY = Symbol.for("rezide.listingIndex.v4");
 const FAILURES_KEY = Symbol.for("rezide.listingIndex.failures.v1");
 const store = globalThis as typeof globalThis & { [GLOBAL_KEY]?: Map<string, Entry>; [FAILURES_KEY]?: Map<string, number> };
 const cache = (store[GLOBAL_KEY] ??= new Map<string, Entry>());
+/**
+ * Cities outside the site's list (typed into a URL). Kept apart, few and briefly, so they can't push
+ * a real city out, yet a repeated one isn't downloaded in full on every request (it used to be).
+ */
+const OTHER_KEY = Symbol.for("rezide.listingIndex.otherCities.v1");
+const otherStore = globalThis as typeof globalThis & { [OTHER_KEY]?: Map<string, { at: number; listings: Promise<Property[]> }> };
+const otherCities = (otherStore[OTHER_KEY] ??= new Map());
+const MAX_OTHER_ENTRIES = 10;
 /** Key → when its last cold load failed. */
 const failures = (store[FAILURES_KEY] ??= new Map<string, number>());
 
@@ -127,12 +137,22 @@ function refresh(key: string, city: string, intent: Intent, category: PropertyCa
 /**
  * Every listing for the city, purpose and category. Fresh listings come from memory;
  * listings older than TTL_MS are still returned at once while a refresh runs in the background.
- * Cities outside the site's list are loaded for the request but never cached, so a made-up
- * city in a URL can't push a real one out.
+ * Cities outside the site's list are kept in a separate small cache, so a made-up city in a URL
+ * can't push a real one out.
  */
 export function listingIndex(city: string, intent: Intent, category: PropertyCategory = "homes", now = Date.now()): Promise<Property[]> {
   const backendCity = toBackendCity(city.trim()).toLowerCase();
-  if (!KNOWN_CITIES.has(backendCity)) return loadAll(city, intent, category);
+  if (!KNOWN_CITIES.has(backendCity)) {
+    const key = `${backendCity}|${intent}|${category}`;
+    const hit = otherCities.get(key);
+    if (hit && now - hit.at < TTL_MS) return hit.listings;
+    const listings = loadAll(city, intent, category);
+    setBounded(otherCities, key, { at: now, listings }, MAX_OTHER_ENTRIES, TTL_MS, now);
+    listings.catch(() => {
+      if (otherCities.get(key)?.listings === listings) otherCities.delete(key);
+    });
+    return listings;
+  }
 
   const key = `${backendCity}|${intent}|${category}`;
   const hit = cache.get(key);
@@ -162,5 +182,6 @@ export function warmListingIndex(city: string, intent: Intent, category: Propert
 /** Forget every cached city and failure (tests). */
 export function clearListingIndex() {
   cache.clear();
+  otherCities.clear();
   failures.clear();
 }

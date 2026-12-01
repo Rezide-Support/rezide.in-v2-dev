@@ -1,4 +1,5 @@
 import { responseArray } from "@/lib/arrays";
+import { sharedCache } from "@/lib/shared-cache";
 import { ApiError, api } from "@/lib/api/client";
 import { defaultPropertyCriteria } from "@/features/search/criteria";
 import { AREA_BANDS } from "@/lib/constants";
@@ -148,7 +149,8 @@ async function fetchLocalities(city: string, status?: string, property?: "sale" 
  * The Properties home rails for buying or renting. The backend's rails only cover homes, apart from
  * budgets, so other categories count their locations, types and sizes from the listings themselves.
  */
-export async function fetchPropertyHome(
+/** Server only: the Properties home rails, straight from the backend (use fetchPropertyHome). */
+export async function loadPropertyHome(
   intent: Intent,
   city: string,
   category: PropertyCategory = "homes",
@@ -249,7 +251,8 @@ const POSSESSION_STATUS: Record<ProjectStatus, string> = {
   nl: "New Launches",
 };
 
-export async function fetchProjectHome(
+/** Server only: the Projects home rails, straight from the backend (use fetchProjectHome). */
+export async function loadProjectHome(
   city: string,
   status: ProjectStatus,
 ): Promise<ProjectHome> {
@@ -281,3 +284,36 @@ export async function fetchProjectHome(
     })),
   };
 }
+
+/* ---------------- Shared by every visitor ---------------- */
+
+const isServer = typeof window === "undefined";
+/**
+ * How long one city's rails are shared. Each Properties home load used to run ~56 backend count
+ * queries from the visitor's browser (the Projects home ~45), uncached, for every visitor and city
+ * change (API inspection P-03..P-06, J-01..J-03). The counts move slowly; 5 minutes is plenty fresh.
+ */
+const HOME_TTL_MS = 5 * 60_000;
+/** City × purpose × category (and city × tab) entries kept per server process. */
+const homeRails = sharedCache("homeRails.v1", 300);
+
+/**
+ * The Properties home rails. In the browser they come from this app's server (/api/home/properties),
+ * which loads them from the backend once per city, purpose and category every few minutes and
+ * shares them with every visitor.
+ */
+export async function fetchPropertyHome(intent: Intent, city: string, category: PropertyCategory = "homes"): Promise<PropertyHome> {
+  if (isServer) return homeRails.get(`properties|${intent}|${city}|${category}`, HOME_TTL_MS, () => loadPropertyHome(intent, city, category));
+  const { data } = await api.get<PropertyHome>("/api/home/properties", { baseURL: "", params: { intent, city, category } });
+  return data;
+}
+
+/** The Projects home rails, shared the same way (/api/home/projects). */
+export async function fetchProjectHome(city: string, status: ProjectStatus): Promise<ProjectHome> {
+  if (isServer) return homeRails.get(`projects|${city}|${status}`, HOME_TTL_MS, () => loadProjectHome(city, status));
+  const { data } = await api.get<ProjectHome>("/api/home/projects", { baseURL: "", params: { city, status } });
+  return data;
+}
+
+/** Forgets the shared rails (tests). */
+export const resetHomeRails = () => homeRails.clear();

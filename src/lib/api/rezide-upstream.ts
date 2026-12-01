@@ -3,6 +3,7 @@ export { ProxyError } from "./proxy-error";
 import { apiOrigin as origin } from "@/lib/api/origins";
 import "server-only";
 import { record, text } from "@/features/realtors/directory-model";
+import { capPageSizeIn, capPageSizeInUrl } from "@/lib/api/page-size";
 
 
 const isTimeout = (error: unknown) => ["TimeoutError", "AbortError"].includes(text(record(error).name));
@@ -10,7 +11,7 @@ const isTimeout = (error: unknown) => ["TimeoutError", "AbortError"].includes(te
 /* ---------------- Response cache (incident review FE-9) ---------------- */
 
 /** Cached responses kept; the least recently used is dropped first. */
-const MAX_CACHED = 100;
+const MAX_CACHED = 300;
 type Cached = { value: Promise<unknown>; doneAt?: number; ttlMs: number };
 /** On globalThis so every route bundle in the process shares one cache. */
 const CACHE_KEY = Symbol.for("rezide.upstreamCache.v1");
@@ -26,7 +27,10 @@ const cache = (store[CACHE_KEY] ??= new Map<string, Cached>());
  * so every visitor and filter change reached the backend (FE-9). Callers must treat the returned
  * object as read-only: it is shared.
  */
-export function upstream(path: string, body?: unknown, ttl = 0, admin = true): Promise<unknown> {
+export function upstream(rawPath: string, rawBody?: unknown, ttl = 0, admin = true): Promise<unknown> {
+  // Never more than MAX_PAGE_SIZE rows per backend request (src/lib/api/page-size.ts).
+  const path = capPageSizeInUrl(rawPath);
+  const body = capPageSizeIn(rawBody);
   if (!(ttl > 0)) return request(path, body, ttl, admin);
   const key = JSON.stringify([admin, path, body ?? null]);
   const now = Date.now();

@@ -19,7 +19,7 @@ import type { MapArea } from "@/features/search/match";
 import { fetchOffers, fetchOwnerListings, fetchVisits } from "@/services/account";
 import { fetchActivity, fetchShortlistIds, fetchViewedIds, type ActivityUser } from "@/services/activity";
 import { fetchUser } from "@/services/auth";
-import { fetchProperties, fetchProperty, fetchPropertyCount, fetchPropertyFacets, fetchPropertyGroups } from "@/services/properties";
+import { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyFacets, fetchPropertyGroups } from "@/services/properties";
 import {
   fetchCities,
   fetchCityId,
@@ -65,6 +65,11 @@ import type {
  * Client Components (useQuery) so both use identical cache identities.
  */
 const CATALOG_STALE = 60_000;
+/**
+ * The signed-in user's own lists. Each tab costs several backend calls, and every change the user
+ * makes here (shortlist, view) updates or invalidates them, so they don't need refetching every 30 s.
+ */
+const ACCOUNT_STALE = 5 * 60_000;
 
 
 /** Registered transactions in a project (Rezide backend, never mocked). */
@@ -135,6 +140,13 @@ export const propertyQueries = {
     queryOptions({
       queryKey: ["properties", "detail", id] as const,
       queryFn: () => fetchProperty(id),
+      staleTime: CATALOG_STALE,
+    }),
+  /** Several listings' card data (name, photo, price) in batched reads: the header Compare menu. */
+  cards: (ids: string[]) =>
+    queryOptions({
+      queryKey: ["properties", "cards", [...ids].sort()] as const,
+      queryFn: () => fetchPropertiesByIds(ids),
       staleTime: CATALOG_STALE,
     }),
   /** Filter-drawer counts. Paging, sort and view don't change them, so they aren't in the key. */
@@ -288,14 +300,13 @@ export const firmQueries = {
 export const accountQueries = {
   /** One activity tab of a user (Rezide backend, never mocked). */
   activity: (tab: ActivityTab, user: ActivityUser) =>
-    queryOptions({ queryKey: ["account", "activity", tab, user.id, user.phone ?? ""] as const, queryFn: () => fetchActivity(tab, user) }),
-  /** Which listings the user has shortlisted, for the Shortlist button. */
+    queryOptions({ queryKey: ["account", "activity", tab, user.id, user.phone ?? ""] as const, queryFn: () => fetchActivity(tab, user), staleTime: ACCOUNT_STALE }),
   /** Which listings the user has shortlisted, for the Shortlist button. */
   shortlistIds: (userId: string) =>
-    queryOptions({ queryKey: ["account", "shortlist-ids", userId] as const, queryFn: () => fetchShortlistIds(userId) }),
+    queryOptions({ queryKey: ["account", "shortlist-ids", userId] as const, queryFn: () => fetchShortlistIds(userId), staleTime: ACCOUNT_STALE }),
   /** Which listings the user has already opened, for the "Viewed" mark on cards. */
   viewedIds: (userId: string) =>
-    queryOptions({ queryKey: ["account", "viewed-ids", userId] as const, queryFn: () => fetchViewedIds(userId) }),
+    queryOptions({ queryKey: ["account", "viewed-ids", userId] as const, queryFn: () => fetchViewedIds(userId), staleTime: ACCOUNT_STALE }),
   /** Visits as display rows (the raw records are cached; `select` formats them). */
   visits: (role: AccountRole) =>
     queryOptions({

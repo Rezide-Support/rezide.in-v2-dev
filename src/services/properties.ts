@@ -2,6 +2,7 @@ import { itemPrice, mapFiltersFor, searchMap, type ListingItem } from "./map-sea
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { uniqueGalleryPhotos } from "@/lib/listing-media";
 import { cache } from "react";
+import { sharedCache } from "@/lib/shared-cache";
 import { ApiError, api } from "@/lib/api/client";
 import { serializePropertyCriteria, type PropertyArrayFilter } from "@/features/search/criteria";
 import { groupProperties, paginate, sortProperties, propertyFacets, searchProperties, type MapArea } from "@/features/search/match";
@@ -55,36 +56,6 @@ import {
  */
 
 const isServer = typeof window === "undefined";
-const FACET_COUNT_CONCURRENCY = 6;
-const FACET_COUNT_TTL = 60_000;
-const FACET_COUNT_CACHE_LIMIT = 500;
-
-const HOME_FACET_COUNT_KEYS = [
-  "localities",
-  "unitTypes",
-  "bhk",
-  "furnishing",
-  "bathrooms",
-  "parking",
-  "media",
-  "facing",
-  "availability",
-  "buildingTypes",
-  "balconies",
-  "buildingAges",
-  "preferredApartment",
-  "floorRanges",
-  "timeOnRezide",
-] as const satisfies readonly PropertyArrayFilter[];
-
-const facetCountCache = new Map<string, { expiresAt: number; promise: Promise<number> }>();
-let activeFacetCounts = 0;
-const waitingFacetCounts: Array<() => void> = [];
-
-export function clearFacetCountCache() {
-  facetCountCache.clear();
-}
-
 const emptyPage = (c: PropertySearchCriteria): Paginated<Property> => ({
   items: [],
   total: 0,
@@ -93,8 +64,24 @@ const emptyPage = (c: PropertySearchCriteria): Paginated<Property> => ({
   pageCount: 1,
 });
 
+/**
+ * Listing searches and counts, shared by every visitor for a minute (the browser already treats
+ * them as fresh for that long). The server sends no session to the backend, so an answer is the
+ * same for everyone: the same filters asked by many visitors reach the backend once a minute,
+ * not once per visitor. Failures aren't kept. The result is shared: callers must not change it.
+ */
+const SEARCH_TTL_MS = 60_000;
+const listingSearches = sharedCache("listingSearches.v1", 500);
+
+/** Forgets shared searches and counts (tests). */
+export const clearListingSearchCache = () => listingSearches.clear();
+
 /** Server only: one page of listings from the backend, in the UI's shape. */
-export async function searchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
+export function searchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
+  return listingSearches.get(`search|${JSON.stringify(criteria)}`, SEARCH_TTL_MS, () => loadSearchListings(criteria));
+}
+
+async function loadSearchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
   // The backend sorts area as text ("998" before "5432"): sort the city's listings here instead.
   if (criteria.sort === "area-asc" || criteria.sort === "area-desc") return searchProperties(await indexFor(criteria), criteria);
   // The backend's project_id filter misses listings, so projects are searched by name.
@@ -105,7 +92,11 @@ export async function searchListings(criteria: PropertySearchCriteria): Promise<
 }
 
 /** Server only: the Rezide filter-count endpoint used by the sale filter drawer. */
-export async function countPropertyListings(criteria: PropertySearchCriteria, projectNames: string[] = []): Promise<number> {
+export function countPropertyListings(criteria: PropertySearchCriteria, projectNames: string[] = []): Promise<number> {
+  return listingSearches.get(`count|${JSON.stringify([criteria, projectNames])}`, SEARCH_TTL_MS, () => loadListingCount(criteria, projectNames));
+}
+
+async function loadListingCount(criteria: PropertySearchCriteria, projectNames: string[]): Promise<number> {
   const filters = {
     ...toListingFilters({ ...criteria, page: 1, perPage: 9 }, projectNames),
     sortBy: undefined,
@@ -119,97 +110,6 @@ export async function countPropertyListings(criteria: PropertySearchCriteria, pr
     throw new ApiError("The listings service returned an invalid result count.", 502);
   }
   return total;
-}
-
-function cachedFacetCount(
-  criteria: PropertySearchCriteria,
-  key: PropertyArrayFilter,
-  value: string,
-  projectNames: string[],
-): Promise<number> {
-  const optionCriteria = { ...criteria, [key]: [value], page: 1, perPage: 9 };
-  const cacheKey = JSON.stringify({
-    ...toListingFilters(optionCriteria, projectNames),
-    sortBy: undefined,
-  });
-  const now = Date.now();
-  const cached = facetCountCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) return cached.promise;
-  if (cached) facetCountCache.delete(cacheKey);
-
-  const promise = withFacetCountSlot(() => countPropertyListings(optionCriteria, projectNames));
-  facetCountCache.set(cacheKey, { expiresAt: now + FACET_COUNT_TTL, promise });
-  if (facetCountCache.size > FACET_COUNT_CACHE_LIMIT) {
-    const oldest = facetCountCache.keys().next();
-    if (!oldest.done) facetCountCache.delete(oldest.value);
-  }
-  void promise.catch(() => {
-    if (facetCountCache.get(cacheKey)?.promise === promise) facetCountCache.delete(cacheKey);
-  });
-  return promise;
-}
-
-function withFacetCountSlot<T>(request: () => Promise<T>): Promise<T> {
-  return (async () => {
-    if (activeFacetCounts >= FACET_COUNT_CONCURRENCY) {
-      await new Promise<void>((resolve) => waitingFacetCounts.push(resolve));
-    } else {
-      activeFacetCounts++;
-    }
-    try {
-      return await request();
-    } finally {
-      const next = waitingFacetCounts.shift();
-      if (next) next();
-      else activeFacetCounts--;
-    }
-  })();
-}
-
-async function applyHomeFacetCounts(
-  criteria: PropertySearchCriteria,
-  localFacets: PropertyFacets,
-  options: Partial<Record<PropertyArrayFilter, string[]>>,
-  projectNames: string[],
-): Promise<PropertyFacets> {
-  const localityValues = Object.entries(localFacets.facets.localities)
-    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-    .slice(0, 40)
-    .map(([name]) => name);
-  const valuesByKey: Partial<Record<PropertyArrayFilter, string[]>> = {
-    ...options,
-    localities: [...new Set([...localityValues, ...criteria.localities])],
-  };
-  const facets = { ...localFacets.facets };
-  const unavailable: NonNullable<PropertyFacets["unavailable"]> = {};
-  const countsToFetch = HOME_FACET_COUNT_KEYS.flatMap((key) =>
-    (valuesByKey[key] ?? []).map((value) => ({ key, value })),
-  );
-  for (const key of HOME_FACET_COUNT_KEYS) facets[key] = { ...facets[key] };
-
-  let next = 0;
-  await Promise.all(Array.from(
-    { length: Math.min(FACET_COUNT_CONCURRENCY, countsToFetch.length) },
-    async () => {
-      while (next < countsToFetch.length) {
-        const { key, value } = countsToFetch[next++];
-        try {
-          facets[key][value] = await cachedFacetCount(criteria, key, value, projectNames);
-        } catch (error) {
-          delete facets[key][value];
-          unavailable[key] ??= {};
-          unavailable[key]![value] = true;
-          console.error(`Could not load home filter count for ${key}=${value}`, error);
-        }
-      }
-    },
-  ));
-
-  return {
-    ...localFacets,
-    facets,
-    ...(Object.keys(unavailable).length ? { unavailable } : {}),
-  };
 }
 
 const toParams = (sp: URLSearchParams) => {
@@ -363,8 +263,7 @@ export async function searchListingsInArea(criteria: PropertySearchCriteria, are
 }
 
 /**
- * Server only: disjunctive filter counts. Sale options use the backend count
- * endpoint; locality choices come from the cached city listing index.
+ * Server only: disjunctive filter counts, from the cached city listing index.
  */
 export async function listingFacets(criteria: PropertySearchCriteria): Promise<PropertyFacets> {
   const saleHomes = criteria.intent === "buy" && criteria.category === "homes";
@@ -390,12 +289,10 @@ export async function listingFacets(criteria: PropertySearchCriteria): Promise<P
       ? SALE_TIME_OPTIONS
       : rentHomes ? RENT_TIME_OPTIONS.map(({ value }) => value) : [],
   };
-  const localFacets = propertyFacets(await indexFor(criteria), criteria, options);
-  if (!homeDirectory) return localFacets;
-  const projectNames = criteria.projects.length
-    ? (await getProjectsByIds(criteria.projects, criteria.city)).items.map((project) => project.name)
-    : [];
-  return applyHomeFacetCounts(criteria, localFacets, options, projectNames);
+  // Counted from the cached city listing index for every category. Homes used to add one backend
+  // count request per filter option (~134 per call, API inspection P-46 / FO-P-01): no page reads
+  // these homes counts, but the public route let any client or crawler trigger that fan-out.
+  return propertyFacets(await indexFor(criteria), criteria, options);
 }
 
 /** Server only: matching listings summarised per locality or per project (the Location / Projects views). */
@@ -443,4 +340,28 @@ export async function fetchProperties(criteria: PropertySearchCriteria, area?: M
     params: { ...toParams(serializePropertyCriteria({ ...criteria, view: "list" })), bbox: area?.join(","), focus, mapZoom },
   });
   return data;
+}
+
+/** Listings per request to /api/properties/by-ids (the route accepts up to three). */
+const BY_IDS_CHUNK = 3;
+
+/**
+ * Several listings' card data in one batched read per three (POST /api/properties/by-ids →
+ * POST /Inventory/listing/ids), for places that show only a name, photo and price. They used to
+ * load each listing's whole detail page: ~5 backend calls each, plus a view counted per hover
+ * (API inspection G-03 / P-43). Listings that no longer exist are simply absent.
+ */
+export async function fetchPropertiesByIds(ids: string[]): Promise<Property[]> {
+  const wanted = [...new Set(ids.filter((id) => BACKEND_ID_PATTERN.test(id)))];
+  if (wanted.length === 0) return [];
+  const chunks = Array.from({ length: Math.ceil(wanted.length / BY_IDS_CHUNK) }, (_, i) => wanted.slice(i * BY_IDS_CHUNK, (i + 1) * BY_IDS_CHUNK));
+  const pages = await Promise.all(chunks.map(async (listingIds) => {
+    if (isServer) {
+      const { data } = await api.post<BackendListingPage>("/Inventory/listing/ids", { listingIds });
+      return (Array.isArray(data?.data) ? data.data : []).filter((row) => row && listingIds.includes(row._id ?? "")).map(toProperty);
+    }
+    const { data } = await api.post<{ items?: Property[] }>("/api/properties/by-ids", { listingIds }, { baseURL: "" });
+    return data.items ?? [];
+  }));
+  return pages.flat();
 }

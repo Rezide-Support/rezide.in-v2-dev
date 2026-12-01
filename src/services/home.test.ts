@@ -2,7 +2,7 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { countLabel } from "@/features/home/rails";
 import { api } from "@/lib/api/client";
-import { fetchProjectHome, fetchPropertyHome, parseCount, toLocality } from "@/services/home";
+import { loadProjectHome as fetchProjectHome, loadPropertyHome as fetchPropertyHome, parseCount, toLocality } from "@/services/home";
 
 /* The Rezide backend's home-page endpoints, answered by a test double. Shapes follow live responses. */
 

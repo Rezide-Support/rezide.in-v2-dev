@@ -48,9 +48,9 @@ describe("backend reads", () => {
   });
   afterEach(() => backend.restore());
 
-  it("loads the whole city master once, as shown names without blanks or duplicates", async () => {
+  it("loads the whole city master once (through this app's cached /api/cities), as shown names without blanks or duplicates", async () => {
     backend
-      .onGet("/master/city/search", { params: { page: 1, pageSize: 5000 } })
+      .onGet("/api/cities")
       .reply(200, { data: [{ label: "Mumbai" }, { label: "Bangalore" }, { label: "" }, { label: "Mumbai" }, { label: "Pune" }] });
     await expect(fetchCities()).resolves.toEqual(["Mumbai", "Bengaluru", "Pune"]);
   });

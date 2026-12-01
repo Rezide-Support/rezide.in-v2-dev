@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { priceLabel, propertyHref } from "@/features/properties/property-card";
 import { projectHref } from "@/features/projects/project-card";
 import { formatArea, formatDate, formatNumber, formatPrice, formatRate, pluralize } from "@/lib/format";
@@ -40,16 +40,33 @@ export type CompareEntry = {
  * Loads each compared item's details (the same requests as its detail page, so they're
  * shared with it). A property's group comes from its loaded intent when the saved item
  * predates intent being kept.
+ *
+ * `cardsOnly` (the header menu, which shows a name, photo and price): properties are read in one
+ * batched request per three instead of one full detail page each (~5 backend calls apiece).
  */
-export function useCompareEntries(items: SavedItem[], enabled = true): CompareEntry[] {
+export function useCompareEntries(items: SavedItem[], enabled = true, { cardsOnly = false }: { cardsOnly?: boolean } = {}): CompareEntry[] {
+  const propertyIds = cardsOnly ? items.filter((item) => item.kind !== "project").map((item) => item.id) : [];
+  const cards = useQuery({ ...propertyQueries.cards(propertyIds), enabled: enabled && propertyIds.length > 0 });
   const results = useQueries({
     queries: items.map((item) =>
       item.kind === "project"
         ? { ...projectQueries.detail(item.id), enabled, select: (d: { project: Project }) => ({ project: d.project }) }
-        : { ...propertyQueries.detail(item.id), enabled, select: (d: { property: Property }) => ({ property: d.property }) },
+        : { ...propertyQueries.detail(item.id), enabled: enabled && !cardsOnly, select: (d: { property: Property }) => ({ property: d.property }) },
     ),
   });
+  const cardById = new Map((cards.data ?? []).map((p) => [p.id, p]));
   return items.map((item, i) => {
+    if (cardsOnly && item.kind !== "project") {
+      const property = cardById.get(item.id);
+      return {
+        item,
+        group: compareGroupOf({ kind: item.kind, intent: item.intent ?? property?.intent }),
+        property,
+        loading: cards.isPending && enabled,
+        // A listing the batch doesn't return no longer exists (its detail page would be a 404).
+        failed: cards.isError || (cards.isSuccess && !property),
+      };
+    }
     const r = results[i];
     const data = r.data as { property?: Property; project?: Project } | undefined;
     const intent = item.intent ?? data?.property?.intent;
