@@ -2,6 +2,7 @@ import type { Intent, PropertyCategory, PropertySearchCriteria } from "@/types/m
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError } from "@/lib/api/client";
 import { backOff, expandBbox, isBackingOff, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
+import { SALE_AVAILABILITY_ID_TO_LABEL } from "@/features/search/sale-filter-options";
 
 /*
  * Map markers from the Spatial Search API (v1): for the part of the map in view,
@@ -74,10 +75,41 @@ export type MapResult = {
 };
 
 /** The view as the map reports it: [west, south, east, north] and the whole zoom. */
-export type MapFilters = { type?: "home" | "office" | "retail" | "industrial" | "land"; intend?: Intent; minPrice?: number; maxPrice?: number };
+export const SPATIAL_FILTER_OPTIONS = {
+  unitTypes: ["Apartment", "Villa"],
+  bhk: ["2 BHK", "3 BHK"],
+  availability: ["Available", "Ready to move"],
+  bathrooms: ["2", "3", "4"],
+  balconies: ["1", "2", "3"],
+  parking: ["1", "2", ">4"],
+  media: ["Video", "Photo", "VR Tour"],
+} satisfies Partial<Record<keyof PropertySearchCriteria, string[]>>;
+
+export const SPATIAL_FILTER_KEYS = ["propertyType", "bhk", "availability", "bathrooms", "balconies", "parkings", "listingWith"] as const;
+type SpatialGroups = Partial<Record<typeof SPATIAL_FILTER_KEYS[number], string>>;
+export type MapFilters = SpatialGroups & { type?: "home" | "office" | "retail" | "industrial" | "land"; intend?: Intent; minPrice?: number; maxPrice?: number };
 const MAP_TYPES: Record<PropertyCategory, NonNullable<MapFilters["type"]>> = { homes: "home", offices: "office", retail: "retail", industrial: "industrial", land: "land" };
-export function mapFiltersFor(criteria: Pick<PropertySearchCriteria, "category" | "intent" | "budgetMin" | "budgetMax">): MapFilters {
-  return { type: MAP_TYPES[criteria.category], intend: criteria.intent, minPrice: criteria.budgetMin, maxPrice: criteria.budgetMax };
+type SpatialCriteria = Pick<PropertySearchCriteria, "category" | "intent" | "budgetMin" | "budgetMax"> & Partial<PropertySearchCriteria>;
+const availabilityLabel = (value: string) => SALE_AVAILABILITY_ID_TO_LABEL[value] ?? value;
+
+/** Only documented map filters participate; directory-only filters must not change map counts. */
+export function spatialCriteriaFor(criteria: PropertySearchCriteria): PropertySearchCriteria {
+  const result = { ...criteria, localities: [], projects: [], furnishing: [], facing: [], buildingTypes: [], buildingAges: [], preferredApartment: [], floorRanges: [], timeOnRezide: [], areaMin: undefined, areaMax: undefined };
+  for (const key of Object.keys(SPATIAL_FILTER_OPTIONS) as (keyof typeof SPATIAL_FILTER_OPTIONS)[]) {
+    const options: string[] = SPATIAL_FILTER_OPTIONS[key];
+    result[key] = [...new Set(criteria[key].map(value => key === "availability" ? availabilityLabel(value) : key === "parking" && value === ">" ? ">4" : value).filter(value => options.includes(value)))];
+  }
+  return result;
+}
+
+export function mapFiltersFor(criteria: SpatialCriteria): MapFilters {
+  const filters: MapFilters = { type: MAP_TYPES[criteria.category], intend: criteria.intent, minPrice: criteria.budgetMin, maxPrice: criteria.budgetMax };
+  const groups = { propertyType: criteria.unitTypes, bhk: criteria.bhk, availability: criteria.availability?.map(availabilityLabel), bathrooms: criteria.bathrooms, balconies: criteria.balconies, parkings: criteria.parking?.map(value => value === ">" ? ">4" : value), listingWith: criteria.media };
+  for (const key of SPATIAL_FILTER_KEYS) {
+    const values = [...new Set(groups[key]?.filter(Boolean) ?? [])].sort();
+    if (values.length) filters[key] = values.join(",");
+  }
+  return filters;
 }
 export type MapView = MapFilters & { bbox: BBox; zoom: number; focus?: string };
 
@@ -87,7 +119,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
   const zoom = Math.round(view.zoom);
   const requestZoom = zoom >= MAX_MAP_ZOOM ? MAX_API_ZOOM : zoom;
   // Grouping depends only on zoom, so a response for larger bounds at the same zoom serves any view inside them.
-  const scope = `${ENDPOINT}|${requestZoom}|${view.focus ?? ""}|${view.type ?? ""}|${view.intend ?? ""}|${view.minPrice ?? ""}|${view.maxPrice ?? ""}`;
+  const scope = JSON.stringify([ENDPOINT, requestZoom, view.focus, view.type, view.intend, view.minPrice, view.maxPrice, ...SPATIAL_FILTER_KEYS.map(key => view[key])]);
   let data = fresh ? null : readCache<SearchData>(scope, view.bbox);
   if (!data) {
     const fetchBbox = expandBbox(view.bbox, zoom);
@@ -101,6 +133,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
     if (view.focus) params.set("focus", view.focus);
     if (view.type) params.set("type", view.type);
     if (view.intend) params.set("intend", view.intend);
+    for (const key of SPATIAL_FILTER_KEYS) if (view[key]) params.set(key, view[key]);
     for (const key of ["minPrice", "maxPrice"] as const) {
       const value = view[key];
       if (value !== undefined && Number.isFinite(value) && value >= 0) params.set(key, String(value));
@@ -143,7 +176,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
   const items = data.items.filter((i) => i.lng >= w && i.lng <= e && i.lat >= s && i.lat <= n);
   return {
     items,
-    count: items.reduce((sum, i) => sum + (i.type === "listing" ? 1 : i.count), 0),
+    count: data.count ?? items.reduce((sum, i) => sum + (i.type === "listing" ? 1 : i.count), 0),
     capped: (data.count ?? 0) >= MAP_LIMIT,
   };
 }

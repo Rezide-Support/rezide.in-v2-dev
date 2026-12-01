@@ -209,7 +209,7 @@ export function PropertyDetailView({ id }: { id: string }) {
             </Rail>
           </section>
         )}
-        <ListingComparison property={p} />
+        <ListingComparison key={`${p.id}:${p.intent}`} property={p} />
       </div>
       <MobileListingNav />
     </div>

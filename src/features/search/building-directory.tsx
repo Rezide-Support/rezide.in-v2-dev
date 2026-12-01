@@ -48,6 +48,7 @@ export function BuildingDirectory() {
       return response.json();
     }, staleTime: 60_000,
   });
+  const loading = results.isPending || results.isFetching || results.isPlaceholderData;
   const total = results.data?.result_count ?? 0;
   const first = total ? (filters.page - 1) * filters.pageSize + 1 : 0;
   const last = Math.min(filters.page * filters.pageSize, total);
@@ -61,11 +62,11 @@ export function BuildingDirectory() {
       <DirectoryToolbar city={city} intent={intent} category={params.get("type") || "homes"} view="proj" search={search} setSearch={setSearch} searchFor={searchFor} filterCount={filterCount} openFilters={() => setDrawerOpen(true)} changeView={leaveProjects} changeIntent={intent => update({ intent })} changeCategory={type => update({ type, view: "list" })} />
       {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{Object.entries(geography).flatMap(([key, names]) => names.map(name => <RemovableChip size="sm" key={`${key}:${name}`} label={name} onRemove={() => update({ [key]: names.filter(value => value !== name), ...(key === "region" ? { sub_region: undefined, locality: undefined } : key === "sub_region" ? { locality: undefined } : {}) })}>{name}</RemovableChip>))}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rez-smoke pt-3 text-sm text-rez-graphite">
-        <p aria-live="polite">{results.isPending ? "Loading projects..." : total ? <>Showing <b className="text-black">{first} – {last}</b> of <b className="text-black">{total}</b> projects</> : "No projects found"}</p>
+        <p aria-live="polite">{loading ? "Loading projects..." : total ? <>Showing <b className="text-black">{first} – {last}</b> of <b className="text-black">{total}</b> projects</> : "No projects found"}</p>
         <label className="flex items-center gap-3">Per page<SearchSelect aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })}>{[9, 18, 27, 36].map(size => <option key={size} value={size}>{size}</option>)}</SearchSelect></label>
       </div>
-      {results.isError ? <ErrorState message="Couldn't load projects. Please try again." onRetry={() => void results.refetch()} /> : results.isPending ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading projects">{Array.from({ length: 9 }, (_, index) => <div key={index} className="h-[300px] animate-pulse rounded-xl bg-rez-cloud" />)}</div> : results.data.data.length ? <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{results.data.data.map((item, index) => <li key={item.project.id} className="min-w-0"><BuildingProjectCard item={item} priority={index < 3} /></li>)}</ul> : <EmptyState title="No projects match your search." />}
-      {results.isSuccess && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+      {results.isError ? <ErrorState message="Couldn't load projects. Please try again." onRetry={() => void results.refetch()} /> : loading ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading projects">{Array.from({ length: 9 }, (_, index) => <div key={index} className="h-[300px] animate-pulse rounded-xl bg-rez-cloud" />)}</div> : results.data.data.length ? <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{results.data.data.map((item, index) => <li key={item.project.id} className="min-w-0"><BuildingProjectCard item={item} priority={index < 3} /></li>)}</ul> : <EmptyState title="No projects match your search." />}
+      {results.isSuccess && !loading && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
     </div>
     <BuildingFilterDrawer open={drawerOpen} onOpenChange={setDrawerOpen} city={city} selected={geography} update={update} total={results.isSuccess ? total : undefined} />
   </div>;

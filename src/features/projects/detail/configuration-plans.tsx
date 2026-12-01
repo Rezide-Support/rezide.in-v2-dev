@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Download, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -196,7 +197,7 @@ function UnitSlide({ plan, bhk, eager }: { plan: UnitPlan; bhk: string; eager: b
         </div>
       </div>
       <div className="relative h-[300px] w-full overflow-hidden">
-        <Image src={part.image} alt={`${title}${plan.area ? `, ${plan.area} sq ft` : ""}`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
+        <Image src={part.image} unoptimized={isRezideMediaUrl(part.image)} alt={`${title}${plan.area ? `, ${plan.area} sq ft` : ""}`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
       </div>
       <div className="mb-10 flex max-w-[600px] flex-row items-center justify-start gap-3 overflow-x-auto pb-2 scrollbar-none sm:pl-0 lg:mx-auto lg:justify-center lg:pb-0">
         {plan.combined &&
@@ -294,7 +295,7 @@ function FloorSlide({ src, tower, eager }: { src: string; tower: string; eager: 
   return (
     <div className="relative w-full rounded-xl border border-transparent md:border-2 md:border-gray-200">
       <div className="relative h-[400px] w-full overflow-hidden">
-        <Image src={src} alt={`${tower} floor plan`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
+        <Image src={src} unoptimized={isRezideMediaUrl(src)} alt={`${tower} floor plan`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
       </div>
       <div className="absolute top-0 right-0 p-4">
         <div className="flex flex-row gap-4">

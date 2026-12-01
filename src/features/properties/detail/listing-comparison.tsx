@@ -4,20 +4,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Box } from "lucide-react";
+import { ArrowRight, Box, ChevronDown, ChevronsUpDown, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/common/native-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { defaultProjectCriteria, defaultPropertyCriteria } from "@/features/search/criteria";
 import { projectQueries, propertyQueries } from "@/lib/queries";
 import { formatDate } from "@/lib/format";
-import { useCompareItems, useSavedStore } from "@/stores/saved";
 import { useSession } from "@/stores/session";
 import type { Property } from "@/types/models";
 import { priceLabel } from "../price-label";
 import { AmenityList, amenityNames, INITIAL_AMENITY_COUNT } from "./amenity-list";
 import { SectionHeading } from "./detail-ui";
 import { formatRupees } from "./format";
+import { ListingComparisonPdfButton } from "./listing-file-viewer";
 import { ComparisonPhoto, comparisonPhotoUrl } from "./comparison-photo";
 
 type ComparisonRow = {
@@ -78,7 +78,7 @@ const groups: Group[] = [
 
 function ConfigurationCell({ property, row }: { property: Property; row: ComparisonRow }) {
   const value = row.value(property);
-  const badge = "inline-flex min-w-10 justify-center bg-[#f2f2f2] px-3 py-1 text-[11px] text-[#171717]";
+  const badge = "inline-flex h-9 min-w-16 shrink-0 items-center justify-center bg-[#f4f4f5] px-3 text-[13px] font-semibold text-[#171717]";
 
   if (row.display === "area-type" || row.display === "area") {
     return (
@@ -92,7 +92,7 @@ function ConfigurationCell({ property, row }: { property: Property; row: Compari
   if (row.display === "room") {
     const room = property.rooms?.find((item) => item.name === row.roomName);
     return (
-      <div className="flex items-center gap-1 whitespace-nowrap text-[11px]">
+      <div className="flex items-center gap-2 whitespace-nowrap text-[13px]">
         <span>L</span>
         <span className={badge}>{dimensionLabel(room?.length)}</span>
         <span>B</span>
@@ -285,38 +285,62 @@ function ProjectAmenityComparisonRows({
   );
 }
 
+function ComparisonSelect({ label, value, options, empty, loading, onChange, onSearch }: {
+  label: string; value: string; options: { id: string; name: string }[]; empty: string;
+  loading?: boolean; onChange: (id: string) => void; onSearch?: (query: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const selected = options.find(item => item.id === value);
+  const filtered = onSearch ? options : options.filter(item => item.name.toLowerCase().includes(search.toLowerCase()));
+  return <Popover open={open} onOpenChange={setOpen}>
+    <div className="relative">
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`Select comparison ${label}`} className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-[#dfe1e3] bg-white px-4 text-left text-[13px] font-normal text-rez-graphite shadow-sm hover:bg-[#f5f5f5]">
+          <span className="truncate">{selected?.name ?? `Select ${label}...`}</span><ChevronsUpDown className="size-4 shrink-0 text-[#aeb0b8]" />
+        </button>
+      </PopoverTrigger>
+      {value && <button type="button" aria-label={`Clear ${label}`} onClick={() => onChange("")} className="absolute top-0 right-10 flex h-11 items-center text-[#aeb0b8]"><X className="size-4" /></button>}
+    </div>
+    <PopoverContent align="start" side="bottom" className="w-[var(--radix-popover-trigger-width)] gap-0 rounded-md border border-[#dfe1e3] bg-white p-0 font-sans text-[13px] font-normal shadow-lg">
+      <div className="flex items-center gap-2 border-b border-[#dfe1e3] px-4 py-3"><Search className="size-4 shrink-0 text-[#888]" /><input aria-label={`Search ${label}`} placeholder={`Search ${label}...`} value={search} onChange={event => { setSearch(event.target.value); onSearch?.(event.target.value); }} className="w-full bg-transparent text-[13px] outline-none" /></div>
+      <div className="max-h-48 overflow-y-auto p-1" role="listbox" aria-label={`${label} options`}>
+        {loading ? <p className="px-3 py-6 text-center">Loading...</p> : filtered.length ? filtered.map(item => <button type="button" role="option" aria-selected={item.id === value} key={item.id} className="w-full rounded px-4 py-2 text-left text-[13px] hover:bg-[#f4f4f5] focus-visible:bg-[#f4f4f5]" onClick={() => { onChange(item.id); setOpen(false); }}>{item.name}</button>) : <p className="px-3 py-7 text-center">{empty}</p>}
+      </div>
+    </PopoverContent>
+  </Popover>;
+}
+
 function ComparisonPicker({ property, excluded, onAdd }: { property: Property; excluded: string[]; onAdd: (property: Property) => void }) {
-  const [opened, setOpened] = useState(false);
+  const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [projectName, setProjectName] = useState("");
   const [listingId, setListingId] = useState("");
-  const projects = useQuery({ ...projectQueries.search(defaultProjectCriteria({ city: property.city, perPage: 50 })), enabled: opened });
-  const project = projects.data?.items.find(item => item.id === projectId);
-  const listings = useQuery({ ...propertyQueries.search(defaultPropertyCriteria({ city: property.city, intent: property.intent, category: property.category, q: project?.name ?? "", perPage: 50 })), enabled: !!project });
+  const projects = useQuery({ ...projectQueries.search(defaultProjectCriteria({ city: property.city, q: search, perPage: 50 })), enabled: !!search.trim() });
+  const projectOptions = projects.data?.items.map(item => ({ id: item.id, name: item.name })) ?? [];
+  if (projectId && !projectOptions.some(item => item.id === projectId)) projectOptions.unshift({ id: projectId, name: projectName });
+  const listings = useQuery({ ...propertyQueries.search(defaultPropertyCriteria({ city: property.city, intent: property.intent, category: property.category, q: projectName, perPage: 50 })), enabled: !!projectId });
   const candidates = listings.data?.items.filter(item => item.intent === property.intent && item.projectId === projectId && !excluded.includes(item.id)) ?? [];
   return <div className="flex flex-col gap-2 print:hidden">
-    <span className="text-[11px] font-medium text-[#2f2f2f]">Add property</span>
-    <NativeSelect aria-label="Select comparison project" className="h-9 rounded-md border border-[#d8d8d8] bg-white text-xs text-[#2a2a2a]" value={projectId} onFocus={() => setOpened(true)} onChange={event => { setProjectId(event.target.value); setListingId(""); }}>
-      <option value="">{projects.isFetching ? "Loading projects…" : "Select project…"}</option>
-      {projects.data?.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </NativeSelect>
-    {projects.isError && <button type="button" className="text-xs underline" onClick={() => projects.refetch()}>Retry projects</button>}
-    <NativeSelect aria-label="Select comparison unit" className="h-9 rounded-md border border-[#d8d8d8] bg-white text-xs text-[#2a2a2a]" value={listingId} disabled={!project || listings.isFetching} onChange={event => setListingId(event.target.value)}>
-      <option value="">{listings.isFetching ? "Loading units…" : project && !candidates.length ? "No matching units" : "Select unit…"}</option>
-      {candidates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-    </NativeSelect>
+    <span className="mb-1 text-base font-semibold text-[#1f1f1f]">Add Property</span>
+    <ComparisonSelect label="project" value={projectId} options={projectOptions} onSearch={setSearch} loading={!!search.trim() && projects.isFetching} empty={search.trim() ? "No project found." : "Please search project."} onChange={id => { setProjectId(id); setProjectName(projectOptions.find(item => item.id === id)?.name ?? ""); setListingId(""); }} />
+    <ComparisonSelect label="unit" value={listingId} options={candidates.map(item => ({ id: item.id, name: item.title }))} loading={!!projectId && listings.isFetching} empty="No unit found." onChange={setListingId} />
+    {projects.isError && !!search.trim() && <button type="button" className="text-xs underline" onClick={() => projects.refetch()}>Retry projects</button>}
     {listings.isError && <button type="button" className="text-xs underline" onClick={() => listings.refetch()}>Retry units</button>}
-    <Button size="sm" className="h-9 rounded-md bg-[#3b3b3b] text-xs font-medium text-white hover:bg-[#222]" disabled={!listingId} onClick={() => { const item = candidates.find(p => p.id === listingId); if (item) onAdd(item); }}>Add to Compare</Button>
+    <Button className="mt-3 h-11 w-full rounded-md bg-[#18181b] text-base font-semibold text-white shadow-sm hover:bg-[#303033]" onClick={() => {
+      if (!projectId) { toast.error("Please select a project.", { position: "bottom-right" }); return; }
+      const item = candidates.find(p => p.id === listingId);
+      if (!item) { toast.error("Please select a unit.", { position: "bottom-right" }); return; }
+      onAdd(item);
+    }}>Add to Compare</Button>
   </div>;
 }
 
-/** Shares the site's three-item sale/rental Compare store and public listing adapters. */
+/** Keeps detail-page selections independent of the saved directory comparison. */
 export function ListingComparison({ property }: { property: Property }) {
   const { status } = useSession();
-  const saved = useCompareItems();
-  const toggle = useSavedStore(state => state.toggle);
-  const remove = useSavedStore(state => state.remove);
+  const [selected, setSelected] = useState<Property[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
-  const selected = saved.filter(item => item.kind === "property" && (item.intent ?? "buy") === property.intent && item.id !== property.id).slice(0, 2);
   const ids = selected.map(item => item.id);
   const records = useQuery({
     queryKey: ["listing-comparison", ...ids],
@@ -330,16 +354,18 @@ export function ListingComparison({ property }: { property: Property }) {
     },
   });
   if (status !== "authenticated") return null;
-  const columns = [property, ...ids.map(id => records.data?.find(p => p.id === id && p.intent === property.intent))];
+  const columns = ids.map(id => id === property.id ? property : records.data?.find(p => p.id === id && p.intent === property.intent) ?? selected.find(p => p.id === id));
   while (columns.length < 3) columns.push(undefined);
+  const remove = (id: string) => setSelected(current => current.filter(item => item.id !== id));
   const add = (candidate: Property) => {
-    const currentSaved = useSavedStore.getState().compare.some(item => item.kind === "property" && item.id === property.id);
-    if (!currentSaved) {
-      const result = toggle("compare", { kind: "property", id: property.id, title: property.title, intent: property.intent });
-      if (result === "limit") { toast.error("Remove a property from Compare before adding another."); return; }
+    if (candidate.intent !== property.intent || selected.some(item => item.id === candidate.id)) return;
+    if (selected.length >= 3) {
+      toast.error("You can compare up to three properties of the same purpose.");
+      return;
     }
-    const result = toggle("compare", { kind: "property", id: candidate.id, title: candidate.title, intent: candidate.intent });
-    if (result === "limit") toast.error("You can compare up to three properties of the same purpose.");
+    setSelected(current => current.length >= 3 || current.some(item => item.id === candidate.id)
+      ? current
+      : [...current, candidate]);
   };
   const compareTitle = property.unitType ? `Compare this ${property.unitType.toLowerCase()}` : "Compare this apartment";
   const roomNames = [...new Set(columns.flatMap((item) => item?.rooms?.map((room) => room.name) ?? []))];
@@ -365,9 +391,9 @@ export function ListingComparison({ property }: { property: Property }) {
     : group.name === "Property configuration"
       ? { ...group, expandable: configurationRows.length > 15, rows: configurationRows }
       : group);
-  const cell = "border border-[#dfe1e3] bg-white px-3 py-2 align-top text-[13px] text-[#1f1f1f]";
-  const headerCell = "border border-[#dfe1e3] bg-[#f7f7f7] px-3 py-3 align-top text-left";
-  const sectionCell = "border border-[#dfe1e3] bg-[#ebebeb] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2f2f2f]";
+  const cell = "border border-[#dfe1e3] bg-white px-2 py-2.5 align-top text-base text-[#1f1f1f]";
+  const headerCell = "border border-[#dfe1e3] bg-[#f8f8fa] px-5 py-5 align-top text-left";
+  const sectionCell = "border border-[#dfe1e3] bg-[#ebebeb] px-2 py-2.5 text-base font-semibold uppercase text-[#2f2f2f]";
   const photoLabels = [...new Set(columns.flatMap((item) => item?.propertyPhotos?.map((photo) => photo.label) ?? []))];
   const visiblePhotoLabels = photoLabels.filter(label => columns.some(item =>
     comparisonPhotoUrl(item?.propertyPhotos?.find(photo => photo.label === label)?.url)
@@ -383,30 +409,22 @@ export function ListingComparison({ property }: { property: Property }) {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-[10px] border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table, scroll horizontally">
-        <table className="w-full min-w-[900px] table-fixed border-collapse text-left text-xs">
+      <div className="overflow-x-auto border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table, scroll horizontally">
+        <table className="w-full min-w-[1280px] table-fixed border-collapse text-left text-xs">
           <caption className="sr-only">Compare up to three {property.intent === "rent" ? "rental" : "sale"} properties.</caption>
           <thead>
             <tr>
               <th className={`${headerCell.replace("align-top", "align-middle")} w-[25%] text-center`}>
                 <div className="flex w-full items-center justify-center">
-                <Button
-                  size="sm"
-                  className="mx-auto h-10 rounded-md bg-[#1a1a1a] px-6 text-sm font-semibold text-white print:hidden"
-                  onClick={() => {
-                    document.documentElement.classList.add("print-listing-comparison");
-                    const cleanup = () => document.documentElement.classList.remove("print-listing-comparison");
-                    window.addEventListener("afterprint", cleanup, { once: true });
-                    window.print();
-                  }}
-                >
-                  Compare in PDF
-                </Button>
+                <ListingComparisonPdfButton
+                  ids={columns.flatMap(listing => listing ? [listing.id] : [])}
+                  className="mx-auto h-11 rounded-md bg-[#1a1a1a] px-5 text-base font-semibold text-white"
+                />
                 </div>
               </th>
 
               {columns.map((p, index) => (
-                <th key={p?.id ?? index} className={`${headerCell} min-w-[240px] bg-white align-top`}>
+                <th key={p?.id ?? index} className={`${headerCell} min-w-[240px] align-top`}>
                   {p ? (
                     <div className="flex flex-col gap-2 py-1">
                       <div className="relative overflow-hidden rounded-lg border border-[#e4e4e4] bg-[#f9f9f9]">
@@ -421,7 +439,7 @@ export function ListingComparison({ property }: { property: Property }) {
                           type="button"
                           aria-label={`Remove ${p.title} from comparison`}
                           className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full border border-white/80 bg-white/90 text-[12px] font-medium text-[#333] shadow-sm print:hidden"
-                          onClick={() => remove("compare", { kind: "property", id: p.id })}
+                          onClick={() => remove(p.id)}
                         >
                           ×
                         </button>
@@ -432,10 +450,10 @@ export function ListingComparison({ property }: { property: Property }) {
                         <span className="text-[12px] text-[#5f5f5f]">{p.locality}, {p.city}</span>
                       </div>
                     </div>
-                  ) : ids[index - 1] ? (
+                  ) : ids[index] ? (
                     <div className="py-2 text-[12px] text-[#4a4a4a]">
                       {records.isFetching ? "Loading…" : "Property unavailable"}
-                      <button className="ml-1 underline" onClick={() => remove("compare", { kind: "property", id: ids[index - 1] })}>Remove</button>
+                      <button className="ml-1 underline" onClick={() => remove(ids[index])}>Remove</button>
                     </div>
                   ) : (
                     <div className="py-1"><ComparisonPicker property={property} excluded={columns.flatMap(item => item ? [item.id] : [])} onAdd={add} /></div>
@@ -449,7 +467,7 @@ export function ListingComparison({ property }: { property: Property }) {
             {visibleGroups.filter(group => !["Furnishing", "Apartment amenities", "Project amenities"].includes(group.name)).map(group => (
               <Fragment key={group.name}>
                 <tr>
-                  <th colSpan={columns.length + 1} className={sectionCell}>{group.name}</th>
+                  <th colSpan={columns.length + 1} className={sectionCell}>{group.name === "Commercial" ? "Commercials" : group.name}</th>
                 </tr>
 
                 {(group.expandable && !expanded.includes(group.name) ? group.rows.slice(0, group.name === "Property summary" ? 4 : 15) : group.rows).map((row) => (
@@ -473,10 +491,11 @@ export function ListingComparison({ property }: { property: Property }) {
                       <button
                         type="button"
                         aria-expanded={expanded.includes(group.name)}
-                        className="rounded-full border border-[#d0d0d0] bg-[#f8f8f8] px-4 py-1 text-[11px] font-medium text-[#2f2f2f]"
+                        className="inline-flex items-center gap-3 rounded-full border border-[#dfe1e3] bg-white px-4 py-1.5 text-[13px] font-medium text-[#2f2f2f]"
                         onClick={() => setExpanded((value) => value.includes(group.name) ? value.filter((name) => name !== group.name) : [...value, group.name])}
                       >
-                        {expanded.includes(group.name) ? "View less" : "View more"}
+                        {expanded.includes(group.name) ? "View Less" : "View More"}
+                        <ChevronDown aria-hidden className={`size-4 text-rez-graphite ${expanded.includes(group.name) ? "rotate-180" : ""}`} />
                       </button>
                     </td>
                   </tr>

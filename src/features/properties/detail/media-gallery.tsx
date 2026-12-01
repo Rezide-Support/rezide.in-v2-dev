@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
@@ -224,7 +225,7 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, priority,
       <div ref={mainRef} className="h-full overflow-hidden">
         <div className="flex h-full touch-pan-y">
           {slides.map((slide, i) => <div key={slide.url + ":" + i} role="group" aria-roledescription="slide" aria-label={(i + 1) + " of " + n} aria-hidden={i !== selected} className="relative h-full min-w-0 flex-[0_0_100%]">
-            {cardHref ? <Link href={cardHref} tabIndex={i === selected ? 0 : -1} className="relative block h-full w-full" aria-label={"View " + label}><Image src={source(slide.url)} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1280px) 420px, 50vw" priority={priority && i === 0} className="object-cover" /></Link> : <Image src={source(slide.url)} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1024px) 66vw, 100vw" quality={70} loading={i === 0 ? "eager" : "lazy"} className="object-cover" />}
+            {cardHref ? <Link href={cardHref} tabIndex={i === selected ? 0 : -1} className="relative block h-full w-full" aria-label={"View " + label}><Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1280px) 420px, 50vw" priority={priority && i === 0} className="object-cover" /></Link> : <Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1024px) 66vw, 100vw" quality={70} loading={i === 0 ? "eager" : "lazy"} className="object-cover" />}
             {!cardHref && (slide.label?.trim() || caption) && <p className="absolute inset-x-0 bottom-0 bg-[rgba(84,84,84,0.7)] p-2 text-sm text-white">{slide.label?.trim() ? slide.label : caption}</p>}
           </div>)}
         </div>
@@ -242,7 +243,7 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, priority,
         <div className="flex touch-pan-y gap-4">
           {slides.map((slide, i) => <div key={slide.url + ":" + i} className="min-w-0 flex-[0_0_33.333%] md:flex-[0_0_50%] lg:flex-[0_0_25%]">
             <button type="button" onClick={() => mainApi?.scrollTo(i)} aria-label={"Show photo " + (i + 1) + " of " + n} aria-current={i === selected ? "true" : undefined} className={cn("relative block h-[50px] w-full overflow-hidden bg-rez-cloud transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-rez-mocaccino lg:h-[calc(117px*var(--property-space-scale,1))]", i === selected ? "opacity-100" : "opacity-50")}>
-              <Image src={failed.has(slide.url) ? FALLBACK_SRC : thumbnailSrc(slide.url)} onError={() => fail(slide.url)} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 33vw" quality={70} className="object-cover" />
+              <Image src={failed.has(slide.url) ? FALLBACK_SRC : thumbnailSrc(slide.url)} unoptimized={isRezideMediaUrl(slide.url)} onError={() => fail(slide.url)} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 33vw" quality={70} className="object-cover" />
             </button>
           </div>)}
         </div>

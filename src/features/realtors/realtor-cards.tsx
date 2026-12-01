@@ -87,7 +87,7 @@ export function AgentCard({ realtor: r }: { realtor: Realtor }) {
   return (
     <article className="relative grid grid-cols-1 overflow-hidden rounded-xl border border-rez-smoke bg-white transition-shadow hover:shadow-rez-md sm:grid-cols-[150px_minmax(0,1fr)]">
       <div className="relative min-h-[220px] bg-rez-cloud sm:min-h-[190px]">
-        <Image src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="(min-width: 640px) 150px, 100vw" quality={70} className="object-cover object-top" />
+        <Image unoptimized src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="(min-width: 640px) 150px, 100vw" quality={70} className="object-cover object-top" />
       </div>
       <div className="flex min-w-0 flex-col gap-2 px-[18px] py-4">
         <div className="flex items-start justify-between gap-2.5">

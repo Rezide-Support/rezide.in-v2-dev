@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import { Copy, MessageSquare, Share2 } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ function ShareBody({ project: p, mobile }: { project: ShareProject; mobile: bool
     <>
       <div className={cn("flex items-center gap-4", !mobile && "h-[180px]")}>
         <div className="relative shrink-0 overflow-hidden rounded-xl bg-rez-cloud" style={{ width: size, height: size }}>
-          {p.images[0] && <Image src={p.images[0]} alt="" fill sizes={`${size}px`} className="object-cover" />}
+          {p.images[0] && <Image src={p.images[0]} unoptimized={isRezideMediaUrl(p.images[0])} alt="" fill sizes={`${size}px`} className="object-cover" />}
         </div>
         <div>
           <h4 className={cn(text, "text-gray-500")}>{p.name}</h4>

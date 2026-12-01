@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
@@ -55,7 +56,7 @@ export function AboutDeveloper({ project: p, stats }: { project: Project; stats?
           <div className="mb-2 flex flex-row items-center gap-4">
             <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 md:size-24">
               {profile?.logo ? (
-                <Image src={profile.logo} alt={`${name} logo`} fill sizes="96px" className="object-contain p-2" />
+                <Image src={profile.logo} unoptimized={isRezideMediaUrl(profile.logo)} alt={`${name} logo`} fill sizes="96px" className="object-contain p-2" />
               ) : (
                 <span aria-hidden className="text-lg font-bold">
                   {initials}

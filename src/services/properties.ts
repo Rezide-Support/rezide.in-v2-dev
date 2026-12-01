@@ -40,7 +40,6 @@ import { mapLimited } from "@/lib/arrays";
 import { findRealtor } from "./realtors";
 import { toRealtor, type BackendPerson } from "./realtor-mapper";
 import {
-  brochureUrlFor,
   toListingFilters,
   toProperty,
   toPropertyPage,
@@ -245,7 +244,7 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
   const purpose = property.intent === "rent" ? "rent" : "sale";
   // The listing above is read on every view (the backend counts views). Its extras below are shared
   // by every visitor for a few minutes; a failure isn't kept (FE-18).
-  const [nearby, brochureUrl, realtor, { project, projectStock }] = await Promise.all([
+  const [nearby, realtor, { project, projectStock }] = await Promise.all([
     property.projectId && bhkId
       ? listingExtras.get(`similar|${property.projectName ?? ""}|${bhkId}|${purpose}`, LISTING_EXTRAS_TTL_MS, () =>
           api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
@@ -258,7 +257,6 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
             .map(item => ({ bhk: bhkIdOf(item), property: toProperty(item) }))),
         ).catch(() => null)
       : Promise.resolve(null),
-    findBrochure(property.id),
     listingExtras
       .get(`broker|${property.realtorId}|${property.realtorFirm}`, LISTING_EXTRAS_TTL_MS, () => listingBroker(property.realtorId, property.realtorFirm))
       .catch(() => findRealtor(property.realtorId)),
@@ -313,7 +311,7 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
     })
     .slice(0, SIMILAR_COUNT);
   const planPhotos = uniqueGalleryPhotos([...(property.planPhotos ?? []), ...combinedProperties.flatMap(p => p?.property.planPhotos ?? [])]);
-  return { property: { ...property, brochureUrl,
+  return { property: { ...property,
     realtorFirmId: realtor?.firmId || property.realtorFirmId,
     contactPersonId: realtor?.id,
     rooms: [...(property.rooms ?? []), ...combinedProperties.flatMap((p, index) => (p?.property.rooms ?? []).map(room => ({ ...room, name: `Unit ${combined[index]} · ${room.name}` })))],
@@ -329,20 +327,6 @@ async function listingBroker(id: string, firmName: string) {
   const person = data?.agent?._id ? data.agent : data?.manager;
   if (!person?._id) return findRealtor(id);
   return toRealtor(person, { _id: data.firm_id, general_information: { firm_name: firmName }, managers: [person] });
-}
-
-/**
- * The listing's brochure on the Rezide CDN, where rezide.in downloads it from, if it
- * exists (most listings have one; new ones may not yet).
- */
-async function findBrochure(listingId: string): Promise<string | undefined> {
-  const url = brochureUrlFor(listingId);
-  try {
-    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4000) });
-    return res.ok ? url : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Listing detail: on the server it calls the backend; in the browser it goes through /api/properties/{id}. */

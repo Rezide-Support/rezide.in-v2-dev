@@ -1,6 +1,11 @@
 import { CDN_ORIGIN } from "@/lib/api/origins";
 import type { PropertyPhoto } from "@/types/models";
 
+/** Serve Rezide's public media directly instead of depending on Vercel image credits. */
+export function isRezideMediaUrl(src: string): boolean {
+  return /^https:\/\/(?:cdn\.rezide\.in\/images\/|api\.rezide\.in\/v1\/admin\/file\/upload\/)/i.test(src);
+}
+
 /** Deduplicate drawings without replacing a supplied caption with an unlabelled key. */
 export function uniqueGalleryPhotos(photos: PropertyPhoto[]): PropertyPhoto[] {
   const byUrl = new Map<string, PropertyPhoto>();

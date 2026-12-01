@@ -124,7 +124,7 @@ describe("saved store (device only)", () => {
     for (let i = 0; i < COMPARE_LIMIT; i++) expect(toggle("compare", { kind: "project", id: `p${i}`, title: "P" })).toBe("added");
     expect(toggle("compare", { kind: "project", id: "extra", title: "P" })).toBe("limit");
     expect(toggle("compare", { kind: "property", id: "x", title: "X" })).toBe("added");
-    expect(JSON.parse(localStorage.getItem("rezide-saved")!).state.compare).toHaveLength(COMPARE_LIMIT + 1);
+    expect(JSON.parse(localStorage.getItem("reCompare")!).state.compare).toHaveLength(COMPARE_LIMIT + 1);
   });
 
   it("caps Sale and Rental properties separately", () => {

@@ -312,11 +312,11 @@ export function ProjectSearch() {
           </div>
         </div>
 
-        <div aria-busy={query.isFetching} className={cn("transition-opacity", query.isFetching && data && "opacity-60")}>
-          {query.isError && !data ? (
+        <div aria-busy={query.isFetching}>
+          {query.isError ? (
             <ErrorState message="The projects service didn't respond." onRetry={() => query.refetch()} />
-          ) : !data ? (
-            <div className="flex flex-col gap-5">
+          ) : query.isFetching || query.isPlaceholderData || !data ? (
+            <div className="flex flex-col gap-5" aria-label="Loading projects">
               {[0, 1].map((i) => (
                 <div key={i} className="h-[300px] animate-pulse rounded-xl bg-rez-cloud" />
               ))}

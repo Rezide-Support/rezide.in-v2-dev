@@ -16,7 +16,7 @@ function PhotoCard({ realtor: r }: { realtor: Realtor }) {
     <div className="flex flex-col gap-4">
       <div className="rounded-xl border border-rez-smoke bg-white p-4">
         <div className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-lg bg-rez-cloud">
-          <Image src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="260px" quality={75} className="object-cover object-top" />
+          <Image unoptimized src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="260px" quality={75} className="object-cover object-top" />
         </div>
       </div>
       <SocialLinks socials={r.socials} name={r.name} />

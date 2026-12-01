@@ -129,7 +129,14 @@ export async function fetchProjectsByIds(ids: string[], city: string) {
 /** The Sale / Rental compare table (see ./compare-listings). */
 export async function fetchCompareListings(ids: string[]) {
   if (isServer) return getCompareListings(ids);
-  const { data } = await api.get<Awaited<ReturnType<typeof getCompareListings>>>("/api/compare/listings", { baseURL: "", params: { ids } });
+  const params = new URLSearchParams();
+  ids.forEach(id => params.append("ids", id));
+  const response = await fetch(`/api/compare/listings?${params}`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Couldn't load comparison listings. Please try again.");
+  const data: Awaited<ReturnType<typeof getCompareListings>> = await response.json();
+  if (!Array.isArray(data.listings)) {
+    throw new Error("Invalid comparison response. Please retry.");
+  }
   return data;
 }
 

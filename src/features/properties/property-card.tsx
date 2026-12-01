@@ -124,7 +124,7 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
     <div className="flex min-w-0 flex-1 flex-col">
       <div className={cn("flex flex-1 flex-col gap-3 px-4 py-3", row && "md:gap-2 md:px-3 md:py-2")}>
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1"><h3 title={p.title || "Property listing"} className="truncate text-base leading-6 font-semibold"><Link href={path} className="hover:underline">{p.title || "Property listing"}</Link></h3>{!row && <p className="text-xs leading-4 font-medium break-words text-rez-graphite">{propertyCardLocation(p)}</p>}</div>
+          <div className="min-w-0 flex-1"><h3 title={p.title || "Property listing"} className="truncate text-base leading-6 font-semibold"><Link href={path} className="no-underline">{p.title || "Property listing"}</Link></h3>{!row && <p className="text-xs leading-4 font-medium break-words text-rez-graphite">{propertyCardLocation(p)}</p>}</div>
           <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite"><p>Updated</p><p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "Not provided"}</p></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">

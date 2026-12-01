@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/stores/session";
 import { useOpenSignIn } from "@/features/auth/sign-in-modal";
 import { NotYetButton } from "./detail-ui";
+import { ListingBrochureLink } from "./listing-file-viewer";
 
 /** rezide.in's name for a project's brochure: "Sarthak-Sahayog_Project_Brochure.pdf". */
 export const projectBrochureFileName = (name: string) => `${name.trim().replace(/\s+/g, "-") || "Project"}_Project_Brochure.pdf`;
@@ -68,17 +69,7 @@ export function BrochureButton({
       </NotYetButton>
     );
   }
-  if (!url && listingId) return <Button {...props} aria-label="Download brochure" disabled={loading} onClick={async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/properties/${encodeURIComponent(listingId)}/card-resources?resource=brochure`);
-      if (!response.ok) throw new Error("The brochure couldn't be loaded.");
-      const data = await response.json();
-      if (!data.url) { toast("There's no brochure for this listing yet."); return; }
-      const link = document.createElement("a"); link.href = data.url; link.download = `${listingId}_brochure.pdf`; link.target = "_blank"; link.rel = "noopener noreferrer"; document.body.appendChild(link); link.click(); link.remove();
-    } catch { toast.error("The brochure couldn't be loaded. Please try again."); }
-    finally { setLoading(false); }
-  }}>{label}</Button>;
+  if (listingId) return <ListingBrochureLink {...props} listingId={listingId} aria-label="View listing brochure">{label}</ListingBrochureLink>;
   const named = url && fileName ? brochureDownloadPath(url) : null;
   if (named && fileName) {
     return (

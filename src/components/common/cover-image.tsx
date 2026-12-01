@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 
 /**
  * Fills its (relatively positioned) parent. Uses next/image with responsive sizes.
@@ -24,7 +25,7 @@ export function CoverImage({
   return (
     <Image
       src={imageSrc}
-      unoptimized={imageSrc === "/images/empty.gif"}
+      unoptimized={imageSrc === "/images/empty.gif" || isRezideMediaUrl(imageSrc)}
       alt={alt}
       fill
       sizes={sizes}

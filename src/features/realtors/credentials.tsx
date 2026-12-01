@@ -113,7 +113,7 @@ export function CredentialPills({ credentials, size = "sm", markSrc }: { credent
                 size === "sm" ? "h-7 text-xs" : "h-9 text-[13px]",
               )}
             >
-                {markSrc ? <Image src={markSrc} width={20} height={20} alt="" /> : <span className="flex size-5 items-center justify-center rounded-full bg-[#1f7a4d] text-white">
+                {markSrc ? <Image unoptimized src={markSrc} width={20} height={20} alt="" /> : <span className="flex size-5 items-center justify-center rounded-full bg-[#1f7a4d] text-white">
                 <Icon name="check" size={12} />
                 </span>}
               {c}

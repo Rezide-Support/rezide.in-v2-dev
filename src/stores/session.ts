@@ -1,6 +1,7 @@
 "use client";
 
 import { clearPrivateQueries } from "@/lib/query-client";
+import { useSavedStore } from "./saved";
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -39,6 +40,7 @@ export const useSessionStore = create<SessionState>()(
       signOut: () => {
         const ended = get().session;
         set({ session: null });
+        useSavedStore.getState().clear("compare");
         clearPrivateQueries();
         // Tell the backend too, as rezide.in does. Checking `ended` first stops a 401 here from looping.
         if (ended) void logout().catch(() => undefined);

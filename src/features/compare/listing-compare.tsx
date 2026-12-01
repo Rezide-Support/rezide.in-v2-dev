@@ -12,12 +12,13 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { propertyHref } from "@/features/properties/property-card";
+import { ListingComparisonPdfButton } from "@/features/properties/detail/listing-file-viewer";
 import { SaveIconButton } from "@/features/properties/detail/save-actions";
 import { projectQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { COMPARE_LIMIT, compareGroupOf, useCompareItems, useSavedStore, type SavedItem } from "@/stores/saved";
 import type { CompareListing, ComparePhoto, CompareRoom } from "@/services/compare-listings";
-import { AmenityList, ComparePdfButton, GroupRow, Picker, ToggleRow, cellBorder, compareDate, matches, projectAge, td, tr, type Option } from "./project-compare";
+import { AmenityList, GroupRow, Picker, ToggleRow, cellBorder, compareDate, matches, projectAge, td, tr, type Option } from "./project-compare";
 
 /*
  * rezide.in's Sale / Rental compare table (/compare?type=Sale|Rental), section by section as
@@ -28,7 +29,6 @@ import { AmenityList, ComparePdfButton, GroupRow, Picker, ToggleRow, cellBorder,
 type Purpose = "sale" | "rent";
 type Slot = CompareListing | undefined;
 
-const PDF_URL = "/v1/admin/inventory/Listing/download-comparison-report-pdf";
 /** rezide.in shows five furnishing items and amenities per listing until "View More". */
 const LIST_SHOWN = 5;
 /** Rows a collapsed configuration / photos / views section keeps, after its title row. */
@@ -98,7 +98,7 @@ const nextFold = (f: Fold): Fold => (f === "open" ? "closed" : "open");
 export function ListingCompare({ purpose }: { purpose: Purpose }) {
   const items = useCompareItems().filter((i) => i.kind === "property" && compareGroupOf(i) === purpose);
   const ids = items.map((i) => i.id);
-  const query = useQuery({ ...projectQueries.compareListings(ids), enabled: ids.length > 0 });
+  const query = useQuery({ ...projectQueries.compareListings(ids), enabled: ids.length > 0, refetchOnMount: "always" });
   const byId = new Map((query.data?.listings ?? []).map((l) => [l.id, l]));
   const slots: Slot[] = Array.from({ length: COMPARE_LIMIT }, (_, i) => (items[i] ? byId.get(items[i].id) : undefined));
   const roomLabels = query.data?.roomLabels ?? [];
@@ -199,12 +199,13 @@ export function ListingCompare({ purpose }: { purpose: Purpose }) {
   const hasViews = slots.some((l) => l?.viewsDay.some((p) => VIEW_ROOMS.includes(p.label)));
 
   return (
-    <div className="relative w-full overflow-auto">
-      <table className="w-full border-collapse text-sm">
+    <div className="relative w-full overflow-auto text-[13px] [&_button]:text-[13px] [&_h4]:text-[13px] [&_p]:text-[13px]">
+      {query.isError && <p role="alert" className="mb-3 rounded-md border border-rez-smoke bg-white p-3">{query.error.message} <button type="button" onClick={() => query.refetch()} className="ml-2 underline">Retry</button></p>}
+      <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr className={tr}>
             <th scope="col" className={cn(cellBorder, "w-1/4 p-4 text-center align-middle font-medium")}>
-              <ComparePdfButton url={PDF_URL} body={{ listingIds: ids, showImages: true }} />
+              <ListingComparisonPdfButton ids={slots.flatMap(listing => listing ? [listing.id] : [])} className="rounded-md" />
             </th>
             {Array.from({ length: COMPARE_LIMIT }, (_, i) => (
               <th key={items[i]?.id ?? `empty-${i}`} scope="col" className={cn(cellBorder, "w-1/4 p-4 text-left align-middle font-medium")}>
@@ -393,8 +394,8 @@ function ListingHeader({ item, listing }: { item: SavedItem; listing?: CompareLi
       >
         <X className="size-4" aria-hidden />
       </button>
-      <div className="relative m-auto h-[150px] w-full max-w-[324px] overflow-hidden lg:h-[242px]">
-        {listing?.photo && <Image src={listing.photo} alt={listing.name} fill unoptimized className="object-cover" />}
+      <div className="relative m-auto h-[150px] w-full max-w-[324px] overflow-hidden lg:h-[180px]">
+        {listing?.photo ? <Image src={listing.photo} alt={listing.name} fill unoptimized className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-[13px] text-rez-graphite">{listing ? "No photo available" : "Listing details unavailable"}</span>}
         <SaveIconButton
           list="shortlist"
           kind="property"

@@ -56,7 +56,7 @@ export function useMapMarkers(enabled: boolean, filters: MapFilters = {}) {
   const fresh = useRef(false);
   const markers = useQuery({
     // Bounds rounded to ~10 m so tiny jitters don't make a new request.
-    queryKey: ["map", view?.bbox.map((v) => v.toFixed(4)).join(",") ?? "", view?.zoom ?? 0, view?.focus ?? "", filters.type ?? "", filters.intend ?? "", filters.minPrice ?? null, filters.maxPrice ?? null, attempt] as const,
+    queryKey: ["map", view?.bbox.map((v) => v.toFixed(4)).join(",") ?? "", view?.zoom ?? 0, view?.focus ?? "", filters, attempt] as const,
     queryFn: ({ signal }) => {
       const skipCache = fresh.current;
       fresh.current = false;

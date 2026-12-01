@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -157,7 +158,7 @@ export function PlanViewer({
         </DialogHeader>
         <div className="flex flex-col items-center justify-center gap-2">
           <div className="relative h-[60dvh] max-h-[500px] w-full">
-            <Image src={src} alt={title} fill sizes="700px" className="w-full object-contain" />
+            <Image src={src} unoptimized={isRezideMediaUrl(src)} alt={title} fill sizes="700px" className="w-full object-contain" />
           </div>
           <Button className="w-[100px] rounded-md" onClick={onDownload} disabled={downloading}>
             Download

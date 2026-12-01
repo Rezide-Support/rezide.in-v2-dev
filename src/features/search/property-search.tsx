@@ -34,7 +34,8 @@ import {
   parsePropertyCriteria,
   serializePropertyCriteria,
 } from "./criteria";
-import { FilterDrawer, filterGroups } from "./filter-drawer";
+import { mapFiltersFor, searchMap, spatialCriteriaFor } from "@/services/map-search";
+import { FilterDrawer, filterGroups, mapFilterGroups } from "./filter-drawer";
 import { LocalityGrid, ProjectGrid, groupByLocality, groupByProject } from "./grouped-views";
 import { LocalitiesView } from "./localities-view";
 import { matchesText, type MapArea } from "./match";
@@ -61,7 +62,7 @@ const MAP_CARD: MapCard = "compact";
 
 function activeChips(c: PropertySearchCriteria, update: (p: Partial<PropertySearchCriteria>) => void) {
   const chips: { key: string; label: string; remove: () => void }[] = [];
-  for (const g of filterGroups(c)) {
+  for (const g of c.view === "map" ? mapFilterGroups() : filterGroups(c)) {
     for (const v of c[g.key]) {
       chips.push({
         key: `${g.key}:${v}`,
@@ -142,7 +143,9 @@ export function PropertySearch() {
 }
 
 function PropertyListingSearch() {
-  const { criteria, update } = useUrlCriteria(parsePropertyCriteria, serializePropertyCriteria);
+  const { criteria: urlCriteria, update } = useUrlCriteria(parsePropertyCriteria, serializePropertyCriteria);
+  const criteria = useMemo(() => urlCriteria.view === "map" ? spatialCriteriaFor(urlCriteria) : urlCriteria, [urlCriteria]);
+  const spatialFilters = useMemo(() => mapFiltersFor(criteria), [criteria]);
   const [drawerOpen, setDrawerOpenState] = useState(false);
   const [draftCriteria, setDraftCriteria] = useState<PropertySearchCriteria | null>(null);
   const setDrawerOpen = (open: boolean) => {
@@ -221,10 +224,19 @@ function PropertyListingSearch() {
   const localityChoices = useQuery({
     ...propertyQueries.groups(defaultPropertyCriteria({ city: criteria.city, category: criteria.category, intent: criteria.intent }), "locality"),
     placeholderData: undefined,
-    enabled: drawerOpen,
+    enabled: drawerOpen && !isMap,
   });
   // The drawer's "Show N results" total: one backend count call. Options show no per-option counts.
-  const drawerCount = useQuery({ ...propertyQueries.count(drawerCriteria), enabled: drawerOpen });
+  const drawerCount = useQuery({ ...propertyQueries.count(drawerCriteria), enabled: drawerOpen && !isMap });
+
+  const mapDrawerFilters = mapFiltersFor(drawerCriteria);
+  const mapCount = useQuery({
+    queryKey: ["map-filter-count", area, mapArea?.zoom, mapDrawerFilters],
+    queryFn: ({ signal }) => searchMap({ bbox: area!, zoom: mapArea!.zoom, ...mapDrawerFilters }, signal),
+    enabled: drawerOpen && isMap && !!area,
+    retry: false,
+    staleTime: 30_000,
+  });
 
   const data = isMap ? mapData : query.data;
   const listQuery = isMap ? mapQuery : query;
@@ -233,7 +245,7 @@ function PropertyListingSearch() {
     (c) => !(drilledLoc && c.key === `localities:${drilledLoc}`) && !(drilledProj && c.key === `projects:${drilledProj}`),
   );
   // Loading the next 10 on the map doesn't dim the list already shown.
-  const pending = (showGroups ? grouped.isFetching : isMap ? mapQuery.isFetching && !mapQuery.isFetchingNextPage : query.isFetching);
+  const pending = (showGroups ? grouped.isFetching || view === "proj" && projects.isFetching : isMap ? mapQuery.isFetching && !mapQuery.isFetchingNextPage : query.isFetching);
 
 
   const submit = (e: FormEvent) => {
@@ -463,10 +475,11 @@ function PropertyListingSearch() {
   };
 
   const listResults = (variant: "grid" | MapCard): ReactNode => {
-    if (listQuery.isError && !data) {
+    if (listQuery.isError && !(isMap && mapQuery.isFetchNextPageError)) {
       return <ErrorState message="The listings service didn't respond." onRetry={() => listQuery.refetch()} />;
     }
-    if (!data) {
+    // Previous query data may still be cached, but it must not render clickable stale cards.
+    if (pending || listQuery.isPlaceholderData || (isMap && !area) || !data) {
       return (
         <div className={cn("grid gap-4", variant === "grid" ? "md:grid-cols-2 lg:grid-cols-3" : "grid-cols-1")}>
           {Array.from({ length: variant === "grid" ? 6 : 3 }, (_, i) => (
@@ -523,7 +536,7 @@ function PropertyListingSearch() {
     if (err && !grouped.data) {
       return <ErrorState message="The listings service didn't respond." onRetry={() => grouped.refetch()} />;
     }
-    if (!grouped.data || (view === "proj" && !projects.data)) {
+    if (pending || !grouped.data || (view === "proj" && !projects.data)) {
       return (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden>
           {Array.from({ length: 8 }, (_, i) => (
@@ -578,10 +591,10 @@ function PropertyListingSearch() {
       criteria={drawerCriteria}
       update={updateDraft}
       onApply={() => { update(drawerCriteria); setDrawerOpen(false); }}
-      total={drawerCount.data}
-      pending={drawerCount.isFetching || drawerCount.data === undefined}
-      countError={drawerCount.isError}
-      onRetryCount={() => void drawerCount.refetch()}
+      total={isMap ? mapCount.data?.count : drawerCount.data}
+      pending={isMap ? mapCount.isFetching : drawerCount.isFetching || drawerCount.data === undefined}
+      countError={isMap ? mapCount.isError : drawerCount.isError}
+      onRetryCount={() => { if (isMap) void mapCount.refetch(); else void drawerCount.refetch(); }}
       prefetchedLocalities={localityChoices.data?.groups.map(group => group.key) ?? [...new Set(data?.items.map(property => property.locality).filter(Boolean) ?? [])]}
     />
   );
@@ -598,7 +611,7 @@ function PropertyListingSearch() {
         <div className="grid grid-cols-1 lg:h-[calc(100dvh-65px)] lg:grid-cols-[minmax(0,1fr)_clamp(300px,28vw,340px)] lg:grid-rows-[minmax(0,1fr)] fold-x:h-auto! fold-x:grid-cols-[var(--seg-0-width)_var(--seg-1-width)]! fold-x:grid-rows-none! fold-x:gap-x-(--hinge-width) fold-y:h-auto! fold-y:grid-cols-1! fold-y:grid-rows-none!">
           <div className="relative isolate h-[60svh] min-h-[360px] overflow-hidden bg-rez-cloud lg:h-full lg:min-h-0 fold-x:sticky fold-x:top-0 fold-x:h-dvh! fold-x:self-start fold-y:sticky fold-y:top-0 fold-y:z-10 fold-y:h-(--seg-0-height)! fold-y:min-h-0">
             {/* Keyed by city so choosing another city re-centres the map. */}
-            <MapExplorer properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
+            <MapExplorer spatialFilters={spatialFilters} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
             <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex flex-col gap-2 sm:gap-2.5">
             <div className="flex items-center gap-2 sm:gap-2.5">
               <form
@@ -685,8 +698,7 @@ function PropertyListingSearch() {
             ref={mapList}
             aria-busy={pending}
             className={cn(
-              "min-w-0 border-rez-smoke p-4 transition-opacity sm:p-5 lg:overflow-y-auto lg:border-l fold-x:overflow-visible! fold-x:border-l-0 fold-y:overflow-visible!",
-              pending && data && "opacity-60",
+              "min-w-0 border-rez-smoke p-4 sm:p-5 lg:overflow-y-auto lg:border-l fold-x:overflow-visible! fold-x:border-l-0 fold-y:overflow-visible!",
             )}
           >
             {/* The list view's Homes / To Buy choice, at the top of the map's results. */}
@@ -926,7 +938,7 @@ function PropertyListingSearch() {
           )}
         </div>
 
-        <div aria-busy={pending} className={cn("relative transition-opacity", pending && (data || grouped.data) && "opacity-60")}>
+        <div aria-busy={pending} className="relative">
           {showGroups ? groupResults() : listResults("grid")}
         </div>
         </>

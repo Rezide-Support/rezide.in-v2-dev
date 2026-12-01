@@ -44,7 +44,7 @@ export function CompareView() {
   return (
     <section className="mx-auto mb-5 flex w-full max-w-[1280px] flex-col px-4 py-4 md:px-8">
       <div className="my-4 flex items-center justify-center lg:justify-between">
-        <h1 className="hidden flex-1 text-[28px] leading-tight font-semibold tracking-[-0.02em] lg:flex">Compare</h1>
+        <h1 className="hidden flex-1 text-[24px] leading-tight font-semibold tracking-[-0.02em] lg:flex">Compare</h1>
         {session && (
           <nav aria-label="Compare list" className="grid grid-cols-3 gap-2 rounded-full border border-gray-200 bg-white px-1 py-1 shadow-sm">
             {COMPARE_TABS.map((t) => (
@@ -53,7 +53,7 @@ export function CompareView() {
                 href={compareHref(t.group)}
                 aria-current={t.group === tab ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3 py-1.5 text-center text-sm whitespace-nowrap text-gray-500 transition-shadow hover:bg-[#eee] hover:text-black hover:shadow-md",
+                  "rounded-full px-3 py-1.5 text-center text-[13px] whitespace-nowrap text-gray-500 transition-shadow hover:bg-[#eee] hover:text-black hover:shadow-md",
                   t.group === tab && "bg-black text-white shadow-md hover:bg-black hover:text-white",
                 )}
               >

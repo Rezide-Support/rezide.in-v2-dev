@@ -3,7 +3,7 @@
 import L from "leaflet";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAX_MAP_ZOOM, mapFiltersFor, type MapItem } from "@/services/map-search";
+import { MAX_MAP_ZOOM, mapFiltersFor, type MapItem, type MapFilters } from "@/services/map-search";
 import type { Intent, LatLng, Property, PropertyCategory } from "@/types/models";
 import LeafletMap, { type MapPoint, type MapView } from "./leaflet-map";
 import { clusterArea, clusterMembers, distanceMetres, mapItemId, type ClusterFocus } from "./map-focus";
@@ -28,7 +28,7 @@ const CIRCLE_STYLE: L.PathOptions = { color: "#2f7fb2", weight: 2.5, opacity: 0.
 export default function MapExplorer({
   city,
   intent,
-  category, budgetMin, budgetMax,
+  category, budgetMin, budgetMax, spatialFilters,
   onViewChange, onResultsChange,
   highlightedId, highlightedProperty, properties, onHover, renderToolbar,
 }: {
@@ -43,12 +43,13 @@ export default function MapExplorer({
   category: PropertyCategory;
   budgetMin?: number;
   budgetMax?: number;
+  spatialFilters?: MapFilters;
   /** The part of the map being searched: the view, or the square around a focused cluster. */
   onViewChange?: (view: MapView) => void;
 }) {
   const start = useMemo(() => mapStartFor(city), [city]);
   const context = useMemo(() => ({ city, intent, category, properties }), [city, intent, category, properties]);
-  const filters = useMemo(() => mapFiltersFor({ category, intent, budgetMin, budgetMax }), [category, intent, budgetMin, budgetMax]);
+  const filters = useMemo(() => spatialFilters ?? mapFiltersFor({ category, intent, budgetMin, budgetMax }), [category, intent, budgetMin, budgetMax, spatialFilters]);
   const markers = useMapMarkers(true, filters);
   const { onViewChange: setMarkerView, items } = markers;
   const onViewChangeRef = useRef(onViewChange);

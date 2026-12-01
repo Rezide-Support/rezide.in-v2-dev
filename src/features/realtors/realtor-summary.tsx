@@ -10,7 +10,7 @@ export function RealtorSummary({ realtor }: { realtor: Realtor }) {
     <div className="flex flex-col gap-4 rounded-xl border border-rez-smoke p-5">
       <div className="flex items-center gap-4">
         <span className="relative size-16 shrink-0 overflow-hidden rounded-full bg-rez-cloud">
-          <Image src={realtor.photo} alt="" fill sizes="64px" quality={70} className="object-cover" />
+          <Image unoptimized src={realtor.photo} alt="" fill sizes="64px" quality={70} className="object-cover" />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <span className="eyebrow text-rez-graphite">Listing realtor</span>

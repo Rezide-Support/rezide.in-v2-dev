@@ -36,7 +36,7 @@ export function BuildingFilterDrawer({ open, onOpenChange, city, selected, updat
     { key: "locality" as const, title: "Locality", options: localityOptions, loading: localityQueries.some(query => query.isFetching), failed: localityQueries.some(query => query.isError), retry: () => localityQueries.forEach(query => void query.refetch()), hint: "Select a sub-region to load localities." },
   ];
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[480px]">
+    <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[400px]!">
       <SheetHeader className="border-b border-rez-smoke px-7 py-7">
         <span className="eyebrow text-rez-graphite">{localities ? "Locality filters" : "Project filters"}</span>
         <SheetTitle className="text-2xl font-semibold">{localities ? "Localities" : "Projects"} in {city}</SheetTitle>
@@ -46,12 +46,12 @@ export function BuildingFilterDrawer({ open, onOpenChange, city, selected, updat
         {groups.filter(group => !localities || group.key !== "locality").map(group => <fieldset key={group.key} className="border-b border-rez-smoke py-6">
           <legend className="eyebrow float-left mb-4 w-full text-black">{group.title}</legend>
           {group.key === "region" && <input type="search" aria-label="Search regions" placeholder="Search regions" value={regionSearch} onChange={event => setRegionSearch(event.target.value)} className="mb-4 h-10 w-full rounded-lg border border-rez-smoke bg-white px-3 text-sm" />}
-          <div className="clear-both flex flex-wrap gap-2">
+          <div className="clear-both flex flex-wrap gap-1.5">
             {group.loading ? <p role="status" className="text-sm text-rez-graphite">Loading options...</p> : null}
             {group.failed ? <p role="alert" className="text-sm">Couldn&apos;t load options. <button className="underline" onClick={group.retry}>Try again</button></p> : null}
             {!group.loading && !group.failed && !group.options.length ? <p className="text-sm text-rez-graphite">{group.hint}</p> : null}
             {group.key === "region" && !group.loading && !group.failed && group.options.length > 0 && !group.options.some(option => option.name.toLocaleLowerCase().includes(regionSearch.trim().toLocaleLowerCase())) ? <p className="text-sm text-rez-graphite">No matching regions.</p> : null}
-            {sorted(group.options).filter(option => group.key !== "region" || option.name.toLocaleLowerCase().includes(regionSearch.trim().toLocaleLowerCase())).map(option => <ToggleChip key={option.id} size="lg" pressed={selected[group.key].includes(optionValue(option))} onClick={() => toggle(group.key, optionValue(option))}>{option.name}</ToggleChip>)}
+            {sorted(group.options).filter(option => group.key !== "region" || option.name.toLocaleLowerCase().includes(regionSearch.trim().toLocaleLowerCase())).map(option => <ToggleChip key={option.id} size="xs" pressed={selected[group.key].includes(optionValue(option))} onClick={() => toggle(group.key, optionValue(option))}>{option.name}</ToggleChip>)}
           </div>
         </fieldset>)}
       </div>

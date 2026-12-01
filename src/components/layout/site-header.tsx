@@ -98,11 +98,11 @@ function DesktopNavList({ pathname }: { pathname: string }) {
   const cornerUrl = useRealtorCornerUrl();
   return (
     <ul className="flex items-center gap-1 whitespace-nowrap">
-      {NAV_ITEMS.map((item, i) => {
+      {NAV_ITEMS.map((item) => {
         const active = isNavItemActive(item, pathname);
         return (
-          <li key={item.id} className={cn("items-center", i === 0 ? "flex" : i === 1 ? "hidden min-[880px]:flex" : "hidden min-[1280px]:flex")}>
-            {item.separatorBefore && <span aria-hidden className="mx-1.5 h-[18px] w-px bg-rez-smoke" />}
+          <li key={item.id} className={cn("items-center", active ? "flex" : "hidden lg:flex")}>
+            {item.separatorBefore && <span aria-hidden className="mx-1.5 hidden h-[18px] w-px bg-rez-smoke lg:block" />}
             <Link
               href={item.id === "corner" ? cornerUrl : item.href}
               {...(item.id === "corner" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
@@ -110,7 +110,7 @@ function DesktopNavList({ pathname }: { pathname: string }) {
               aria-current={active ? "page" : undefined}
               className={cn(
                 // Tighter on narrower screens so the five links never run over the city divider or the account buttons.
-                "relative flex h-12 items-center px-3 text-[13px] tracking-[0.06em] uppercase transition-colors md:text-xs min-[1536px]:px-4",
+                "relative flex h-12 items-center px-3 text-[13px] tracking-[0.06em] uppercase transition-colors md:text-xs lg:px-2 xl:px-3 min-[1536px]:px-4",
                 active ? "font-bold text-black" : "font-medium text-rez-graphite hover:text-black",
               )}
             >
@@ -118,7 +118,7 @@ function DesktopNavList({ pathname }: { pathname: string }) {
               <span
                 aria-hidden
                 className={cn(
-                  "absolute inset-x-3 bottom-[9px] h-[3px] origin-center rounded-full bg-rez-mocaccino transition-transform duration-300 ease-rez min-[1536px]:inset-x-4",
+                  "absolute inset-x-3 bottom-[9px] h-[3px] origin-center rounded-full bg-rez-mocaccino transition-transform duration-300 ease-rez lg:inset-x-2 xl:inset-x-3 min-[1536px]:inset-x-4",
                   active ? "scale-x-100" : "scale-x-0",
                 )}
               />
@@ -184,7 +184,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
       <Suspense fallback={null}>
         <RealtorMobileHeader openMenu={() => setMenuOpen(true)} />
       </Suspense>
-      <div className="mx-auto flex h-16 max-w-[1344px] items-center gap-2 px-4 max-sm:group-has-[.realtor-mobile-header]/realtor-header:hidden sm:gap-5 md:h-16 md:px-8">
+      <div className="mx-auto flex h-16 max-w-[1344px] items-center gap-2 px-4 max-sm:group-has-[.realtor-mobile-header]/realtor-header:hidden sm:gap-5 md:h-16 md:px-8 lg:gap-3 xl:gap-5">
         <Link href="/" scroll={false} aria-label="Rezide home" className="flex shrink-0 items-center text-black">
           <Logo height={16} className="sm:hidden" />
           <Logo height={20} className="hidden sm:block" />
@@ -214,7 +214,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
               <Button
                 variant="secondary"
                 aria-label="Open menu"
-                className="size-9 px-0 text-[13px] tracking-[0.06em] max-md:border-black max-md:bg-black max-md:text-white max-md:hover:bg-black/85 md:h-9 md:w-auto md:px-4 md:text-xs min-[1280px]:hidden"
+                className="size-9 px-0 text-[13px] tracking-[0.06em] max-md:border-black max-md:bg-black max-md:text-white max-md:hover:bg-black/85 md:h-9 md:w-auto md:px-4 md:text-xs lg:hidden"
               >
                 <MenuIcon className="size-[18px] md:hidden" aria-hidden />
                 <span className="hidden md:inline">MENU</span>

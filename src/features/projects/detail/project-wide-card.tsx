@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Building2, ChevronDown, ChevronUp, House, LayoutGrid } from "lucide-react";
@@ -40,7 +41,7 @@ export function ProjectWideCard({ project: p }: { project: Project }) {
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white">
       <div className="grid grid-cols-1 flex-1 gap-5 p-4 md:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_200px]">
         <Link href={projectPath(p)} target="_blank" rel="noopener noreferrer" aria-label={`View ${p.name}`} className="relative block aspect-[4/3] overflow-hidden rounded-lg bg-rez-cloud md:aspect-auto md:min-h-[240px]">
-          <Image src={p.images[0]} alt={p.name} fill sizes="(min-width: 768px) 300px, 100vw" quality={70} className="object-cover" />
+          <Image src={p.images[0]} unoptimized={isRezideMediaUrl(p.images[0])} alt={p.name} fill sizes="(min-width: 768px) 300px, 100vw" quality={70} className="object-cover" />
         </Link>
         <div className="flex min-w-0 flex-col">
           <div className="flex items-start justify-between gap-3">

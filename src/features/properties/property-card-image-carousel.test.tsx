@@ -47,13 +47,21 @@ vi.mock("embla-carousel-react", () => ({
 }));
 
 vi.mock("next/image", () => ({
-  default: ({ src, alt, className, onError }: { src: string; alt: string; className?: string; onError?: () => void }) => (
+  default: ({ src, alt, className, onError, unoptimized }: { src: string; alt: string; className?: string; onError?: () => void; unoptimized?: boolean }) => (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} data-src={src} className={className} onError={onError} />
+    <img src={src} alt={alt} data-src={src} data-unoptimized={unoptimized} className={className} onError={onError} />
   ),
 }));
 
 describe("PropertyCardImageCarousel", () => {
+  it("loads Rezide card images directly when Vercel optimization is unavailable", () => {
+    const src = "https://cdn.rezide.in/images/831b2a2a0e5b4da4af477e1eb589c6c4.jpeg";
+    render(<PropertyCardImageCarousel images={[src]} label="Apartment" href="/properties/listing-1" />);
+    expect(screen.getByRole("img")).toHaveAttribute("data-unoptimized", "true");
+    render(<CoverImage src={src} alt="Map thumbnail" sizes="64px" />);
+    expect(screen.getByRole("img", { name: "Map thumbnail" })).toHaveAttribute("data-unoptimized", "true");
+  });
+
   beforeEach(() => {
     embla.reset();
     vi.clearAllMocks();

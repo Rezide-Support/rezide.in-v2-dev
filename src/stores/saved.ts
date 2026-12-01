@@ -71,14 +71,31 @@ export const useSavedStore = create<SavedState>()(
       remove: (list, item) => set({ [list]: get()[list].filter((x) => !same(x, item)) } as Partial<SavedState>),
     }),
     {
-      name: "rezide-saved",
+      name: "reCompare",
       version: 2,
       migrate: migrateSavedState,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => ({
+        getItem: (name) => localStorage.getItem(name) ?? localStorage.getItem("rezide-saved"),
+        setItem: (name, value) => {
+          localStorage.setItem(name, value);
+          localStorage.removeItem("rezide-saved");
+        },
+        removeItem: (name) => localStorage.removeItem(name),
+      })),
       partialize: (s) => ({ shortlist: s.shortlist, compare: s.compare }),
     },
   ),
 );
+
+// Another tab may add/remove comparisons or clear them on logout.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", event => {
+    if (event.storageArea === localStorage && (event.key === "reCompare" || event.key === null)) {
+      if (event.newValue === null) useSavedStore.setState({ compare: [], shortlist: [] });
+      else void useSavedStore.persist.rehydrate();
+    }
+  });
+}
 
 const subscribe = (cb: () => void) => useSavedStore.persist.onFinishHydration(cb);
 

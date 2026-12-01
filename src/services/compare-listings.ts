@@ -181,16 +181,40 @@ export function toCompareListing(r: BackendCompareListing): CompareListing | nul
 
 /** The compared listings, in the order asked for, with the room labels in rezide.in's order. */
 export async function getCompareListings(ids: string[]): Promise<{ roomLabels: string[]; listings: CompareListing[] }> {
-  const wanted = ids.filter((id) => BACKEND_ID_PATTERN.test(id)).slice(0, 3);
+  const wanted = [...new Set(ids.filter((id) => BACKEND_ID_PATTERN.test(id)))].slice(0, 3);
+  const fetchRecords = async (listingIds: string[]) => {
+    const response = await api.post<{ data?: BackendCompareListing[] }>("/Inventory/listing/ids", { listingIds });
+    if (!Array.isArray(response.data?.data)) throw new Error("Invalid listing comparison response");
+    return response.data.data.filter((record): record is BackendCompareListing => !!record && !!record._id);
+  };
+  const loadRecords = async () => {
+    if (!wanted.length) return [];
+    try {
+      return await fetchRecords(wanted);
+    } catch (error) {
+      if (wanted.length === 1) throw error;
+      // One unavailable listing must not prevent other selected columns from loading.
+      const results = await Promise.allSettled(wanted.map(id => fetchRecords([id])));
+      if (results.every(result => result.status === "rejected")) throw error;
+      return results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    }
+  };
   const [records, labels] = await Promise.all([
-    wanted.length
-      ? api.post<{ data?: BackendCompareListing[] }>("/Inventory/listing/ids", { listingIds: wanted }).then((r) => r.data.data ?? [])
-      : Promise.resolve([]),
+    loadRecords(),
     api
       .get<{ data?: { name?: string }[] }>("/repository/partitionLabel/")
       .then((r) => (r.data.data ?? []).flatMap((l) => (l.name ? [l.name] : [])))
       .catch(() => [] as string[]),
   ]);
+  // The bulk endpoint can omit a live listing that the detail endpoint still returns.
+  const missing = wanted.filter(id => !records.some(record => String(record._id) === id));
+  const recovered = await Promise.allSettled(missing.map(async id => {
+    const { data } = await api.get<BackendCompareListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
+    return data && String(data._id) === id ? data : null;
+  }));
+  for (const result of recovered) {
+    if (result.status === "fulfilled" && result.value) records.push(result.value);
+  }
   const byId = new Map(records.flatMap((r) => (r._id ? [[String(r._id), r] as const] : [])));
   const listings = wanted.flatMap((id) => {
     const r = byId.get(id);

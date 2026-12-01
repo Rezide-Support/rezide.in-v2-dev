@@ -15,7 +15,7 @@ export async function GET(request: Request) {
       const purpose = params.get("purpose") === "rent" ? "rent" : "sale";
       return Response.json(await compareUnits(params.get("project") ?? "", (params.get("name") ?? "").slice(0, 200), purpose));
     }
-    return Response.json(await getCompareListings(params.getAll("ids")));
+     return Response.json(await getCompareListings(params.getAll("ids")));
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/compare/listings failed", error);
     return Response.json({ message: "Couldn't load the comparison. Please try again." }, { status: 502 });

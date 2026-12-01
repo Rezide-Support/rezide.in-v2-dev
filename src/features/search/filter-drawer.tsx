@@ -46,6 +46,7 @@ import {
 import { pluralize } from "@/lib/format";
 import type { PropertySearchCriteria } from "@/types/models";
 import { areaBandsFor, type PropertyArrayFilter } from "./criteria";
+import { SPATIAL_FILTER_OPTIONS } from "@/services/map-search";
 import type { PropertyFacets } from "./match";
 
 type Group = {
@@ -220,6 +221,19 @@ export function filterGroups(c: PropertySearchCriteria, localities: string[] = l
   return groups;
 }
 
+/** Values explicitly supplied by the spatial backend's integration guide. */
+export function mapFilterGroups(): Group[] {
+  return [
+    { key: "unitTypes", label: "Property type", options: SPATIAL_FILTER_OPTIONS.unitTypes },
+    { key: "bhk", label: "BHK", options: SPATIAL_FILTER_OPTIONS.bhk },
+    { key: "availability", label: "Availability", options: SPATIAL_FILTER_OPTIONS.availability },
+    { key: "bathrooms", label: "Bathrooms", options: SPATIAL_FILTER_OPTIONS.bathrooms },
+    { key: "balconies", label: "No. of balconies", options: SPATIAL_FILTER_OPTIONS.balconies },
+    { key: "parking", label: "No. of parkings", options: SPATIAL_FILTER_OPTIONS.parking },
+    { key: "media", label: "Listing with", options: SPATIAL_FILTER_OPTIONS.media },
+  ];
+}
+
 /** Label of the area group for a category, or null when the drawer should not offer it. */
 export function areaGroupLabel(c: PropertySearchCriteria): string | null {
   switch (c.category) {
@@ -372,7 +386,7 @@ export function FilterDrawer({
   const [shown, setShown] = useState({ scope, names: [] as string[] });
   const localities = keepOrder(shown.scope === scope ? shown.names : [], [...new Set([...prefetchedLocalities, ...criteria.localities])]);
   if (shown.scope !== scope || localities.length !== shown.names.length) setShown({ scope, names: localities });
-  const groups = filterGroups(criteria, localities);
+  const groups = criteria.view === "map" ? mapFilterGroups() : filterGroups(criteria, localities);
   const areaLabel = areaGroupLabel(criteria);
   const renderGroup = (g: Group) => (
     <fieldset key={g.key} className="border-b border-rez-smoke py-4">
@@ -464,7 +478,7 @@ export function FilterDrawer({
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto px-5 pb-4">
-          {isHomeDirectory ? (
+          {criteria.view === "map" ? <>{groups.map(renderGroup)}{renderBudget()}</> : isHomeDirectory ? (
             <>
               {groups.slice(0, 4).map(renderGroup)}
               {renderBudget()}
@@ -497,6 +511,8 @@ export function FilterDrawer({
             >
               {countError
                 ? "Retry count"
+                : criteria.view === "map" && total === undefined && !pending
+                  ? "Show results"
                 : pending || total === undefined
                   ? "Updating…"
                   : total === 0

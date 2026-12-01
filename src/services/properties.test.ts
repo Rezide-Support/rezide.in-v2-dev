@@ -598,7 +598,11 @@ describe("the map view's list", () => {
   it("joins focused spatial member codes to full listing cards without dropping other cluster members", async () => {
     const member = { ...twoBhk, listing_id: "PUBLIC-MEMBER" };
     backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [inView, member], result_sale: 2 });
-    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: { count: 1, items: [{ type: "listing", listingId: "PUBLIC-MEMBER", title: "Spatial summary", lat: 19.13, lng: 72.9 }] } }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const matches = new URL(String(input)).searchParams.get("bhk") === "2 BHK";
+      const items = matches ? [{ type: "listing", listingId: "PUBLIC-MEMBER", title: "Spatial summary", lat: 19.13, lng: 72.9 }] : [];
+      return new Response(JSON.stringify({ success: true, data: { count: items.length, items } }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
     try {
       const result = await searchListingsInArea(defaultPropertyCriteria({ bhk: ["2 BHK"] }), powai, "focused-regression-cluster");
       expect(result.total).toBe(1);
@@ -606,7 +610,7 @@ describe("the map view's list", () => {
       expect(result.items[0].title).toBe(toProperty(member).title);
       expect(result.items[0].images).toEqual(toProperty(member).images);
       expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("focus")).toBe("focused-regression-cluster");
-      await expect(searchListingsInArea(defaultPropertyCriteria({ bhk: ["4 BHK"] }), powai, "focused-regression-cluster")).resolves.toMatchObject({ total: 1, items: [{ id: "two" }] });
+      await expect(searchListingsInArea(defaultPropertyCriteria({ bhk: ["4 BHK"] }), powai, "focused-regression-cluster")).resolves.toMatchObject({ total: 0, items: [] });
     } finally { fetch.mockRestore(); }
   });
 

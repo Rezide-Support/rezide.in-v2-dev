@@ -61,4 +61,13 @@ describe("BrochureButton", () => {
     expect(screen.getByRole("button", { name: /brochure/i })).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  it("opens the listing viewer instead of a legacy brochure URL", () => {
+    useSessionStore.getState().signIn({ user: { id: "u1", role: "seeker", firstName: "Asha", lastName: "Rao", phone: "9820012345" }, expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    const id = "6b0913fae4a76dcd824d2185";
+    render(<BrochureButton listingId={id} url={URL_} path={`/properties/${id}`} />);
+    const link = screen.getByRole("link", { name: "View listing brochure" });
+    expect(link).toHaveAttribute("href", `/brochure/listing/${id}`);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
 });

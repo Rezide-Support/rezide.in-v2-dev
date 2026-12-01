@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatListingPrice, priceText, roomValue, secondaryPriceText } from "@/features/compare/listing-compare";
 import { compareDate } from "@/features/compare/project-compare";
-import { toCompareListing } from "./compare-listings";
+import { api } from "@/lib/api/client";
+import { getCompareListings, toCompareListing } from "./compare-listings";
 
 /* Shapes follow the live record of "Kiara A - Lower Floor, Lodha The Park" (POST /Inventory/listing/ids). */
 const record = (over: Record<string, unknown> = {}, details: Record<string, unknown> = {}) => ({
@@ -118,4 +119,46 @@ describe("compare table listing (as rezide.in's compare page)", () => {
     expect(roomValue(undefined)).toBe("-");
     expect(compareDate("2026-12-15 00:00:00.000")).toBe("Dec 15, 2026");
   });
+});
+
+
+describe("comparison request recovery", () => {
+  it("loads available columns when the bulk request fails", async () => {
+    const first = "6ae58b9b3f64f87dd971a857";
+    const second = "6b06dda4020601f5a2e9bffb";
+    const post = vi.spyOn(api, "post")
+      .mockRejectedValueOnce(new Error("Bulk request failed"))
+      .mockResolvedValueOnce({ data: { data: [record()] } })
+      .mockRejectedValueOnce(new Error("Listing unavailable"));
+    const get = vi.spyOn(api, "get").mockResolvedValueOnce({ data: { data: [] } }).mockRejectedValue(new Error("Listing unavailable"));
+    try {
+      const result = await getCompareListings([first, second]);
+      expect(post).toHaveBeenNthCalledWith(1, "/Inventory/listing/ids", { listingIds: [first, second] });
+      expect(post).toHaveBeenNthCalledWith(2, "/Inventory/listing/ids", { listingIds: [first] });
+      expect(result.listings.map(item => item.id)).toEqual([first]);
+    } finally {
+      post.mockRestore();
+      get.mockRestore();
+    }
+  });
+});
+
+
+it("recovers a live listing omitted by the bulk endpoint and preserves selection order", async () => {
+  const first = "6ae58b9b3f64f87dd971a857";
+  const omitted = "6b0913fae4a76dcd824d2185";
+  const post = vi.spyOn(api, "post").mockResolvedValueOnce({ data: { data: [record()] } });
+  const get = vi.spyOn(api, "get").mockImplementation(async url => {
+    if (url === "/repository/partitionLabel/") return { data: { data: [] } };
+    if (url === `/inventory/Listing/${omitted}`) return { data: record({ _id: omitted }, { listing_name: "Upper floor, Lokhandwala Queens Court" }) };
+    throw new Error("Unexpected request");
+  });
+  try {
+    const result = await getCompareListings([omitted, first]);
+    expect(result.listings.map(item => item.id)).toEqual([omitted, first]);
+    expect(result.listings[0].name).toBe("Upper floor, Lokhandwala Queens Court");
+  } finally {
+    post.mockRestore();
+    get.mockRestore();
+  }
 });

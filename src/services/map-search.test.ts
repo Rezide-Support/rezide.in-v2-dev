@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapStartFor, toMapPoint } from "@/features/search/use-map-markers";
 import { containsBbox, expandBbox, readCache, resetRequestPolicy, writeCache, type BBox } from "@/services/map-request-policy";
-import { SPATIAL_API_URL, itemPrice, mapFiltersFor, openableListingId, searchMap } from "@/services/map-search";
+import { defaultPropertyCriteria, parsePropertyCriteria, serializePropertyCriteria } from "@/features/search/criteria";
+import { SPATIAL_API_URL, itemPrice, mapFiltersFor, spatialCriteriaFor, openableListingId, searchMap } from "@/services/map-search";
 
 /* The Spatial Search API, answered by a stubbed fetch. Behaviour follows GeoEstate's map search. */
 
@@ -30,7 +31,7 @@ describe("searchMap", () => {
     const sent = url.searchParams.get("bbox")!.split(",").map(Number) as BBox;
     expect(containsBbox(sent, view.bbox)).toBe(true);
     expect(result.items.map((i) => (i.type === "cluster" ? i.clusterId : i.type === "listing" ? i.listingId : ""))).toEqual(["IN", "H3_X"]);
-    expect(result.count).toBe(5);
+    expect(result.count).toBe(3);
   });
 
   it("reuses a cached response for a view inside it, and skips the cache when asked", async () => {
@@ -71,6 +72,30 @@ describe("searchMap", () => {
     const params = new URL(String(fetchMock.mock.calls[0][0])).searchParams;
     expect(params.has("minPrice")).toBe(false);
     expect(params.has("maxPrice")).toBe(false);
+  });
+
+  it("sends all seven groups as comma-separated labels on map movement and focused searches", async () => {
+    const criteria = defaultPropertyCriteria({ unitTypes: ["Villa", "Apartment"], bhk: ["3 BHK", "2 BHK"], availability: ["659302fcd10433fa2dbb7c8a"], bathrooms: ["2", "3"], balconies: ["1", "2"], parking: ["1", ">"], media: ["Video", "Photo", "VR Tour"] });
+    const filters = mapFiltersFor(criteria);
+    const expected = { propertyType: "Apartment,Villa", bhk: "2 BHK,3 BHK", availability: "Available", bathrooms: "2,3", balconies: "1,2", parkings: "1,>4", listingWith: "Photo,VR Tour,Video" };
+    await searchMap({ ...view, ...filters });
+    await searchMap({ ...view, zoom: 15, ...filters, focus: "filtered-cluster" });
+    for (const call of fetchMock.mock.calls) expect(Object.fromEntries(new URL(String(call[0])).searchParams)).toMatchObject(expected);
+  });
+
+  it.each(["propertyType", "bhk", "availability", "bathrooms", "balconies", "parkings", "listingWith"] as const)("isolates cached results by %s", async key => {
+    await searchMap(view);
+    await searchMap({ ...view, [key]: "selected" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await searchMap({ ...view, [key]: "selected" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.has(key)).toBe(false);
+  });
+
+  it("restores map choices from the URL and removes unsupported directory filters", () => {
+    const original = defaultPropertyCriteria({ view: "map", unitTypes: ["Apartment"], bhk: ["2 BHK"], availability: ["659302fcd10433fa2dbb7c8a"], parking: [">4"], localities: ["Parel"], furnishing: ["Fully Furnished"], areaMin: 900 });
+    const restored = spatialCriteriaFor(parsePropertyCriteria(serializePropertyCriteria(original)));
+    expect(restored).toMatchObject({ unitTypes: ["Apartment"], bhk: ["2 BHK"], availability: ["Available"], parking: [">4"], localities: [], furnishing: [], areaMin: undefined });
   });
 
   it("asks for the deepest split at the deepest map zoom", async () => {

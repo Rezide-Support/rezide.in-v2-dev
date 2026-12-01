@@ -5,6 +5,7 @@ import useEmblaCarousel from "embla-carousel-react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 
 const MAX_CARD_IMAGES = 5;
 const EMPTY_IMAGE = "/images/empty.gif";
@@ -86,7 +87,7 @@ export function PropertyCardImageCarousel({
                     }}
                     alt={`${label}, photo ${index + 1} of ${visibleSlides.length}`}
                     fill
-                    unoptimized={imageSrc === fallbackImage}
+                    unoptimized={imageSrc === fallbackImage || isRezideMediaUrl(imageSrc)}
                     sizes="(min-width: 1280px) 420px, (min-width: 768px) 50vw, 100vw"
                     quality={70}
                     loading={priority && index === 0 ? "eager" : "lazy"}

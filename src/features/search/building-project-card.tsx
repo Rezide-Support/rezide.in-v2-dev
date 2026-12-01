@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -76,7 +77,7 @@ export function BuildingProjectCard({ item, priority }: { item: BuildingProject;
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><Link href={path} target="_blank" rel="noopener noreferrer" className="block truncate text-base font-semibold hover:underline">{p.name}</Link><p className="truncate text-sm text-rez-graphite">{[p.locality, p.subRegion].filter(Boolean).join(", ")}</p></div>
         <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-rez-smoke text-xs font-semibold">
-          {p.logo && !logoFailed ? <Image src={p.logo} alt={`${p.name} logo`} width={36} height={36} className="size-full object-contain" onError={() => setLogoFailed(true)} /> : initials(p.name)}
+          {p.logo && !logoFailed ? <Image src={p.logo} unoptimized={isRezideMediaUrl(p.logo)} alt={`${p.name} logo`} width={36} height={36} className="size-full object-contain" onError={() => setLogoFailed(true)} /> : initials(p.name)}
         </span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">{availability("rent", rentalCount)}{availability("buy", saleCount)}<PriceRange id={p.id} name={p.name} /></div>

@@ -99,3 +99,19 @@ describe("FilterDrawer dropdowns", () => {
     expect(update).toHaveBeenLastCalledWith({ areaMin: 100, areaMax: undefined });
   });
 });
+
+
+it("offers only spatial filter groups and applies the documented parking value", async () => {
+  const update = vi.fn();
+  render(<FilterDrawer open onOpenChange={vi.fn()} criteria={defaultPropertyCriteria({ view: "map" })} update={update} total={4} pending={false} prefetchedLocalities={["Juhu"]} />);
+  expect(screen.getByRole("button", { name: "Apartment" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ready to move" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "VR Tour" })).toBeInTheDocument();
+  expect(screen.queryByText("Furnishing")).toBeNull();
+  expect(screen.queryByText("Locality")).toBeNull();
+  expect(screen.queryByText("Floor range")).toBeNull();
+  expect(screen.queryByText("Age of building")).toBeNull();
+  expect(screen.queryByLabelText("Minimum area")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: ">4" }));
+  expect(update).toHaveBeenCalledWith({ parking: [">4"] });
+});

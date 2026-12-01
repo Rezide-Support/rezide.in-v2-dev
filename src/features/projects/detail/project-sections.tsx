@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isRezideMediaUrl } from "@/lib/listing-media";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import { SectionHeading } from "@/features/properties/detail/detail-ui";
@@ -151,7 +152,7 @@ export function ReraDetails({ project: p }: { project: Project }) {
           <li key={r.id} className="mb-2 rounded-xl border border-gray-300 bg-white shadow-sm">
             <div className="flex items-center justify-between gap-3 p-2">
               <div className="flex min-w-0 items-center gap-2">
-                {r.qr && <Image src={r.qr} alt={`QR code for RERA ${r.id}`} width={64} height={64} className="size-16 shrink-0 rounded object-contain" />}
+                {r.qr && <Image src={r.qr} unoptimized={isRezideMediaUrl(r.qr)} alt={`QR code for RERA ${r.id}`} width={64} height={64} className="size-16 shrink-0 rounded object-contain" />}
                 <div className="min-w-0">
                   <p className="text-base font-semibold break-all">{r.id}</p>
                   <p className="text-base font-semibold text-gray-500">{p.name}</p>

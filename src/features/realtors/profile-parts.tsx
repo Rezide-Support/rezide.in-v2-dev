@@ -171,7 +171,7 @@ function AgentTile({ agent: { realtor: r, saleCount, rentCount } }: { agent: Age
   return (
     <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white transition-shadow hover:shadow-rez-md">
       <div className="relative aspect-[4/5] bg-rez-cloud">
-        <Image src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="240px" quality={70} className="object-cover object-top" />
+        <Image unoptimized src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="240px" quality={70} className="object-cover object-top" />
       </div>
       <div className="flex flex-1 flex-col gap-1 px-4 pt-3 pb-4">
         <h3 className="text-[15px] leading-tight font-semibold">
