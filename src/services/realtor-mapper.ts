@@ -117,10 +117,24 @@ export function toFirm(raw: BackendFirm): Firm {
   };
 }
 
-export function toRealtor(person: BackendPerson, raw: BackendFirm): Realtor {
-  raw = sanitizePublicFirmRecord(raw) as BackendFirm;
+/**
+ * A firm record's public copy and its mapped Firm, made once per record: every person of a firm is
+ * mapped with the same record, and cleaning the whole firm again for each person made a large firm
+ * cost its size squared (incident review FE-22). Kept only while the record itself is in use.
+ */
+const cleanedFirms = new WeakMap<BackendFirm, { raw: BackendFirm; firm: Firm }>();
+function cleanFirm(input: BackendFirm): { raw: BackendFirm; firm: Firm } {
+  const hit = cleanedFirms.get(input);
+  if (hit) return hit;
+  const raw = sanitizePublicFirmRecord(input) as BackendFirm;
+  const cleaned = { raw, firm: toFirm(raw) };
+  cleanedFirms.set(input, cleaned);
+  return cleaned;
+}
+
+export function toRealtor(person: BackendPerson, input: BackendFirm): Realtor {
+  const { raw, firm } = cleanFirm(input);
   person = sanitizePublicFirmRecord({ _id: raw._id, general_information: raw.general_information, managers: [person] }).managers[0] as BackendPerson;
-  const firm = toFirm(raw);
   const g = raw.general_information ?? {};
   const id = String(person._id ?? "");
   const stated = labels(person.cities).map(cityLabel);

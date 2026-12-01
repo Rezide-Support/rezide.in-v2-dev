@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import {
   fetchProject,
+  fetchProjectCount,
   fetchProjects,
   fetchProjectsByIds,
   fetchProjectsByNames,
@@ -192,6 +193,14 @@ export const projectQueries = {
     queryOptions({
       queryKey: ["projects", "search", c] as const,
       queryFn: () => fetchProjects(c),
+      staleTime: CATALOG_STALE,
+      placeholderData: keepPreviousData,
+    }),
+  /** The filter dialogs' "Apply (N projects)": the total only. Paging and sort don't change it. */
+  count: (c: ProjectSearchCriteria) =>
+    queryOptions({
+      queryKey: ["projects", "count", { ...c, page: undefined, perPage: undefined, sort: undefined }] as const,
+      queryFn: () => fetchProjectCount(c),
       staleTime: CATALOG_STALE,
       placeholderData: keepPreviousData,
     }),

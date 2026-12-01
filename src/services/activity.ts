@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import { mapLimited } from "@/lib/arrays";
 import type { ActivityItem, ActivityTab, Intent, Project } from "@/types/models";
 import { toBackendPhone } from "./auth";
 import { isObjectId, toProperty, type BackendListing } from "./property-mapper";
@@ -127,32 +128,42 @@ function isUnpopulated(listing: BackendListing): boolean {
 }
 
 /** Replaces each unpopulated listing with its full record; one that fails keeps the row's copy. */
+/** Listing lookups in flight at once per tab: a tab can need ~48, which used to go all at once (FE-10). */
+const LISTING_LOOKUP_CONCURRENCY = 6;
+
 async function withFullListings(rows: ActivityRow[]): Promise<ActivityRow[]> {
-  return Promise.all(
-    rows.map(async (row) => {
-      const listing = listingOf(row);
-      const id = listing?._id;
-      if (!id || !isUnpopulated(listing)) return listing ? { ...row, listing } : row;
-      try {
-        const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
-        return data?._id ? { ...row, listing: data } : row;
-      } catch {
-        return row;
-      }
-    }),
-  );
+  return mapLimited(rows, LISTING_LOOKUP_CONCURRENCY, async (row) => {
+    const listing = listingOf(row);
+    const id = listing?._id;
+    if (!id || !isUnpopulated(listing)) return listing ? { ...row, listing } : row;
+    try {
+      const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
+      return data?._id ? { ...row, listing: data } : row;
+    } catch {
+      return row;
+    }
+  });
 }
 
-/** Populates project-only activity rows that contain an id instead of a project object. */
+/**
+ * Populates project-only activity rows that contain an id instead of a project object, with one
+ * batched lookup for all of them (it used to be one backend search per row, FE-10).
+ */
 async function withFullProjects(rows: ActivityRow[]): Promise<ActivityRow[]> {
-  return Promise.all(rows.map(async (row) => {
-    if (projectOf(row)) return row;
+  const missing = (row: ActivityRow) => {
+    if (projectOf(row)) return undefined;
     const id = projectIdOf(row);
-    if (!id || !BACKEND_ID_PATTERN.test(id)) return row;
-    const result = await getProjectsByIds([id], "");
-    const project = result.items.find((item) => item.id === id);
+    return id && BACKEND_ID_PATTERN.test(id) ? id : undefined;
+  };
+  const ids = [...new Set(rows.flatMap((row) => missing(row) ?? []))];
+  if (ids.length === 0) return rows;
+  const { items } = await getProjectsByIds(ids, "");
+  const byId = new Map(items.map((project) => [project.id, project]));
+  return rows.map((row) => {
+    const id = missing(row);
+    const project = id ? byId.get(id) : undefined;
     return project ? { ...row, project } : row;
-  }));
+  });
 }
 
 /** A share row. `listing_id` comes populated, but only `_id` is used, as on rezide.in. */
@@ -172,15 +183,18 @@ async function sharedRows(phone: string | undefined, status?: "reject"): Promise
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, ACTIVITY_LIMIT);
   // Share rows don't carry the whole listing. One that can't be loaded (removed) is left out.
-  const settled = await Promise.allSettled(
-    rows.map(async (row): Promise<ActivityRow> => {
-      const id = sharedListingId(row);
-      if (!id) return {};
+  // A few at a time, not all 24 at once (FE-10).
+  const loaded = await mapLimited(rows, LISTING_LOOKUP_CONCURRENCY, async (row): Promise<ActivityRow | null> => {
+    const id = sharedListingId(row);
+    if (!id) return {};
+    try {
       const { data: listing } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
       return { listing, timestamp: row.createdAt };
-    }),
-  );
-  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    } catch {
+      return null;
+    }
+  });
+  return loaded.filter((row): row is ActivityRow => row !== null);
 }
 
 /** Server only: one account tab from the backend, in the UI's shape. */

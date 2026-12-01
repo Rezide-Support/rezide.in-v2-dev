@@ -28,7 +28,8 @@ type Row = BackendProjectRow & { updatedAt?: string };
 export async function getProjectSitemapEntries(): Promise<ProjectSitemapEntry[]> {
   "use cache";
   cacheLife("hours");
-  const [cityOf, rows] = await Promise.all([projectCityLookup(), allRows()]);
+  // The sitemap lists final URLs, so it waits for a city-index build in progress.
+  const [cityOf, rows] = await Promise.all([projectCityLookup({ wait: true }), allRows()]);
   const seen = new Set<string>();
   const entries: ProjectSitemapEntry[] = [];
   for (const row of rows) {

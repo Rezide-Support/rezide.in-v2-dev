@@ -2,7 +2,7 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "@/lib/api/client";
 
-import { realtorsOf, toFirm, type BackendFirm } from "@/services/realtor-mapper";
+import { realtorsOf, toFirm, toRealtor, type BackendFirm } from "@/services/realtor-mapper";
 import type { RealtorSearchCriteria } from "@/types/models";
 import { findRealtor, getFirmAgentDetail, getFirmDetail, matchesDirectory, resetRealtorCaches, searchRealtors } from "@/services/realtors";
 
@@ -61,6 +61,15 @@ describe("mapping", () => {
     expect(owner).toMatchObject({ id: "m1", name: "Gautam Iyer", role: "Owner", gender: "Male", reraId: "A518", cities: ["Mumbai"], firmId: "f1", slug: "m1", photo: "https://cdn.rezide.in/images/firmlogo.jpeg" });
     expect(manager).toMatchObject({ role: "Manager", gender: "Female", languages: ["Gujarati"], cities: ["Pune"], photo: "https://cdn.rezide.in/images/asha.jpeg" });
     expect(agent).toMatchObject({ role: "Agent", gender: undefined, specializations: ["Residential Sales"], subRegions: ["Worli"], credentials: ["RERA"] });
+  });
+
+  it("maps a firm's people exactly as before while cleaning the firm only once (FE-22)", () => {
+    // Each person mapped with its own copy of the firm: the firm is cleaned for every person, as before.
+    const separately = [...(firm.managers ?? []), ...(firm.agents ?? [])]
+      .map((person) => toRealtor(person, structuredClone(firm)))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const together = [...realtorsOf(firm)].sort((a, b) => a.id.localeCompare(b.id));
+    expect(together).toEqual(separately);
   });
 });
 

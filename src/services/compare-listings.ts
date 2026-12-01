@@ -1,6 +1,7 @@
 import { api } from "@/lib/api/client";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { uploadUrl } from "@/lib/api/origins";
+import { PICKER_SEARCH_TTL_MS, pickerSearches } from "./projects";
 
 /*
  * Server only: the Sale / Rental compare table, read as rezide.in's compare page reads it
@@ -205,14 +206,17 @@ type ListingRow = { _id?: string; listing_details?: { listing_name?: string; pro
 export async function searchCompareProjects(query: string): Promise<{ id: string; name: string }[]> {
   const q = query.trim();
   if (q.length < 3) return [];
-  const { data } = await api.post<{ data?: ListingRow[] }>("/inventory/Listing/mobile/all", { searchQuery: q });
-  const seen = new Map<string, string>();
-  for (const l of data.data ?? []) {
-    const p = l.listing_details?.project;
-    const name = p?.general_information?.project_name?.trim();
-    if (p?._id && name && !seen.has(p._id)) seen.set(p._id, name);
-  }
-  return [...seen].map(([id, name]) => ({ id, name }));
+  // Shared by every visitor for a few minutes; a failure isn't kept (FE-19).
+  return pickerSearches.get(`listing-projects|${q}`, PICKER_SEARCH_TTL_MS, async () => {
+    const { data } = await api.post<{ data?: ListingRow[] }>("/inventory/Listing/mobile/all", { searchQuery: q });
+    const seen = new Map<string, string>();
+    for (const l of data.data ?? []) {
+      const p = l.listing_details?.project;
+      const name = p?.general_information?.project_name?.trim();
+      if (p?._id && name && !seen.has(p._id)) seen.set(p._id, name);
+    }
+    return [...seen].map(([id, name]) => ({ id, name }));
+  });
 }
 
 /** "Select unit": the project's live listings for the tab's purpose. Found by name, kept by id (as the detail page does). */

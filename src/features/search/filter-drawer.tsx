@@ -320,8 +320,6 @@ export function FilterDrawer({
   countError = false,
   onRetryCount,
   onApply,
-  facets,
-  unavailableCounts,
   prefetchedLocalities = [],
 }: {
   open: boolean;
@@ -334,10 +332,8 @@ export function FilterDrawer({
   onRetryCount?: () => void;
   /** Commit draft selections; closing the sheet alone leaves applied filters unchanged. */
   onApply?: () => void;
-  /** Per-option counts from GET /properties/facets; counts are hidden until they arrive. */
-  facets?: PropertyFacets["facets"];
+  /** Locality options (the city's localities with listings), shown as plain chips. */
   prefetchedLocalities?: string[];
-  unavailableCounts?: PropertyFacets["unavailable"];
 }) {
   const cat = categoryById(criteria.category);
   const points = BUDGET_POINTS[criteria.intent];
@@ -347,11 +343,6 @@ export function FilterDrawer({
   const toggle = (key: PropertyArrayFilter, value: string) => {
     const cur = criteria[key];
     update({ [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] });
-  };
-  // Faceted count: listings that would match if this option were the group's only choice.
-  const countFor = (key: PropertyArrayFilter, value: string) => {
-    if (!facets) return undefined;
-    return unavailableCounts?.[key]?.[value] ? null : (facets[key]?.[value] ?? 0);
   };
   const reset = () =>
     update({
@@ -376,11 +367,10 @@ export function FilterDrawer({
       areaMin: undefined,
       areaMax: undefined,
     });
-  // Locality chips hold their places while the drawer is open: choosing an option changes
-  // the counts (and so the ranking), but the chips shouldn't move under the user's finger.
+  // Locality chips hold their places while the drawer is open, so they don't move under the user's finger.
   const scope = open ? `${criteria.city}|${criteria.intent}|${criteria.category}` : "";
   const [shown, setShown] = useState({ scope, names: [] as string[] });
-  const localities = keepOrder(shown.scope === scope ? shown.names : [], facets ? localityOptions(criteria, facets) : [...new Set([...prefetchedLocalities, ...criteria.localities])]);
+  const localities = keepOrder(shown.scope === scope ? shown.names : [], [...new Set([...prefetchedLocalities, ...criteria.localities])]);
   if (shown.scope !== scope || localities.length !== shown.names.length) setShown({ scope, names: localities });
   const groups = filterGroups(criteria, localities);
   const areaLabel = areaGroupLabel(criteria);
@@ -397,7 +387,6 @@ export function FilterDrawer({
             key={o}
             pressed={criteria[g.key].includes(o)}
             onClick={() => toggle(g.key, o)}
-            count={countFor(g.key, o)}
           >
             {g.format ? g.format(o) : o}
           </ToggleChip>

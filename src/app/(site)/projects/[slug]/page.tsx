@@ -12,6 +12,7 @@ import { projectIdFromParam, projectPath } from "@/lib/project-url";
 import { projectQueries } from "@/lib/queries";
 import { jsonLdScript } from "@/lib/seo";
 import { fetchProject } from "@/services/catalog";
+import { isProjectCityIndexReady } from "@/services/project-city-index";
 
 /*
  * /projects/<name>-<BHKs>-<status>-<locality>-<sub-region>-<city>-<id> (src/lib/project-url.ts).
@@ -25,7 +26,10 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
   if (!id) return { title: "Project not found" };
   try {
     const { project } = await fetchProject(id);
-    return projectMetadata(project);
+    const metadata = projectMetadata(project);
+    // While the city index builds (just after a restart) the slug may lack its city: no canonical
+    // link yet, rather than a provisional one.
+    return isProjectCityIndexReady() ? metadata : { ...metadata, alternates: undefined };
   } catch {
     return { title: "Project not found" };
   }
@@ -48,7 +52,8 @@ async function ProjectData({ params }: { params: PageProps<"/projects/[slug]">["
     <>
       {/* Structured data for search engines (not shown): the project and its breadcrumb trail. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(projectJsonLd(project)) }} />
-      <CanonicalPath path={projectPath(project)} />
+      {/* Not while the city index builds: the slug may still lack its city. */}
+      {isProjectCityIndexReady() && <CanonicalPath path={projectPath(project)} />}
       <HydrationBoundary state={dehydrate(queryClient)}>
         <ProjectDetailView id={id} />
       </HydrationBoundary>

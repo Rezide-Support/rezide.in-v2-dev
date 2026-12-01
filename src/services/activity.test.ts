@@ -92,6 +92,54 @@ describe("activity endpoints", () => {
     await expect(getActivity("viewed", USER)).resolves.toMatchObject([{ kind: "project", projectId, project: { name: "Project One" } }]);
   });
 
+  it("loads every unpopulated project of a tab in one batched lookup (FE-10)", async () => {
+    const [p1, p2] = ["507f1f77bcf86cd799439012", "507f1f77bcf86cd799439013"];
+    for (const type of ["sale", "rent"]) {
+      backend.onGet("/user/statistic/last/visit/u1", { params: { type, page: 1, pageSize: 24 } }).reply(200, { result: { visits: [] } });
+    }
+    backend.onGet("/user/statistic/last/visit/u1", { params: { type: "project", page: 1, pageSize: 24 } }).reply(200, {
+      result: { visits: [
+        { type: "project", listing_id: p1, timestamp: "2026-11-02T10:00:00Z" },
+        { type: "project", listing_id: p2, timestamp: "2026-11-01T10:00:00Z" },
+      ] },
+    });
+    backend.onPost("/Inventory/project/filter/new").reply(200, {
+      data: [
+        { _id: p1, project_name: "Project One", developer_name: "Developer", city: "Mumbai", locality: "Worli" },
+        { _id: p2, project_name: "Project Two", developer_name: "Developer", city: "Mumbai", locality: "Juhu" },
+      ],
+    });
+
+    await expect(getActivity("viewed", USER)).resolves.toMatchObject([
+      { kind: "project", projectId: p1, project: { name: "Project One" } },
+      { kind: "project", projectId: p2, project: { name: "Project Two" } },
+    ]);
+    const lookups = backend.history.post.filter((r) => r.url === "/Inventory/project/filter/new" && JSON.parse(r.data).ids?.length);
+    expect(lookups).toHaveLength(1);
+    expect(JSON.parse(lookups[0].data).ids).toEqual([p1, p2]);
+  });
+
+  it("loads a tab's listings a few at a time, not all at once (FE-10)", async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `l${i}`);
+    backend.onGet("/share/listing/user/shared").reply(200, {
+      data: ids.map((id, i) => ({ listing_id: { _id: id }, createdAt: `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00Z` })),
+    });
+    let inFlight = 0;
+    let peak = 0;
+    backend.onGet(/\/inventory\/Listing\/l\d+$/).reply((config) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      const id = String(config.url).split("/").pop()!;
+      return new Promise((resolve) => setTimeout(() => {
+        inFlight--;
+        resolve([200, listing(id)]);
+      }, 5));
+    });
+
+    await expect(getActivity("shared", USER)).resolves.toHaveLength(20);
+    expect(peak).toBeLessThanOrEqual(6);
+  });
+
   it("reads shared and rejected rows by phone, and skips a listing that can't be loaded", async () => {
     backend.onGet("/share/listing/user/shared", { params: { mobile_no: "919820012345" } }).reply(200, {
       data: [

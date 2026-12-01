@@ -49,23 +49,30 @@ async function loadDirectory(): Promise<Directory> {
   };
 }
 
-let directoryCache: { at: number; directory: Promise<Directory> } | null = null;
+type DirectoryEntry = { at: number; directory: Promise<Directory> };
+/**
+ * On globalThis: Next bundles each route separately, and five server routes read this directory, so a
+ * module variable gave each its own copy and each downloaded every firm (incident review FE-6).
+ */
+const DIRECTORY_KEY = Symbol.for("rezide.realtorDirectory.v1");
+const directoryStore = globalThis as typeof globalThis & { [DIRECTORY_KEY]?: DirectoryEntry | null };
 
 export function realtorDirectory(now = Date.now()): Promise<Directory> {
-  if (directoryCache && now - directoryCache.at < TTL_MS) return directoryCache.directory;
+  const cached = directoryStore[DIRECTORY_KEY];
+  if (cached && now - cached.at < TTL_MS) return cached.directory;
   const directory = loadDirectory();
   const entry = { at: now, directory };
-  directoryCache = entry;
+  directoryStore[DIRECTORY_KEY] = entry;
   // A failed load isn't kept, so the next request tries again.
   directory.catch(() => {
-    if (directoryCache === entry) directoryCache = null;
+    if (directoryStore[DIRECTORY_KEY] === entry) directoryStore[DIRECTORY_KEY] = null;
   });
   return directory;
 }
 
 /** Empties the caches (tests). */
 export function resetRealtorCaches() {
-  directoryCache = null;
+  directoryStore[DIRECTORY_KEY] = null;
 
 }
 

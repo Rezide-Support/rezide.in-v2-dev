@@ -201,9 +201,6 @@ export function LeadForm({ mode, target, recipient, intents = PROPERTY_INTENTS, 
             </p>
           </div>
         </div>
-        <Button variant="secondary" onClick={() => mutation.reset()}>
-          Send another request
-        </Button>
       </div>
     );
   }

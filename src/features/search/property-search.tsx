@@ -215,17 +215,16 @@ function PropertyListingSearch() {
     ...projectQueries.byIds(groupedProjectIds, criteria.city),
     enabled: view === "proj" && !!grouped.data,
   });
-  // Warm locality names on page load without requesting every facet count.
+  // The drawer's locality chips. They need the city's full listing index, so they load only
+  // while the drawer is open (not on every page view); until then the drawer uses the
+  // localities of the results already on screen.
   const localityChoices = useQuery({
     ...propertyQueries.groups(defaultPropertyCriteria({ city: criteria.city, category: criteria.category, intent: criteria.intent }), "locality"),
     placeholderData: undefined,
+    enabled: drawerOpen,
   });
-  // Per-option counts for the filter drawer, computed by the API.
-  const facets = useQuery({ ...propertyQueries.facets(drawerCriteria), enabled: drawerOpen });
-  const homeCount = useQuery({
-    ...propertyQueries.count(drawerCriteria),
-    enabled: drawerOpen && criteria.category === "homes",
-  });
+  // The drawer's "Show N results" total: one backend count call. Options show no per-option counts.
+  const drawerCount = useQuery({ ...propertyQueries.count(drawerCriteria), enabled: drawerOpen });
 
   const data = isMap ? mapData : query.data;
   const listQuery = isMap ? mapQuery : query;
@@ -579,17 +578,11 @@ function PropertyListingSearch() {
       criteria={drawerCriteria}
       update={updateDraft}
       onApply={() => { update(drawerCriteria); setDrawerOpen(false); }}
-      total={criteria.category === "homes"
-        ? homeCount.data
-        : facets.data?.total}
-      pending={criteria.category === "homes"
-        ? homeCount.isFetching || homeCount.data === undefined
-        : facets.isFetching || facets.data === undefined}
-      countError={criteria.category === "homes" ? homeCount.isError : facets.isError}
-      onRetryCount={() => { if (criteria.category === "homes") void homeCount.refetch(); else void facets.refetch(); }}
+      total={drawerCount.data}
+      pending={drawerCount.isFetching || drawerCount.data === undefined}
+      countError={drawerCount.isError}
+      onRetryCount={() => void drawerCount.refetch()}
       prefetchedLocalities={localityChoices.data?.groups.map(group => group.key) ?? [...new Set(data?.items.map(property => property.locality).filter(Boolean) ?? [])]}
-      facets={facets.data?.facets}
-      unavailableCounts={facets.data?.unavailable}
     />
   );
 

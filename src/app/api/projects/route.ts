@@ -1,7 +1,7 @@
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError } from "@/lib/api/client";
 import { parseProjectCriteria } from "@/features/search/criteria";
-import { findProjectsByNames, getProjectsByIds, searchProjects } from "@/services/projects";
+import { countProjects, findProjectsByNames, getProjectsByIds, searchProjects } from "@/services/projects";
 import { z } from "zod";
 import { searchBuildingProjects } from "@/services/building-projects";
 
@@ -38,6 +38,8 @@ export async function GET(request: Request) {
     if (params.has("ids")) return Response.json(await getProjectsByIds(ids, params.get("city") ?? ""));
     // Compare Project's picker: ?names=<locality>&names=<project name> (either may be empty).
     if (params.has("names")) return Response.json(await findProjectsByNames(params.getAll("names").map((n) => n.slice(0, 100))));
+    // ?count=1: only the total, for the filter dialogs' "Apply (N projects)" (FE-20).
+    if (params.get("count") === "1") return Response.json({ total: await countProjects(parseProjectCriteria(params)) });
     return Response.json(await searchProjects(parseProjectCriteria(params)));
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/projects failed", error);

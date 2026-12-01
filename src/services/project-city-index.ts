@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
 import { cityLabel } from "./locations";
+import type { ProjectCityOf } from "./project-mapper";
 
 /*
  * Server only (called from server branches): which city each project is filed under, for the
@@ -8,22 +9,41 @@ import { cityLabel } from "./locations";
  * answer for an hour. The cities are those its locality list names (Nov 2026: 18 cities, which
  * hold 9,468 of 9,534 projects; the rest get a URL without a city).
  *
- * A plain in-memory cache like the project search's: this module is also bundled for the
- * browser through src/services/catalog.ts, where it never runs.
+ * An in-memory cache, one per server process; requests never wait for it to build (see
+ * projectCityLookup). This module is also bundled for the browser through
+ * src/services/catalog.ts, where it never runs.
  */
 
 const TTL_MS = 60 * 60_000;
+/** After a failed build, no new build until this much time has passed. */
+const FAILURE_BACKOFF_MS = 60_000;
 const PAGE_SIZE = 2_500;
 /** A safety stop per city (Mumbai, the largest, has ~6,100 projects). */
 const MAX_PAGES = 20;
 const FILTER_URL = "/Inventory/project/filter/new";
 
 type Index = Map<string, string>;
-let cached: { at: number; index: Promise<Index> } | undefined;
+type State = {
+  /** The last index that built successfully. Kept (even past its TTL) until a new one replaces it. */
+  index?: Index;
+  /** When `index` was requested. */
+  builtAt?: number;
+  /** A build under way. Only one runs at a time. */
+  building?: Promise<Index>;
+  /** When the last build failed. */
+  failedAt?: number;
+};
+/**
+ * Kept on globalThis: Next bundles route handlers separately, and a module-level variable would
+ * give each bundle its own copy, each built separately (incident review FE-6).
+ */
+const STATE_KEY = Symbol.for("rezide.projectCityIndex.v2");
+const store = globalThis as typeof globalThis & { [STATE_KEY]?: State };
+const state = (store[STATE_KEY] ??= {});
 
 /** Forgets the index (tests). */
 export const resetProjectCityIndex = () => {
-  cached = undefined;
+  for (const key of Object.keys(state) as (keyof State)[]) delete state[key];
 };
 
 /** The cities the backend's locality list names, as its city master spells them ("Bangalore"). */
@@ -71,23 +91,58 @@ async function build(): Promise<Index> {
   return index;
 }
 
+const unknownCity: ProjectCityOf = () => undefined;
+const lookupOf = (index: Index): ProjectCityOf => (id) => index.get(id);
+
+/** Starts a build unless one is running. A success replaces the index; a failure keeps the old one. */
+function startBuild(now: number): Promise<Index> {
+  if (state.building) return state.building;
+  const building = build();
+  state.building = building;
+  building.then(
+    (index) => {
+      state.index = index;
+      state.builtAt = now;
+      delete state.failedAt;
+    },
+    () => {
+      state.failedAt = now;
+    },
+  ).finally(() => {
+    if (state.building === building) delete state.building;
+  });
+  return building;
+}
+
+/** True once an index has been built, so project URLs carry their city. */
+export const isProjectCityIndexReady = () => state.index !== undefined;
+
 /**
  * The city each project is filed under ("Mumbai", "Bengaluru"), as a lookup by project id.
- * Never fails: if the backend can't be read, projects get URLs without a city until it can.
+ *
+ * Requests never wait for the index (incident review FE-5): building it downloads every project
+ * (~9,500) and takes seconds. Until the first build finishes, the lookup knows no cities and
+ * callers fall back to the city they searched in (or a URL without a city). An expired index is
+ * still served while one refresh runs in the background, and a failed refresh keeps it. After a
+ * failure, nothing is rebuilt for FAILURE_BACKOFF_MS.
+ *
+ * `wait`: wait for a build in progress (the sitemap, which must list final URLs). Never fails.
  */
-export async function projectCityLookup(now = Date.now()): Promise<(id: string) => string | undefined> {
-  if (!cached || now - cached.at >= TTL_MS) {
-    const index = build();
-    cached = { at: now, index };
-    // A failed build isn't kept: the next request tries again.
-    index.catch(() => {
-      if (cached?.index === index) cached = undefined;
-    });
+export async function projectCityLookup({ wait = false, now = Date.now() }: { wait?: boolean; now?: number } = {}): Promise<ProjectCityOf> {
+  const fresh = state.index !== undefined && state.builtAt !== undefined && now - state.builtAt < TTL_MS;
+  const backingOff = state.failedAt !== undefined && now - state.failedAt < FAILURE_BACKOFF_MS;
+  if (!fresh && !backingOff) startBuild(now).catch(() => undefined);
+  if (state.index) return lookupOf(state.index);
+  if (wait && state.building) {
+    try {
+      return lookupOf(await state.building);
+    } catch {
+      return unknownCity;
+    }
   }
-  try {
-    const index = await cached.index;
-    return (id) => index.get(id);
-  } catch {
-    return () => undefined;
-  }
+  return unknownCity;
 }
+
+/** `cityOf`, falling back to `city` (the city a search was filtered by) for projects it doesn't know yet. */
+export const withSearchCity = (cityOf: ProjectCityOf, city: string): ProjectCityOf =>
+  city.trim() ? (id) => cityOf(id) ?? city.trim() : cityOf;

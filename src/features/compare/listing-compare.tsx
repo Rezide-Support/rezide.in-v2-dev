@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Box, Moon, Sun, X } from "lucide-react";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -417,7 +418,8 @@ function AddProperty({ purpose, taken }: { purpose: Purpose; taken: string[] }) 
   const [project, setProject] = useState<Option>();
   const [unitSearch, setUnitSearch] = useState("");
   const [unit, setUnit] = useState<Option>();
-  const projectText = useDeferredValue(projectSearch.trim());
+  // Searches once typing pauses, not on every letter (FE-19).
+  const projectText = useDebouncedValue(projectSearch.trim(), 300);
 
   const projects = useQuery(projectQueries.compareProjects(projectText));
   const projectOptions =

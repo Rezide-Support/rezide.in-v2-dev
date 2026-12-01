@@ -3,6 +3,8 @@ import { API_SERVER_BASE_URL } from "@/lib/api/origins";
 import { developerPath, developerRecordSlug, type DeveloperSlugRecord } from "@/lib/developer-url";
 import { localityPath, localityRowSlug, type LocalitySlugRow } from "@/lib/locality-url";
 import { projectPath } from "@/lib/project-url";
+import { isProjectCityIndexReady } from "@/services/project-city-index";
+import { getProjectsByIds } from "@/services/projects";
 
 /*
  * Old links with a bare backend id → a permanent (308) redirect to the page's SEO URL, so search
@@ -29,13 +31,20 @@ const getJson = async <T,>(url: string | URL, body?: unknown): Promise<T | undef
   return response.ok ? ((await response.json()) as T) : undefined;
 };
 
+/** Rejects after `ms`, so a slow lookup can't hold the request (the page then loads by id). */
+const within = <T,>(ms: number, work: Promise<T>) =>
+  Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Lookup timed out")), ms))]);
+
 /**
- * A project's slug from this app's own GET /api/projects?ids=<id>: the same server code (and city
- * index) that gives every card its link.
+ * A project's slug, from the same server code (and city index) that gives every card its link.
+ * Looked up in this server process: it used to call this app's /api/projects at an address built
+ * from the request's Host header, which a forged Host could point at another server (FE-12).
  */
-async function projectSeoPath(id: string, origin: string): Promise<string | undefined> {
-  const body = await getJson<{ items?: { id?: string; slug?: string }[] }>(new URL(`/api/projects?ids=${encodeURIComponent(id)}`, origin));
-  const slug = body?.items?.find((p) => p.id === id)?.slug;
+async function projectSeoPath(id: string): Promise<string | undefined> {
+  const { items } = await within(LOOKUP_TIMEOUT_MS, getProjectsByIds([id], ""));
+  // While the city index builds, the slug may lack its city: no permanent redirect to it yet (the page loads by id).
+  if (!isProjectCityIndexReady()) return undefined;
+  const slug = items.find((p) => p.id === id)?.slug;
   return slug ? projectPath({ id, slug }) : undefined;
 }
 
@@ -70,7 +79,7 @@ export async function proxy(request: NextRequest) {
   const [, section, id] = request.nextUrl.pathname.split("/");
   try {
     const path =
-      section === "projects" ? await projectSeoPath(id, request.nextUrl.origin) : section === "locality" ? await localitySeoPath(id) : await developerSeoPath(id);
+      section === "projects" ? await projectSeoPath(id) : section === "locality" ? await localitySeoPath(id) : await developerSeoPath(id);
     if (!path || path === request.nextUrl.pathname) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = path;

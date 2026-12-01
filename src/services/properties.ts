@@ -35,7 +35,8 @@ import {
 import type { Paginated, Property, PropertySearchCriteria, PropertyCategory } from "@/types/models";
 import type { PropertyDetail, PropertyFacets, PropertyGroupBy, PropertyGroups } from "./catalog";
 import { listingIndex } from "./listing-index";
-import { findListingProject, getProjectsByIds } from "./projects";
+import { findListingProject, getProjectsByIds, LISTING_EXTRAS_TTL_MS, listingExtras } from "./projects";
+import { mapLimited } from "@/lib/arrays";
 import { findRealtor } from "./realtors";
 import { toRealtor, type BackendPerson } from "./realtor-mapper";
 import {
@@ -223,6 +224,8 @@ const toParams = (sp: URLSearchParams) => {
 
 /** Candidate limit for other units in this project. */
 const SIMILAR_COUNT = 10;
+/** Combined-unit lookups in flight at once for one listing (FE-18). */
+const UNIT_LOOKUP_CONCURRENCY = 3;
 
 /**
  * Server only: one listing for the detail page, with similar listings (same
@@ -239,29 +242,42 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
   const bhkId = bhkIdOf(data);
   const unit = data.listing_details?.unit_no;
   const combined = unit && typeof unit === "object" && Array.isArray(unit.combineWith) ? unit.combineWith.slice(0, 10) : [];
+  const purpose = property.intent === "rent" ? "rent" : "sale";
+  // The listing above is read on every view (the backend counts views). Its extras below are shared
+  // by every visitor for a few minutes; a failure isn't kept (FE-18).
   const [nearby, brochureUrl, realtor, { project, projectStock }] = await Promise.all([
-    property.projectId && bhkId ? api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
-      bhk: bhkId,
-      page: 1, pageSize: SIMILAR_COUNT, property_purpose: property.intent === "rent" ? "rent" : "sale",
-      // The existing backend supports searching project names; still verify IDs below.
-      ...(property.projectName ? { project_names_localities: [property.projectName] } : {}),
-    }).then(response => response.data).catch(() => null) : Promise.resolve(null),
+    property.projectId && bhkId
+      ? listingExtras.get(`similar|${property.projectName ?? ""}|${bhkId}|${purpose}`, LISTING_EXTRAS_TTL_MS, () =>
+          api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
+            bhk: bhkId,
+            page: 1, pageSize: SIMILAR_COUNT, property_purpose: purpose,
+            // The existing backend supports searching project names; still verify IDs below.
+            ...(property.projectName ? { project_names_localities: [property.projectName] } : {}),
+          }).then(response => (Array.isArray(response.data?.data) ? response.data.data : [])
+            .filter(item => item)
+            .map(item => ({ bhk: bhkIdOf(item), property: toProperty(item) }))),
+        ).catch(() => null)
+      : Promise.resolve(null),
     findBrochure(property.id),
-    listingBroker(property.realtorId, property.realtorFirm).catch(() => findRealtor(property.realtorId)),
+    listingExtras
+      .get(`broker|${property.realtorId}|${property.realtorFirm}`, LISTING_EXTRAS_TTL_MS, () => listingBroker(property.realtorId, property.realtorFirm))
+      .catch(() => findRealtor(property.realtorId)),
     property.projectHidden ? Promise.resolve({ project: null, projectStock: undefined }) : findListingProject(property.projectId, property.city),
   ]);
-  const combinedProperties = await Promise.all(combined.map(async number => {
+  // Combined units' configurations: a few at a time (they used to go all at once), each shared.
+  const combinedProperties = await mapLimited(combined, UNIT_LOOKUP_CONCURRENCY, async number => {
     if (!unit || typeof unit !== "object" || !unit.project_id || !unit.tower_name) return null;
     try {
-      const response = await api.post<{ data?: { config_id?: string } }>("/Inventory/unit/specific", { project_id: unit.project_id, tower_name: unit.tower_name, unit_number: String(number) });
-      const configId = response.data?.data?.config_id;
+      const configId = await listingExtras.get(`unit|${unit.project_id}|${unit.tower_name}|${number}`, LISTING_EXTRAS_TTL_MS, () =>
+        api.post<{ data?: { config_id?: string } }>("/Inventory/unit/specific", { project_id: unit.project_id, tower_name: unit.tower_name, unit_number: String(number) })
+          .then(response => response.data?.data?.config_id ?? null));
       if (!configId) return null;
       return {
         configId,
         property: toProperty({ ...data, listing_details: { ...data.listing_details, unit_no: { ...unit, config_id: configId } } }),
       };
     } catch { return null; }
-  }));
+  });
   const configurations = (() => {
     const projectConfigurations = Array.isArray(data.listing_details?.project?.configuration)
       ? data.listing_details.project.configuration
@@ -287,9 +303,9 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
     return options;
   })();
   const seen = new Set<string>([property.id]);
-  const similar = (Array.isArray(nearby?.data) ? nearby.data : [])
-    .filter(item => item && bhkIdOf(item) === bhkId)
-    .map(toProperty)
+  const similar = (nearby ?? [])
+    .filter(item => item.bhk === bhkId)
+    .map(item => item.property)
     .filter(item => {
       if (!item.id || seen.has(item.id) || item.projectId !== property.projectId || item.intent !== property.intent) return false;
       seen.add(item.id);
@@ -346,9 +362,11 @@ export async function searchListingsInArea(criteria: PropertySearchCriteria, are
   const members = await searchMap({ bbox: area, zoom: focus ? 18 : mapZoom!, focus, ...mapFiltersFor(criteria) });
   const rows: ListingItem[] = members.items.flatMap(item => item.type === "listing" ? [item] : item.type === "cluster" && !focus ? [] : (item.listings ?? []).map(listing => ({ ...listing, type: "listing" as const, lat: listing.lat ?? item.lat, lng: listing.lng ?? item.lng })));
   const categoryFor = (type?: string): PropertyCategory => ({ home: "homes", office: "offices", retail: "retail", industrial: "industrial", land: "land" } as Record<string, PropertyCategory>)[type ?? ""] ?? criteria.category;
-  const categories = [...new Set(rows.map(row => categoryFor(row.listingType)))];
-  const inventories = await Promise.all(categories.flatMap(category => (["buy", "rent"] as const).map(intent => indexFor({ ...criteria, category, intent }).catch(() => []))));
-  const records = new Map(inventories.flat().flatMap(property => [[property.id, property] as const, ...(property.listingCode ? [[property.listingCode, property] as const] : [])]));
+  // The map service is already filtered to this category and purpose, so one city index is enough
+  // (it used to load every category × buy and rent: up to 10 full-city downloads, incident review FE-3).
+  // A pin of another kind still shows, as a summary card without photos.
+  const inventory = rows.length ? await indexFor(criteria).catch(() => []) : [];
+  const records = new Map(inventory.flatMap(property => [[property.id, property] as const, ...(property.listingCode ? [[property.listingCode, property] as const] : [])]));
   const unique = new Map<string, Property>();
   for (const row of rows) {
     const key = row.listingId ?? row.title + ":" + row.lat + ":" + row.lng;

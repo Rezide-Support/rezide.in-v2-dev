@@ -375,6 +375,13 @@ export function toProjectFilters(c: ProjectSearchCriteria) {
     ...(c.areaMin !== undefined ? { area_min: [String(c.areaMin)] } : {}),
     ...(c.areaMax !== undefined ? { area_max: [String(c.areaMax)] } : {}),
     ...(c.media.length ? { project_with: c.media } : {}),
+    ...(c.projectPeriod
+      ? c.status.includes("rtm")
+        ? { ready_to_move: [c.projectPeriod] }
+        : c.status.includes("nl")
+          ? { new_launch: [c.projectPeriod] }
+        : { under_construction: [c.projectPeriod] }
+      : {}),
     sortBy: PROJECT_SORT_BY[c.sort],
     ids: [] as string[],
   };

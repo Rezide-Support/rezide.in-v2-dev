@@ -206,7 +206,13 @@ export function ProjectRails({ status }: { status: ProjectStatus }) {
           label: p.label,
           count: p.count,
           plus: p.plus,
-          href: projectSearchHref({ city, status: [status], years: p.year ? [p.year] : [] }),
+          // href: projectSearchHref({ city, status: [status], years: p.year ? [p.year] : [] }),
+          href: projectSearchHref({
+            city,
+            status: [status],
+            projectPeriod: p.label,
+            ...(p.year ? { years: [p.year] } : /beyond/i.test(p.label) ? { possessionAfter: 2030 } : {}),
+          }),
         }))
       : tab === "budget"
         ? s.budgets.map((b) => {

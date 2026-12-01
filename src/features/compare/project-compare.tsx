@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, ChevronDown, ChevronsUpDown, ChevronUp, X } from "lucide-react";
-import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { toast } from "sonner";
 import { CoverImage } from "@/components/common/cover-image";
 import { Button } from "@/components/ui/button";
@@ -473,8 +474,9 @@ function AddProject({ taken, onAdd }: { taken: string[]; onAdd: (p: ProjectRef) 
   const [locality, setLocality] = useState<Option>();
   const [projectSearch, setProjectSearch] = useState("");
   const [project, setProject] = useState<Option>();
-  const localityText = useDeferredValue(localitySearch.trim());
-  const projectText = useDeferredValue(projectSearch.trim());
+  // Both search once typing pauses, not on every letter (FE-19).
+  const localityText = useDebouncedValue(localitySearch.trim(), 300);
+  const projectText = useDebouncedValue(projectSearch.trim(), 300);
 
   const places = useQuery({ ...locationQueries.suggestions(localityText, ""), enabled: localityText.length > 2 });
   const localityOptions =

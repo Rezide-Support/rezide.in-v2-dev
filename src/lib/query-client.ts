@@ -7,7 +7,9 @@ function makeQueryClient() {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        retry: 1,
+        // The browser retries once. The server doesn't: a retry there doubles the backend load
+        // exactly when the backend is struggling (incident review FE-14).
+        retry: typeof window === "undefined" ? 0 : 1,
         refetchOnWindowFocus: false,
       },
     },

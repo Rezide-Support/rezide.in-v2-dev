@@ -124,11 +124,14 @@ type Localities = { localities: HomeLocality[]; localityCity: string };
 /**
  * A city's top localities. A 404 means the per-city endpoint isn't deployed, so this falls back.
  */
-async function fetchLocalities(city: string, status?: string): Promise<Localities> {
+// async function fetchLocalities(city: string, status?: string): Promise<Localities> {
+async function fetchLocalities(city: string, status?: string, property?: "sale" | "rent"): Promise<Localities> {
   try {
     const { data } = await api.get(`${PROJECT_HOME}/locality/city`, {
       // The Projects home sends its tab, so each tab counts only its own projects (count-mismatch report F2).
-      params: { city: toBackendCity(city), ...(status ? { status } : {}) },
+      // params: { city: toBackendCity(city), ...(status ? { status } : {}) },
+      params: { city: toBackendCity(city), ...(status ? { status } : {}), ...(property ? { property } : {}) },
+
     });
     return { localities: toLocalities(data), localityCity: city };
   } catch (error) {
@@ -204,7 +207,8 @@ export async function fetchPropertyHome(
 
   const [{ localities, localityCity }, budgets, unitTypes, bhks] =
     await Promise.all([
-      fetchLocalities(city),
+      // fetchLocalities(city),
+      fetchLocalities(city, undefined, property),
       budgetsFor(),
       listing<BackendUnitType>("byType"),
       listing<BackendBhk>("byBhk"),

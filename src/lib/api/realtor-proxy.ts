@@ -92,24 +92,82 @@ export async function firmListingsRoute(request: Request) {
     return { items: raw.data.filter(value => text(record(record(value).commercial_details).property_purpose) === purpose).map(value => toProperty(record(value) as BackendListing)), sale, rent, total, page, perPage: pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
   });
 }
+/* ---------------- Realtor person cache (incident review FE-8) ---------------- */
+
+/** How long a realtor's public profile is reused for every visitor. */
+const PERSON_TTL_MS = 10 * 60_000;
+/** An unknown realtor id is remembered this long. */
+const PERSON_NOT_FOUND_TTL_MS = 60_000;
+/** Realtors kept; the least recently used is dropped first. Each entry is a small public profile. */
+const PERSON_MAX_ENTRIES = 2000;
+
+type PersonProfile = Awaited<ReturnType<typeof loadPerson>>;
+type PersonEntry = { value: Promise<PersonProfile>; doneAt?: number; ttl: number };
+/** On globalThis so every route bundle in the process shares one cache. */
+const PERSON_KEY = Symbol.for("rezide.realtorPerson.v1");
+const personStore = globalThis as typeof globalThis & { [PERSON_KEY]?: Map<string, PersonEntry> };
+const personCache = (personStore[PERSON_KEY] ??= new Map<string, PersonEntry>());
+
+/**
+ * A realtor's public profile, shared by every visitor for PERSON_TTL_MS. Every property card
+ * asks for its realtor, and the backend lookup scans all brokers, so repeat lookups used to hit
+ * the backend each time. Lookups that arrive together share one call. Failures aren't kept,
+ * except "not found", kept for a minute.
+ */
+function cachedPerson(lookupId: string, now = Date.now()): Promise<PersonProfile> {
+  const hit = personCache.get(lookupId);
+  if (hit && (hit.doneAt === undefined || now - hit.doneAt < hit.ttl)) {
+    personCache.delete(lookupId);
+    personCache.set(lookupId, hit);
+    return hit.value;
+  }
+  const value = loadPerson(lookupId);
+  const entry: PersonEntry = { value, ttl: PERSON_TTL_MS };
+  personCache.delete(lookupId);
+  personCache.set(lookupId, entry);
+  while (personCache.size > PERSON_MAX_ENTRIES) personCache.delete(personCache.keys().next().value as string);
+  value.then(
+    () => {
+      entry.doneAt = Date.now();
+    },
+    (error: unknown) => {
+      if (error instanceof ProxyError && error.status === 404) {
+        entry.doneAt = Date.now();
+        entry.ttl = PERSON_NOT_FOUND_TTL_MS;
+      } else if (personCache.get(lookupId) === entry) {
+        personCache.delete(lookupId);
+      }
+    },
+  );
+  return value;
+}
+
+/** Empties the realtor person cache (tests). */
+export const resetPersonCache = () => personCache.clear();
+
 export async function personProfileRoute(request: Request) {
   return handle(async () => {
     const lookupId = z.string().regex(BACKEND_ID_PATTERN, "A valid realtor ID is required.").parse(new URL(request.url).searchParams.get("lookupId"));
-    const result = record(await upstream(`/brokers/get-broker/${encodeURIComponent(lookupId)}`, undefined, 60));
-    const raw = Object.keys(record(result.data)).length ? record(result.data) : result;
-    const person = record(raw.manager ?? raw.agent), info = record(raw.general_information);
-    const id = text(person._id);
-    if (!id) throw new ProxyError("Realtor not found.", 404);
-    const firstName = text(person.fname), since = record(info.operating_since).value;
-    const phone = (text(person.full_mobile_no) || text(person.mobile_no)).replace(/\D/g, "");
-    const socials = publicSocials(info);
-    return { lookupId, id, firstName, name: [firstName, text(person.lname)].filter(Boolean).join(" ") || "Name unavailable", photo: image(person.logo),
-      firmId: text(raw.firm_id) || text(record(raw.firm_id)._id), firmName: text(info.firm_name), since: typeof since === "number" ? String(since) : text(since),
-      about: text(person.bio), languages: membershipNames(person.language), specializations: membershipNames(person.specialization).length ? membershipNames(person.specialization) : membershipNames(person.Specialization), memberOf: membershipNames(person.member_of),
-      subRegions: membershipNames(person.Sub_regions ?? person.subRegions), localities: membershipNames(person.localities), projects: membershipNames(person.projects),
-      addresses: publicAddresses(raw.addresses), socials,
-      maskedPhone: phone.length >= 10 ? `+${phone.slice(0, -10) || "91"}${phone.slice(-10, -5)}XXXXX` : "Not provided" };
+    return cachedPerson(lookupId);
   });
+}
+
+/** One realtor's public profile from the backend. Use cachedPerson, which caches it. */
+async function loadPerson(lookupId: string) {
+  const result = record(await upstream(`/brokers/get-broker/${encodeURIComponent(lookupId)}`, undefined, 60));
+  const raw = Object.keys(record(result.data)).length ? record(result.data) : result;
+  const person = record(raw.manager ?? raw.agent), info = record(raw.general_information);
+  const id = text(person._id);
+  if (!id) throw new ProxyError("Realtor not found.", 404);
+  const firstName = text(person.fname), since = record(info.operating_since).value;
+  const phone = (text(person.full_mobile_no) || text(person.mobile_no)).replace(/\D/g, "");
+  const socials = publicSocials(info);
+  return { lookupId, id, firstName, name: [firstName, text(person.lname)].filter(Boolean).join(" ") || "Name unavailable", photo: image(person.logo),
+    firmId: text(raw.firm_id) || text(record(raw.firm_id)._id), firmName: text(info.firm_name), since: typeof since === "number" ? String(since) : text(since),
+    about: text(person.bio), languages: membershipNames(person.language), specializations: membershipNames(person.specialization).length ? membershipNames(person.specialization) : membershipNames(person.Specialization), memberOf: membershipNames(person.member_of),
+    subRegions: membershipNames(person.Sub_regions ?? person.subRegions), localities: membershipNames(person.localities), projects: membershipNames(person.projects),
+    addresses: publicAddresses(raw.addresses), socials,
+    maskedPhone: phone.length >= 10 ? `+${phone.slice(0, -10) || "91"}${phone.slice(-10, -5)}XXXXX` : "Not provided" };
 }
 export async function contactRoute(request: Request) {
   return handle(async () => {

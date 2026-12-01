@@ -199,3 +199,30 @@ describe("project search criteria ↔ URL", () => {
     expect(serializeProjectCriteria(defaultProjectCriteria()).has("sort")).toBe(false);
   });
 });
+
+describe("limits on URL filters (incident review FE-17)", () => {
+  const many = (key: string, n: number) => Array.from({ length: n }, (_, i) => `${key}=v${i}`).join("&");
+
+  it("trims what a hand-made property URL can ask the backend for", () => {
+    const c = parsePropertyCriteria(new URLSearchParams(`city=${"x".repeat(200)}&searchQuery=${"a".repeat(500)}&page=99999999&${many("loc", 300)}`));
+    expect(c.city).toHaveLength(60);
+    expect(c.q).toHaveLength(100);
+    expect(c.page).toBe(1000);
+    expect(c.localities).toHaveLength(50);
+    expect(parsePropertyCriteria(new URLSearchParams(`loc=${"b".repeat(300)}`)).localities[0]).toHaveLength(100);
+  });
+
+  it("trims what a hand-made project URL can ask the backend for", () => {
+    const c = parseProjectCriteria(new URLSearchParams(`q=${"a".repeat(500)}&page=5000&${many("loc", 300)}`));
+    expect(c.q).toHaveLength(100);
+    expect(c.page).toBe(1000);
+    expect(c.localities).toHaveLength(50);
+  });
+
+  it("leaves real URLs exactly as they are", () => {
+    const real = new URLSearchParams("city=Mumbai&intent=buy&type=homes&searchQuery=Lodha Park&loc=Worli&loc=Lower Parel&page=560");
+    const c = parsePropertyCriteria(real);
+    expect(c).toMatchObject({ city: "Mumbai", q: "Lodha Park", localities: ["Worli", "Lower Parel"], page: 560 });
+    expect(parseProjectCriteria(new URLSearchParams("city=Pune&q=Kharadi&page=680")).page).toBe(680);
+  });
+});

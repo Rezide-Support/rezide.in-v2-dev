@@ -266,6 +266,9 @@ function ProjectAmenityComparisonRows({
           <td key={property?.id ?? index} className={`${cell} text-center`}>
             {property?.projectId && !property.projectHidden ? (
               <Link
+                // A bare-id link that src/proxy.ts redirects with a backend lookup: not prefetched, so
+                // only a click pays for it (incident review FE-12).
+                prefetch={false}
                 href={`/projects/${property.projectId}`}
                 className="inline-flex h-8 items-center gap-2 rounded-full border border-[#d9d9d9] bg-white px-4 text-[11px] font-medium text-[#242424] shadow-sm hover:bg-[#f7f7f7]"
               >

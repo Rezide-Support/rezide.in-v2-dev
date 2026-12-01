@@ -41,14 +41,73 @@ describe("city listing index", () => {
     expect(await ids(12 * MIN)).toEqual(["b"]);
   });
 
-  it("keeps the older listings when a refresh fails", async () => {
-    backend.onPost(URL).replyOnce(200, page("a")).onPost(URL).replyOnce(500).onPost(URL).reply(200, page("c"));
+  it("keeps the older listings when a refresh fails, and waits before refreshing again", async () => {
+    backend.onPost(URL).replyOnce(200, page("a")).onPost(URL).replyOnce(500).onPost(URL).reply(() => (calls++, [200, page("c")]));
     await ids(0);
     expect(await ids(11 * MIN)).toEqual(["a"]);
     await settle();
+    // Within the back-off: still the older listings, and no new refresh.
     expect(await ids(11 * MIN)).toEqual(["a"]);
     await settle();
+    expect(calls).toBe(0);
+    // After the back-off: one refresh, then the new listings.
+    expect(await ids(12 * MIN)).toEqual(["a"]);
+    await settle();
+    expect(calls).toBe(1);
     expect(await ids(12 * MIN)).toEqual(["c"]);
+  });
+
+  it("does not retry a failed cold load until the back-off has passed", async () => {
+    backend.onPost(URL).replyOnce(500).onPost(URL).reply(() => (calls++, [200, page("a")]));
+    await expect(ids(0)).rejects.toBeDefined();
+    await settle();
+    await expect(ids(10_000)).rejects.toMatchObject({ status: 503 });
+    expect(calls).toBe(0);
+    expect(await ids(31_000)).toEqual(["a"]);
+    expect(calls).toBe(1);
+  });
+
+  it("requests at most 4 pages at a time", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    // 2,000 listings: 8 pages of 250.
+    backend.onPost(URL).reply((config) => {
+      const n = JSON.parse(config.data).page as number;
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      return new Promise((resolve) =>
+        setTimeout(() => {
+          inFlight--;
+          resolve([200, { data: [{ _id: `p${n}`, listing_type: "home" }], result_sale: 2000, result_rent: 0 }]);
+        }, 5),
+      );
+    });
+    expect(await ids(0)).toHaveLength(8);
+    expect(peak).toBeLessThanOrEqual(4);
+  });
+
+  it("never caches a city outside the site's list", async () => {
+    backend.onPost(URL).reply(() => (calls++, [200, page("x")]));
+    await listingIndex("Nowhere", "buy", "homes", 0);
+    await listingIndex("Nowhere", "buy", "homes", 0);
+    expect(calls).toBe(2);
+  });
+
+  it("evicts the least recently used city, not the one just read", async () => {
+    backend.onPost(URL).reply(() => (calls++, [200, page("a")]));
+    const cities = ["Mumbai", "Pune", "Thane", "Delhi", "Noida", "Chennai", "Kolkata", "Lucknow", "Gurugram", "Hyderabad"];
+    // Fill the cache to its 30 entries: 10 cities × 3 categories.
+    const keys = cities.flatMap((city) => (["homes", "offices", "retail"] as const).map((category) => [city, category] as const));
+    for (const [city, category] of keys) await listingIndex(city, "buy", category, 0);
+    expect(calls).toBe(30);
+    // Read the oldest one, then add one more: the second-oldest is evicted instead.
+    await listingIndex("Mumbai", "buy", "homes", 0);
+    await listingIndex("Bengaluru", "buy", "homes", 0);
+    expect(calls).toBe(31);
+    await listingIndex("Mumbai", "buy", "homes", 0);
+    expect(calls).toBe(31);
+    await listingIndex("Mumbai", "buy", "offices", 0);
+    expect(calls).toBe(32);
   });
 
   it("waits for a new load when the listings are over an hour old", async () => {

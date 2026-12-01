@@ -3,7 +3,7 @@ import { BACKEND_ID_PATTERN } from "@/lib/ids";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { priceLabel } from "./price-label";
 export { priceLabel } from "./price-label";
@@ -22,6 +22,7 @@ import { PROPERTY_INTENTS } from "./detail/lead-form";
 import { RealtorProfilePopup } from "@/features/realtors/person-profile";
 import { ViewedEye } from "./detail/record-view";
 import { directoryQueries } from "@/services/realtor-directory";
+import { useNearViewport } from "@/lib/use-near-viewport";
 
 import { propertyHref } from "@/lib/property-url";
 export { propertyHref } from "@/lib/property-url";
@@ -68,11 +69,16 @@ function PropertyCardRealtorFooter({ property: p, path, realListing, canContact 
   realListing: boolean;
   canContact: boolean;
 }) {
-  const query = useQuery(directoryQueries.person(p.realtorId));
+  // The realtor loads when the card is near the screen, not for every card at once (a project page
+  // renders up to 200 cards in one rail). A realtor already loaded for another card shows at once.
+  const footer = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(footer);
+  const person = directoryQueries.person(p.realtorId);
+  const query = useQuery({ ...person, enabled: near && person.enabled !== false });
   const realtorName = query.data?.name || (query.isError ? "Realtor details unavailable" : "Listing Realtor");
   const firmName = query.data?.firmName || p.realtorFirm || "Firm not provided";
 
-  return <div className="mt-auto flex items-center justify-between gap-3 border-t border-rez-smoke bg-white px-3 py-3">
+  return <div ref={footer} className="mt-auto flex items-center justify-between gap-3 border-t border-rez-smoke bg-white px-3 py-3">
     <div className="flex min-w-0 items-center gap-2.5">
       <RealtorAvatar name={realtorName} photo={query.data?.photo} />
       <div className="min-w-0">

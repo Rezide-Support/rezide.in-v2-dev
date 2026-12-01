@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { toast } from "sonner";
 import { Icon } from "@/components/brand/icon";
 import { EmptyState } from "@/components/common/feedback";
@@ -58,8 +59,10 @@ export function AssociatePropertyPage({ id }: { id: string }) {
   const [mTower, setMTower] = useState("");
   const [mUnit, setMUnit] = useState("");
   const [rel, setRel] = useState("");
+  // Searches once typing pauses, not on every letter (FE-22).
+  const searchText = useDebouncedValue(q.trim(), 300);
   const projects = useQuery({
-    ...dq.associableProjects({ propertyType: ptype as CrmPropertyType, unitType: utype, q: q.trim() }),
+    ...dq.associableProjects({ propertyType: ptype as CrmPropertyType, unitType: utype, q: searchText }),
     enabled: step === 1 && src === "rz" && !!ptype && !!utype,
     placeholderData: keepPreviousData,
   });

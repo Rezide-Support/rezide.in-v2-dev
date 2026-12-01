@@ -6,11 +6,16 @@ import { cn } from "@/lib/utils";
 /** 1 … 4 5 6 … 20 */
 export function pageList(page: number, pageCount: number): (number | "gap")[] {
   if (pageCount <= 7) return Array.from({ length: pageCount }, (_, i) => i + 1);
-  const start = Math.max(2, Math.min(page - 1, pageCount - 4));
+  // Three pages around the current one, kept inside 2 … pageCount - 1 (so the last page shows 671 672 673 674).
+  const start = Math.max(2, Math.min(page - 1, pageCount - 3));
+  const end = start + 2;
   const out: (number | "gap")[] = [1];
-  if (start > 2) out.push("gap");
-  out.push(start, start + 1, start + 2);
-  if (start + 2 < pageCount - 1) out.push("gap");
+  // A "…" standing for a single page shows that page instead (1 2 3 4 5 rather than 1 … 3 4 5).
+  if (start === 3) out.push(2);
+  else if (start > 3) out.push("gap");
+  for (let p = start; p <= end; p++) out.push(p);
+  if (end === pageCount - 2) out.push(pageCount - 1);
+  else if (end < pageCount - 2) out.push("gap");
   out.push(pageCount);
   return out;
 }

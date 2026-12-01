@@ -1,6 +1,7 @@
 import type { Intent, PropertyCategory, PropertySearchCriteria } from "@/types/models";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
-import { backOff, expandBbox, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
+import { ApiError } from "@/lib/api/client";
+import { backOff, expandBbox, isBackingOff, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
 
 /*
  * Map markers from the Spatial Search API (v1): for the part of the map in view,
@@ -25,6 +26,18 @@ export const MAX_MAP_ZOOM = 18;
 const MAX_API_ZOOM = 24;
 const RADIUS = 64;
 export const MAP_LIMIT = 5000;
+/** A map request that takes longer than this is abandoned. */
+const FETCH_TIMEOUT_MS = 10_000;
+/**
+ * Server only: most map requests in flight at once in this process. Above it, a request gets a
+ * quick 503 instead of waiting in an unbounded queue (incident review FE-3).
+ */
+const SERVER_MAX_IN_FLIGHT = 20;
+const isServer = typeof window === "undefined";
+let serverInFlight = 0;
+
+/** A quick 503 for the server's map list: the browser shows its error state and can retry. */
+const busy = (message: string) => new ApiError(message, 503);
 
 export type ClusterItem = { bounds?: BBox; expansionZoom?: number | null; listings?: ProjectListing[]; type: "cluster"; clusterId: string; count: number; lat: number; lng: number };
 /** A listing a project pin carries. */
@@ -94,20 +107,35 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
     }
     const url = `${SPATIAL_API_URL}${ENDPOINT}?${params}`;
     data = await withCallerAbort(shared(url, async () => {
-      await takeToken();
-      // No credentials: the service doesn't allow them cross-origin.
-      const response = await fetch(url, { method: "GET" });
-      if (response.status === 429) {
-        backOff((Number(response.headers.get("Retry-After")) || 30) * 1000);
-        throw new Error("Too many map searches right now. Please wait a moment and try again.");
+      // The request budget is per browser. On the server it would be one budget shared by every
+      // visitor, with an unbounded wait, so the server skips it and fails fast instead.
+      if (isServer) {
+        if (isBackingOff()) throw busy("Too many map searches right now. Please wait a moment and try again.");
+        if (serverInFlight >= SERVER_MAX_IN_FLIGHT) throw busy("The map is busy right now. Please try again in a moment.");
+      } else {
+        await takeToken();
       }
-      if (response.status === 410) throw new Error("The map data was updated. Exit the focused area and try again.");
-      if (!response.ok) throw new Error(`Couldn't load map listings (HTTP ${response.status}). Please try again.`);
-      const body = (await response.json()) as { success?: boolean; message?: string; data?: SearchData };
-      if (body.success === false) throw new Error(body.message || "The map search failed.");
-      if (!body.data || !Array.isArray(body.data.items)) throw new Error("The map service returned an unexpected response.");
-      writeCache(scope, fetchBbox, body.data);
-      return body.data;
+      if (isServer) serverInFlight++;
+      try {
+        // No credentials: the service doesn't allow them cross-origin. The timeout covers the body too.
+        const response = await fetch(url, { method: "GET", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (response.status === 429) {
+          backOff((Number(response.headers.get("Retry-After")) || 30) * 1000);
+          throw new Error("Too many map searches right now. Please wait a moment and try again.");
+        }
+        if (response.status === 410) throw new Error("The map data was updated. Exit the focused area and try again.");
+        if (!response.ok) throw new Error(`Couldn't load map listings (HTTP ${response.status}). Please try again.`);
+        const body = (await response.json()) as { success?: boolean; message?: string; data?: SearchData };
+        if (body.success === false) throw new Error(body.message || "The map search failed.");
+        if (!body.data || !Array.isArray(body.data.items)) throw new Error("The map service returned an unexpected response.");
+        writeCache(scope, fetchBbox, body.data);
+        return body.data;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "TimeoutError") throw new Error("The map service took too long to respond. Please try again.");
+        throw error;
+      } finally {
+        if (isServer) serverInFlight--;
+      }
     }), signal);
   }
   if (signal?.aborted) throw signal.reason;

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/brand/icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "./segmented";
 
@@ -79,7 +80,14 @@ export function MultiSelectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent instantClose={applied} className="flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
+      <DialogContent
+        instantClose={applied}
+        className={cn(
+          "flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]",
+          // With tabs (e.g. Views), one fixed height as the Location popup, so it doesn't grow and shrink per tab.
+          groups.length > 1 && "h-[min(720px,calc(100dvh-48px))]",
+        )}
+      >
         <DialogHeader className="border-b border-rez-smoke px-7 pt-6 pb-[18px]">
           <DialogTitle className="text-[26px]">{title}</DialogTitle>
           <DialogDescription className="sr-only">Select one or more options, then apply.</DialogDescription>

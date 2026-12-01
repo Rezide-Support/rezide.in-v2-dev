@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { defaultProjectCriteria } from "@/features/search/criteria";
 import { projectQueries, realtorQueries } from "@/lib/queries";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 import type { ListingCategory, ListingDraft, ListingIntent } from "@/types/models";
 import { CATEGORY_UNITS, LISTING_CITIES, amountInWords } from "./schema";
@@ -182,7 +183,9 @@ const nums = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) 
 export function PropertyStep({ draft, update, errors }: StepProps) {
   const city = draft.city ?? "Mumbai";
   const [q, setQ] = useState("");
-  const projects = useQuery(projectQueries.search(defaultProjectCriteria({ city, q, perPage: 36 })));
+  // Searches once typing pauses, not on every letter (FE-22).
+  const searchText = useDebouncedValue(q, 300);
+  const projects = useQuery(projectQueries.search(defaultProjectCriteria({ city, q: searchText, perPage: 36 })));
   const isLand = draft.category === "land";
   const listId = useId();
   const location = useLocationOptions(city, draft.region, draft.subRegion);

@@ -16,6 +16,9 @@ import type { LocalityDetail } from "@/services/localities";
  * each with "Read More"), links to the locality's properties for rent and sale, and its map.
  */
 
+/** Section headings, as the project page's (SectionHeading): 28px, 32px on large screens; phones keep 16px. */
+const HEADING = "mb-5 text-center text-base leading-tight font-semibold tracking-[-0.01em] text-black uppercase md:text-[28px] lg:text-[32px]";
+
 /** rezide.in shows the first 200 characters of each note, the rest under "Read More". */
 const PREVIEW = 200;
 /** rezide.in's banner moves on every 2 seconds, pausing while the pointer is over it. */
@@ -41,7 +44,7 @@ function Banner({ images: photos, name, className }: { images: string[]; name: s
       aria-label={`Photos of ${name}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className={cn("relative overflow-hidden bg-gray-400", className)}
+      className={cn("relative overflow-hidden bg-rez-cloud", className)}
     >
       <div className="flex h-full transition-transform duration-700 ease-in-out" style={{ transform: `translateX(${-index * 100}%)` }}>
         {images.map((src, i) => (
@@ -79,16 +82,16 @@ function ReadMore({ title, text }: { title: string; text: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" className="w-28 rounded-lg text-xs font-normal md:text-sm">
+        <Button variant="outline" size="sm" className="h-9 rounded-md border-black px-4 text-xs font-medium md:text-[13px]">
           Read More<span className="sr-only">: {title.toLowerCase()}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[600px] overflow-y-auto sm:max-w-[750px] max-md:top-auto max-md:bottom-0 max-md:max-w-full max-md:translate-y-0 max-md:rounded-b-none">
-        <DialogHeader className="border-b border-gray-200 pb-3 sm:text-center md:pb-4">
+        <DialogHeader className="border-b border-rez-smoke pb-3 sm:text-center md:pb-4">
           <DialogTitle className="sm:text-center">{title}</DialogTitle>
           <DialogDescription className="sr-only">The full note about this locality.</DialogDescription>
         </DialogHeader>
-        <p className="mb-3 text-sm font-medium whitespace-pre-line text-gray-500">{text}</p>
+        <p className="mb-3 text-sm leading-relaxed whitespace-pre-line text-rez-graphite sm:text-[15px]">{text}</p>
       </DialogContent>
     </Dialog>
   );
@@ -98,8 +101,8 @@ function ReadMore({ title, text }: { title: string; text: string }) {
 function Welcome({ l, className, titleClass, textClass }: { l: LocalityDetail; className?: string; titleClass?: string; textClass?: string }) {
   return (
     <div className={className}>
-      <h1 className={cn("font-semibold text-[#242424]", titleClass)}>{`Welcome to ${l.name}.`}</h1>
-      {l.description && <p className={cn("font-normal whitespace-pre-line text-[#6D6D6D]", textClass)}>{`${l.description.replace(/\.$/, "")}.`}</p>}
+      <h1 className={cn("leading-tight font-semibold tracking-[-0.01em] text-black", titleClass)}>{`Welcome to ${l.name}.`}</h1>
+      {l.description && <p className={cn("font-normal whitespace-pre-line text-rez-graphite", textClass)}>{`${l.description.replace(/\.$/, "")}.`}</p>}
     </div>
   );
 }
@@ -114,18 +117,24 @@ export function LocalityView({ locality: l }: { locality: LocalityDetail }) {
   const mapQuery = [l.name, l.city].filter(Boolean).join(", ");
 
   return (
-    <div className="flex flex-col">
+    // As the project and realtor pages: on tablets and laptops the whole page is drawn a little smaller, so it
+    // fits the screen like on a big monitor (full size from 1600px; phones unchanged). Popups open outside it.
+    // --page-zoom lets the banner still fill the screen exactly despite the zoom.
+    <div className="flex flex-col md:max-lg:[zoom:0.9] md:max-lg:[--page-zoom:0.9] lg:max-[1439.98px]:[zoom:0.85] lg:max-[1439.98px]:[--page-zoom:0.85] min-[1440px]:max-[1599.98px]:[zoom:0.92] min-[1440px]:max-[1599.98px]:[--page-zoom:0.92]">
       {/* Desktop: the banner with the welcome card on its right. */}
       <div className="hidden md:grid">
-        <Banner images={l.images} name={l.name} className="col-start-1 row-start-1 h-[648px] w-full" />
+        {/* Fills one screen below the 65px header (64px + 1px border), as the projects hero does, so the
+            photo and the welcome card are seen whole without scrolling. Never shorter than the card needs. */}
+        <Banner images={l.images} name={l.name} className="col-start-1 row-start-1 h-[calc((100svh-65px)/var(--page-zoom,1))] min-h-[460px] w-full" />
         {/* Above the banner (which is positioned, so it would otherwise paint over this). */}
         <div className="pointer-events-none relative z-10 col-start-1 row-start-1 mr-5 flex items-center justify-end">
-          <div className="pointer-events-auto mx-3 bg-white p-10 md:mx-8">
+          <div className="pointer-events-auto mx-3 rounded-xl bg-white p-10 shadow-rez-lg md:mx-8">
             <Welcome
               l={l}
               className="h-[300px] w-[450px] overflow-y-auto p-4 pr-2"
-              titleClass="px-4 py-5 text-4xl"
-              textClass="px-4 pb-4 text-sm"
+              // The project page's title sizes (28px, 32px on large screens) and its 15px body text.
+              titleClass="px-4 py-5 text-[28px] lg:text-[32px]"
+              textClass="px-4 pb-4 text-sm leading-relaxed lg:text-[15px]"
             />
           </div>
         </div>
@@ -133,30 +142,32 @@ export function LocalityView({ locality: l }: { locality: LocalityDetail }) {
       {/* Phones: the banner, then the welcome card over a beige band. */}
       <div className="md:hidden">
         <Banner images={l.images} name={l.name} className="h-[300px] w-full" />
-        <div className="bg-[#FAF6F1] px-3 pb-6">
+        <div className="bg-rez-cream px-3 pb-6">
           <Welcome
             l={l}
-            className="relative -mt-16 w-full rounded-lg border border-[#BDBDBD] bg-white p-10"
+            className="relative -mt-16 w-full rounded-xl border border-rez-smoke bg-white p-10"
             titleClass="py-5 text-xl"
             textClass="text-xs"
           />
         </div>
       </div>
 
-      <section aria-labelledby="key-details" className="mx-auto w-full max-w-[1400px] px-4 pt-10 md:px-8">
-        <h2 id="key-details" className="mb-5 text-center text-base font-semibold text-black lg:text-xl xl:text-2xl">
+      <section aria-labelledby="key-details" className="mx-auto w-full max-w-[1280px] px-4 pt-10 md:px-8">
+        <h2 id="key-details" className={HEADING}>
           KEY DETAILS
         </h2>
-        <hr className="border-gray-200 md:hidden" />
+        <hr className="border-rez-smoke md:hidden" />
         <ol className="mt-5 grid grid-cols-1 gap-8 md:grid-cols-2 lg:mt-10">
           {notes.map((n, i) => (
-            <li key={n.title} className="flex gap-4">
-              <span aria-hidden className="text-xl font-bold text-[#242424] md:text-2xl">
+            // Baseline-aligned, so each number sits on the same line as its title.
+            <li key={n.title} className="flex items-baseline gap-4">
+              <span aria-hidden className="w-5 shrink-0 text-xl leading-tight font-bold text-rez-mocaccino-ink md:text-2xl">
                 {i + 1}
               </span>
               <div>
-                <h3 className="text-base font-semibold text-[#242424] md:text-lg">{n.title}</h3>
-                <p className="my-3 text-xs font-normal whitespace-pre-line text-[#6D6D6D] md:text-sm">{n.text.substring(0, PREVIEW)}</p>
+                {/* The project page's card titles (KEY FEATURES, VISIT DETAILS). */}
+                <h3 className="text-base leading-tight font-semibold tracking-[0.02em] text-black md:text-[17px]">{n.title}</h3>
+                <p className="my-3 text-xs font-normal whitespace-pre-line text-rez-graphite md:text-sm md:leading-relaxed lg:text-[15px]">{n.text.substring(0, PREVIEW)}</p>
                 {n.text && <ReadMore title={n.title} text={n.text} />}
               </div>
             </li>
@@ -176,8 +187,8 @@ export function LocalityView({ locality: l }: { locality: LocalityDetail }) {
         </div>
       </section>
 
-      <section aria-labelledby="located-in" className="mx-auto w-full max-w-[1400px] px-4 py-10 md:px-8">
-        <h2 id="located-in" className="mb-5 text-center text-base font-semibold text-black uppercase lg:text-xl xl:text-2xl">
+      <section aria-labelledby="located-in" className="mx-auto w-full max-w-[1280px] px-4 py-10 md:px-8">
+        <h2 id="located-in" className={HEADING}>
           {`Located in ${l.name}`}
         </h2>
         <iframe

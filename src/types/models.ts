@@ -613,6 +613,10 @@ export interface ProjectSearchCriteria {
   localityNames: string[];
   budget: string[];
   years: number[];
+  /** Open-ended possession range, used by the home rail's "Beyond" bucket. */
+  possessionAfter?: number;
+  /** Home-rail age/recency bucket passed through to the project filter backend. */
+  projectPeriod?: string;
   views: string[];
   /** The Filters drawer (rezide.in's "Project Filters"): project type ids, unit types, BHKs, carpet area (sq ft), video / VR. */
   projectTypes: string[];

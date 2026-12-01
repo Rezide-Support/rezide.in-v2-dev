@@ -10,7 +10,7 @@ import type {
   Realtor,
   RealtorSearchCriteria,
 } from "@/types/models";
-import { findProjectsByNames, getProjectDetail, getProjectsByIds, searchProjects } from "./projects";
+import { countProjects, findProjectsByNames, getProjectDetail, getProjectsByIds, searchProjects } from "./projects";
 import { compareUnits, getCompareListings, searchCompareProjects } from "./compare-listings";
 import { getFirmAgentDetail, getFirmDetail, getRealtorDetail, searchRealtors } from "./realtors";
 
@@ -107,6 +107,16 @@ export async function fetchProjects(criteria: ProjectSearchCriteria) {
     params: toParams(serializeProjectCriteria(criteria)),
   });
   return data;
+}
+
+/** How many projects a search would find, for the filter dialogs' live count (FE-20). */
+export async function fetchProjectCount(criteria: ProjectSearchCriteria): Promise<number> {
+  if (isServer) return countProjects(criteria);
+  const { data } = await api.get<{ total: number }>("/api/projects", {
+    baseURL: "",
+    params: { ...toParams(serializeProjectCriteria(criteria)), count: "1" },
+  });
+  return data.total;
 }
 
 /** Specific projects by id, for the listings' Projects view. */

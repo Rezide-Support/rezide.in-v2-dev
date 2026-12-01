@@ -1,4 +1,5 @@
 import { setBounded } from "@/lib/bounded-cache";
+import { sharedCache } from "@/lib/shared-cache";
 import { cache as cacheDetail } from "react";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError, api } from "@/lib/api/client";
@@ -6,7 +7,7 @@ import { paginate } from "@/features/search/match";
 import type { Intent, Paginated, Project, ProjectSearchCriteria, Property } from "@/types/models";
 import type { DeveloperStats, ProjectDetail } from "./catalog";
 import { fetchLandmarks, findLocality } from "./localities";
-import { projectCityLookup } from "./project-city-index";
+import { isProjectCityIndexReady, projectCityLookup, withSearchCity } from "./project-city-index";
 import { inChosenBudgets, projectMediaOf, toConfigurationPlans, toListingProject, toProject, toProjectFilters, withProjectDetail, type BackendProjectDetail, type BackendProjectRow } from "./project-mapper";
 import { toProperty, type BackendListingPage } from "./property-mapper";
 
@@ -30,10 +31,55 @@ const TTL_MS = 5 * 60_000;
 /** A big page is slow, and many at once overload the backend, so they go a few at a time. */
 const PAGE_TIMEOUT_MS = 60_000;
 const PAGE_CONCURRENCY = 4;
-const cache = new Map<string, { at: number; projects: Promise<Project[]> }>();
+/**
+ * Full downloads (up to 24 pages each) running at once in this process. Others wait for a slot,
+ * so many year or multi-budget searches can't download thousands of projects together (FE-15).
+ */
+const MAX_FULL_DOWNLOADS = 2;
+
+type SearchState = {
+  cache: Map<string, { at: number; projects: Promise<Project[]> }>;
+  active: number;
+  waiting: (() => void)[];
+};
+/** On globalThis so every route bundle in the process shares one cache and one limit (FE-6, FE-15). */
+const SEARCH_KEY = Symbol.for("rezide.projectSearch.v1");
+const searchStore = globalThis as typeof globalThis & { [SEARCH_KEY]?: SearchState };
+const searchState: SearchState = (searchStore[SEARCH_KEY] ??= { cache: new Map(), active: 0, waiting: [] });
+const cache = searchState.cache;
+
+/** Runs a full download once a slot is free; a finished one hands its slot to the next waiting. */
+async function withDownloadSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (searchState.active >= MAX_FULL_DOWNLOADS) await new Promise<void>((resolve) => searchState.waiting.push(resolve));
+  else searchState.active++;
+  try {
+    return await work();
+  } finally {
+    const next = searchState.waiting.shift();
+    if (next) next();
+    else searchState.active--;
+  }
+}
 
 /** Empties the cache (tests). */
-export const resetProjectCache = () => cache.clear();
+export const resetProjectCache = () => {
+  cache.clear();
+  detailCache.clear();
+  listingExtras.clear();
+  pickerSearches.clear();
+};
+
+/**
+ * A listing page's extras (its project card, project counts, similar units, broker and combined
+ * units), shared by every visitor for a few minutes (incident review FE-18). The listing itself is
+ * never cached: the backend counts a view each time it is read.
+ */
+export const LISTING_EXTRAS_TTL_MS = 5 * 60_000;
+export const listingExtras = sharedCache("listingExtras.v1", 1000);
+
+/** The Compare pickers' searches, shared by every visitor for a few minutes (incident review FE-19). */
+export const PICKER_SEARCH_TTL_MS = 5 * 60_000;
+export const pickerSearches = sharedCache("compareSearches.v1", 500);
 
 /** Only New Launch can't be read from a row (the backend words them as Under Construction). */
 const statusFor = (c: ProjectSearchCriteria) => (c.status.length === 1 && c.status[0] === "nl" ? "nl" : undefined);
@@ -52,9 +98,12 @@ function allMatching(c: ProjectSearchCriteria, now = Date.now()): Promise<Projec
       const batch = Array.from({ length: Math.min(PAGE_CONCURRENCY, pageCount - next + 1) }, (_, i) => postFilters({ ...body, page: next + i }, PAGE_TIMEOUT_MS));
       pages.push(...(await Promise.all(batch)));
     }
-    return pages.flatMap((p) => (p.data ?? []).map((row) => toProject(row, c.city, statusFor(c), cityOf)));
+    // The search is filtered by city, so a project the city index doesn't know yet is in c.city.
+    const urlCity = withSearchCity(cityOf, c.city);
+    return pages.flatMap((p) => (p.data ?? []).map((row) => toProject(row, c.city, statusFor(c), urlCity)));
   };
-  const projects = load();
+  // Identical searches share this one download (the cache holds the promise while it runs).
+  const projects = withDownloadSlot(load);
   setBounded(cache, key, { at: now, projects }, 25, TTL_MS, now);
   projects.catch(() => { if (cache.get(key)?.projects === projects) cache.delete(key); });
   return projects;
@@ -65,11 +114,13 @@ function allMatching(c: ProjectSearchCriteria, now = Date.now()): Promise<Projec
  * treats budgets as one range, so those searches are checked here.
  */
 export async function searchProjects(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
-  if (c.years.length === 0 && c.budget.length <= 1) {
+  // if (c.years.length === 0 && c.budget.length <= 1) {
+  if (c.years.length === 0 && c.possessionAfter === undefined && !c.projectPeriod && c.budget.length <= 1) {
     const [page, cityOf] = await Promise.all([postFilters(toProjectFilters(c)), projectCityLookup()]);
     const total = page.result_count ?? 0;
     return {
-      items: await withConfigurations((page.data ?? []).map((row) => toProject(row, c.city, statusFor(c), cityOf))),
+      // The search is filtered by city, so a project the city index doesn't know yet is in c.city.
+      items: await withConfigurations((page.data ?? []).map((row) => toProject(row, c.city, statusFor(c), withSearchCity(cityOf, c.city)))),
       total,
       page: c.page,
       perPage: c.perPage,
@@ -77,13 +128,28 @@ export async function searchProjects(c: ProjectSearchCriteria): Promise<Paginate
     };
   }
   const all = await allMatching(c);
-  const matched = all.filter(
-    (p) =>
-      (c.years.length === 0 || (p.possessionYear !== undefined && c.years.includes(p.possessionYear))) &&
-      (c.budget.length <= 1 || inChosenBudgets(p, c)),
-  );
-  const page = paginate(matched, c.page, c.perPage);
+  const page = paginate(all.filter((p) => passesLocalChecks(p, c)), c.page, c.perPage);
   return { ...page, items: await withConfigurations(page.items) };
+}
+
+/** The checks the backend can't do: possession years and separate budget tiers. */
+const passesLocalChecks = (p: Project, c: ProjectSearchCriteria) =>
+  (c.years.length === 0 || (p.possessionYear !== undefined && c.years.includes(p.possessionYear))) &&
+  (c.possessionAfter === undefined || (p.possessionYear !== undefined && p.possessionYear > c.possessionAfter)) &&
+  (c.budget.length <= 1 || inChosenBudgets(p, c));
+
+/**
+ * How many projects the search would find: the filter dialogs' "Apply (N projects)" (FE-20).
+ * The same number as searchProjects' total, without what only the result cards need (their price
+ * tables cost the backend a tower scan per project, and the city index for their links).
+ */
+export async function countProjects(c: ProjectSearchCriteria): Promise<number> {
+  if (c.years.length === 0 && c.budget.length <= 1) {
+    const page = await postFilters(toProjectFilters({ ...c, page: 1, perPage: 1 }));
+    return page.result_count ?? 0;
+  }
+  // These need the full download, which the search then reuses (same cache).
+  return (await allMatching(c)).filter((p) => passesLocalChecks(p, c)).length;
 }
 
 /**
@@ -116,15 +182,19 @@ async function withConfigurations(items: Project[]): Promise<Project[]> {
  */
 export async function findProjectsByNames(names: string[]): Promise<{ id: string; name: string }[]> {
   const terms = names.map((n) => n.trim()).filter(Boolean).slice(0, 2);
-  const { data } = await api.post<ProjectPage>(FILTER_URL, { project_names_localities_subRegions: terms });
-  return (data.data ?? []).flatMap((r) => (r._id && r.project_name ? [{ id: String(r._id), name: r.project_name.trim() }] : []));
+  // Every project page's Compare section asks for "the latest 10" (no terms) on load, so the answers
+  // are shared by every visitor for a few minutes; a failure isn't kept (FE-19).
+  return pickerSearches.get(`by-names|${JSON.stringify(terms)}`, PICKER_SEARCH_TTL_MS, async () => {
+    const { data } = await api.post<ProjectPage>(FILTER_URL, { project_names_localities_subRegions: terms });
+    return (data.data ?? []).flatMap((r) => (r._id && r.project_name ? [{ id: String(r._id), name: r.project_name.trim() }] : []));
+  });
 }
 
 /** Specific projects, in the given city. */
 export async function getProjectsByIds(ids: string[], city: string): Promise<Paginated<Project>> {
   if (ids.length === 0) return { items: [], total: 0, page: 1, perPage: 1, pageCount: 1 };
   const [page, cityOf] = await Promise.all([api.post<ProjectPage>(FILTER_URL, { page: 1, pageSize: ids.length, ids }).then((r) => r.data), projectCityLookup()]);
-  const items = (page.data ?? []).map((row) => toProject(row, city, undefined, cityOf));
+  const items = (page.data ?? []).map((row) => toProject(row, city, undefined, withSearchCity(cityOf, city)));
   return { items, total: items.length, page: 1, perPage: ids.length, pageCount: 1 };
 }
 
@@ -152,8 +222,68 @@ async function listingsOf(projectId: string, projectName: string): Promise<Prope
 
 const orEmpty = <T,>(fallback: T) => (): T => fallback;
 
+/* ---------------- Detail cache (incident review FE-4) ---------------- */
+
+/** How long a project's detail is reused for every visitor. Admin edits show within this time. */
+const DETAIL_TTL_MS = 10 * 60_000;
+/** Details made while the city index builds (URLs may lack their city) are kept only briefly. */
+const DETAIL_PROVISIONAL_TTL_MS = 30_000;
+/** An unknown project id is remembered this long, so repeated hits on it don't reach the backend. */
+const DETAIL_NOT_FOUND_TTL_MS = 60_000;
+/** Projects kept; the least recently used is dropped first. */
+const DETAIL_MAX_ENTRIES = 300;
+
+type DetailEntry = {
+  value: Promise<ProjectDetail>;
+  /** Set when the load finished; until then the entry is shared by everyone who asks. */
+  doneAt?: number;
+  ttl: number;
+};
+/** On globalThis so every route bundle in the process shares one cache (FE-6). */
+const DETAIL_KEY = Symbol.for("rezide.projectDetail.v1");
+const detailStore = globalThis as typeof globalThis & { [DETAIL_KEY]?: Map<string, DetailEntry> };
+const detailCache = (detailStore[DETAIL_KEY] ??= new Map<string, DetailEntry>());
+
+/**
+ * One project for the detail page, shared by every visitor for DETAIL_TTL_MS: a page view used to
+ * cost ~15 backend calls each time. Visitors who arrive while it loads share that one load.
+ * Failures aren't kept (the next visitor tries again), except a 404, kept for a minute.
+ */
+function cachedProjectDetail(id: string, now = Date.now()): Promise<ProjectDetail> {
+  const hit = detailCache.get(id);
+  if (hit && (hit.doneAt === undefined || now - hit.doneAt < hit.ttl)) {
+    // Least recently used order: a read moves the entry to the end.
+    detailCache.delete(id);
+    detailCache.set(id, hit);
+    return hit.value;
+  }
+  const value = loadProjectDetail(id);
+  const entry: DetailEntry = { value, ttl: DETAIL_TTL_MS };
+  detailCache.delete(id);
+  detailCache.set(id, entry);
+  while (detailCache.size > DETAIL_MAX_ENTRIES) detailCache.delete(detailCache.keys().next().value as string);
+  value.then(
+    () => {
+      entry.doneAt = Date.now();
+      entry.ttl = isProjectCityIndexReady() ? DETAIL_TTL_MS : DETAIL_PROVISIONAL_TTL_MS;
+    },
+    (error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) {
+        entry.doneAt = Date.now();
+        entry.ttl = DETAIL_NOT_FOUND_TTL_MS;
+      } else if (detailCache.get(id) === entry) {
+        detailCache.delete(id);
+      }
+    },
+  );
+  return value;
+}
+
 /** One project for the detail page. A missing project rejects with a 404. */
-export const getProjectDetail = cacheDetail(async (id: string): Promise<ProjectDetail> => {
+export const getProjectDetail = cacheDetail((id: string): Promise<ProjectDetail> => cachedProjectDetail(id));
+
+/** Loads one project's detail from the backend (~15 calls). Use getProjectDetail, which caches it. */
+const loadProjectDetail = async (id: string): Promise<ProjectDetail> => {
   // Checked first: the backend's detail endpoint answers an unknown id with a server error.
   const missing = () => new ApiError("This project doesn't exist or is no longer live.", 404);
   if (!BACKEND_ID_PATTERN.test(id)) throw missing();
@@ -194,7 +324,7 @@ export const getProjectDetail = cacheDetail(async (id: string): Promise<ProjectD
     nearby: withRanges.slice(similarOnly.length),
     developer,
   };
-});
+};
 
 /** How many projects the developer's counts are read from (rezide.in reads one page of 50). */
 const DEVELOPER_PAGE = 50;
@@ -262,12 +392,18 @@ export async function getDeveloperProjects(name: string, city = ""): Promise<Dev
 /** The project on a listing page, with its listing counts. A failure never fails the listing. */
 export async function findListingProject(projectId: string | undefined, city: string) {
   if (!projectId) return { project: null, projectStock: undefined };
+  // Shared by every visitor for a few minutes (FE-18). Cached before the catches, so a failure isn't kept.
   const [rows, stock] = await Promise.all([
-    api.post<{ data?: BackendProjectRow[] }>("/Inventory/project/ids", { projectIds: [projectId] })
-      .then(({ data }) => ({ items: (Array.isArray(data.data) ? data.data : []).map(row => toListingProject(row, city)) })).catch(() => null),
-    api
-      .post<{ result_sale?: number; result_rent?: number }>("/inventory/Listing/mobile/filter/count", { project_id: [projectId] })
-      .then(({ data }) => ({ sale: data.result_sale ?? 0, rent: data.result_rent ?? 0 }))
+    listingExtras
+      .get(`project|${projectId}|${city}`, LISTING_EXTRAS_TTL_MS, () =>
+        api.post<{ data?: BackendProjectRow[] }>("/Inventory/project/ids", { projectIds: [projectId] })
+          .then(({ data }) => ({ items: (Array.isArray(data.data) ? data.data : []).map(row => toListingProject(row, city)) })))
+      .catch(() => null),
+    listingExtras
+      .get(`project-stock|${projectId}`, LISTING_EXTRAS_TTL_MS, () =>
+        api
+          .post<{ result_sale?: number; result_rent?: number }>("/inventory/Listing/mobile/filter/count", { project_id: [projectId] })
+          .then(({ data }) => ({ sale: data.result_sale ?? 0, rent: data.result_rent ?? 0 })))
       .catch(() => undefined),
   ]);
   return { project: rows?.items.find((p) => p.id === projectId) ?? null, projectStock: stock };

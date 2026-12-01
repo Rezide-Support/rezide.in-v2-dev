@@ -2,7 +2,6 @@ import { ApiError } from "@/lib/api/client";
 import { parsePropertyCriteria } from "@/features/search/criteria";
 import { parseMapArea } from "@/features/search/match";
 import { MAP_PAGE_SIZE } from "@/lib/constants";
-import { warmListingIndex } from "@/services/listing-index";
 import { searchListings, searchListingsInArea } from "@/services/properties";
 
 /**
@@ -24,14 +23,14 @@ export async function GET(request: Request) {
   const parsed = parsePropertyCriteria(searchParams);
   // The map view's list loads MAP_PAGE_SIZE at a time; the page's own sizes (9, 18…) stay as they are.
   const criteria = area && Number(searchParams.get("per")) === MAP_PAGE_SIZE ? { ...parsed, perPage: MAP_PAGE_SIZE } : parsed;
-  // The filter counts and the Location / Projects views need every listing in the city, which
-  // takes seconds to download: start now so it's ready when the user opens them.
-  warmListingIndex(criteria.city, criteria.intent, criteria.category);
+  // No full-city listing download here: a plain search needs one page from the backend.
+  // The city index loads only when a feature needs it (area sort, map list, drawer localities).
   try {
     return Response.json(await (area ? searchListingsInArea(criteria, area, focus, mapZoom) : searchListings(criteria)));
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/properties failed", error);
-    const status = error instanceof ApiError && [400, 404, 422].includes(error.status) ? error.status : 502;
+    // 503: the map list is busy or rate limited (src/services/map-search.ts), so the browser can retry.
+    const status = error instanceof ApiError && [400, 404, 422, 503].includes(error.status) ? error.status : 502;
     const message = "Couldn't load listings. Please try again.";
     return Response.json({ message }, { status });
   }

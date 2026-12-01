@@ -7,6 +7,7 @@ import { PLACEHOLDER_IMAGE, toListingFilters, toProperty, toPropertyPage, type B
 import { keepOrder, localityOptions } from "@/features/search/filter-drawer";
 import { clearListingIndex } from "@/services/listing-index";
 import { getListingDetail, listingFacets, listingGroups, searchListings, searchListingsInArea } from "@/services/properties";
+import { listingExtras } from "@/services/projects";
 import { listingMedia, youtubeEmbed } from "@/lib/listing-media";
 
 /* The Rezide backend's listing search, answered here by a test double. Shapes follow live responses. */
@@ -321,6 +322,8 @@ describe("toListingFilters", () => {
 describe("listing search", () => {
   let backend: MockAdapter;
   beforeEach(() => {
+    // A listing page's extras are shared across views (FE-18); each test starts without them.
+    listingExtras.clear();
     backend = new MockAdapter(api);
   });
   afterEach(() => backend.restore());
@@ -434,6 +437,39 @@ describe("listing search", () => {
     expect(result.configurations).toEqual([
       expect.objectContaining({ id: "one", name: "T1-2BHK Premier" }),
     ]);
+  });
+
+  it("reads the listing on every view, but shares its extras between views (FE-18)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
+    backend.onGet("/inventory/Listing/67f0e8445817e6ef8d80f822").reply(200, listing());
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [listing({ _id: "l2" })], result_sale: 1 });
+    const first = await getListingDetail("67f0e8445817e6ef8d80f822");
+    await new Promise((r) => setTimeout(r, 0));
+    const second = await getListingDetail("67f0e8445817e6ef8d80f822");
+    expect(second.similar.map((s) => s.id)).toEqual(first.similar.map((s) => s.id));
+    // The backend counts a view each time the listing is read, so it is never cached.
+    expect(backend.history.get.filter((r) => r.url === "/inventory/Listing/67f0e8445817e6ef8d80f822")).toHaveLength(2);
+    expect(backend.history.post.filter((r) => r.url === "/inventory/Listing/mobile/all")).toHaveLength(1);
+  });
+
+  it("looks up combined units a few at a time (FE-18)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
+    const raw = listing();
+    raw.listing_details!.unit_no = { config_id: "one", combineWith: ["601", "602", "603", "604", "605", "606", "607", "608"], project_id: "p1", tower_name: "C" };
+    backend.onGet("/inventory/Listing/67f0e8445817e6ef8d80f822").reply(200, raw);
+    let inFlight = 0;
+    let peak = 0;
+    backend.onPost("/Inventory/unit/specific").reply(() => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      return new Promise((resolve) => setTimeout(() => {
+        inFlight--;
+        resolve([200, { data: { config_id: "one" } }]);
+      }, 5));
+    });
+    await getListingDetail("67f0e8445817e6ef8d80f822");
+    expect(backend.history.post.filter((r) => r.url === "/Inventory/unit/specific")).toHaveLength(8);
+    expect(peak).toBeLessThanOrEqual(3);
   });
 
   it("passes on the backend's 404 for an unknown listing", async () => {
@@ -584,6 +620,10 @@ describe("the map view's list", () => {
       expect(result.items.find(p => p.listingCode === "FULL")).toMatchObject({ id: "in", images: toProperty(inView).images });
       expect(result.items.find(p => p.listingCode === "SPARSE")).toMatchObject({ mapSummary: true, title: "Second", images: [] });
       expect(result.items.find(p => p.listingCode === "RENT")).toMatchObject({ mapSummary: true, title: "Third" });
+      // Only the searched category and purpose is loaded (homes for sale), not every category × buy and rent.
+      const indexRequests = backend.history.post.filter(r => r.url === "/inventory/Listing/mobile/all").map(r => JSON.parse(r.data));
+      expect(indexRequests.length).toBeGreaterThan(0);
+      expect(indexRequests.every(body => body.listing_type === undefined && body.property_purpose[0] === "sale")).toBe(true);
     } finally { fetch.mockRestore(); }
   });
 

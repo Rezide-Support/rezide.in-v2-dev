@@ -134,8 +134,28 @@ const optionalAmount = (v: string | null) => {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 
+/*
+ * Limits on what a URL can ask for (incident review FE-17). Every value read here reaches the
+ * backend's searches, so a hand-made URL could ask for a huge regex or a page millions deep. Real
+ * URLs stay well inside these; anything over is trimmed, never refused, so the page still opens.
+ */
+/** Search text, in characters (real searches are a locality or project name). */
+const MAX_TEXT = 100;
+/** Values per filter list (the filter drawer offers at most 40 localities). */
+const MAX_LIST = 50;
+/** Characters per filter value (longer than any real option or locality name). */
+const MAX_VALUE = 100;
+/** City name, in characters (any backend city fits; there's no fixed list). */
+const MAX_CITY = 60;
+/** Highest page: Mumbai's ~6,100 projects are ~680 pages of 9, so every real page stays reachable. */
+const MAX_PAGE = 1000;
+
+const text = (v: string | null | undefined, max: number) => (v ?? "").trim().slice(0, max).trim();
+const pageOf = (v: string | null) => Math.min(positiveInt(v, 1), MAX_PAGE);
+const cityOf = (v: string | null) => text(v, MAX_CITY) || DEFAULT_CITY;
+
 const clean = (values: string[]) =>
-  Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)));
+  Array.from(new Set(values.map((v) => text(v, MAX_VALUE)).filter(Boolean))).slice(0, MAX_LIST);
 
 export function defaultPropertyCriteria(
   overrides: Partial<PropertySearchCriteria> = {},
@@ -177,16 +197,16 @@ export function parsePropertyCriteria(params: ParamsLike): PropertySearchCriteri
   const perPage = positiveInt(params.get("per"), 9);
   const intent: Intent = isIntent(params.get("intent")) ? (params.get("intent") as Intent) : "buy";
   const criteria = defaultPropertyCriteria({
-    city: params.get("city")?.trim() || DEFAULT_CITY,
+    city: cityOf(params.get("city")),
     intent,
     category: isCategory(params.get("type")) ? (params.get("type") as PropertyCategory) : "homes",
-    q: (params.get("q") ?? params.get("searchQuery"))?.trim() ?? "",
+    q: text(params.get("q") ?? params.get("searchQuery"), MAX_TEXT),
     budgetMin: optionalAmount(params.get("minBudget") ?? params.get("min")),
     budgetMax: optionalAmount(params.get("maxBudget") ?? params.get("max")),
     areaMin: optionalAmount(params.get("minArea") ?? params.get("areaMin")),
     areaMax: optionalAmount(params.get("maxArea") ?? params.get("areaMax")),
     sort: isSort(params.get("sort"), intent) ? (params.get("sort") as SortKey) : "latest",
-    page: positiveInt(params.get("page"), 1),
+    page: pageOf(params.get("page")),
     perPage: (PER_PAGE_OPTIONS as readonly number[]).includes(perPage) ? perPage : 9,
     view: isView(params.get("view")) ? (params.get("view") as ResultsView) : "list",
   });
@@ -267,6 +287,12 @@ const optionalArea = (v: string | null) => {
   return v && Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
+/** A positive integer bound from the URL, or undefined. */
+const optionalInt = (v: string | null, min: number) => {
+  const n = Number(v);
+  return v && Number.isInteger(n) && n >= min ? n : undefined;
+};
+
 const isStatus = (v: string): v is ProjectStatus => v === "uc" || v === "rtm" || v === "nl";
 
 /** Project sort options and labels as on rezide.in's project list. */
@@ -293,6 +319,8 @@ export function defaultProjectCriteria(
     localityNames: [],
     budget: [],
     years: [],
+    possessionAfter: undefined,
+    projectPeriod: undefined,
     views: [],
     projectTypes: [],
     unitTypes: [],
@@ -308,13 +336,15 @@ export function defaultProjectCriteria(
 export function parseProjectCriteria(params: ParamsLike): ProjectSearchCriteria {
   const perPage = positiveInt(params.get("per"), 9);
   return defaultProjectCriteria({
-    city: params.get("city")?.trim() || DEFAULT_CITY,
-    q: params.get("q")?.trim() ?? "",
+    city: cityOf(params.get("city")),
+    q: text(params.get("q"), MAX_TEXT),
     status: clean(params.getAll("status")).filter(isStatus),
     localities: clean(params.getAll("loc")),
     localityNames: clean(params.getAll("locality")),
     budget: clean(params.getAll("budget")),
     years: clean(params.getAll("year")).map(Number).filter((y) => Number.isInteger(y) && y > 2000),
+    possessionAfter: optionalInt(params.get("possessionAfter"), 2000),
+    projectPeriod: params.get("period")?.trim() || undefined,
     views: clean(params.getAll("view")),
     projectTypes: clean(params.getAll("ptype")),
     unitTypes: clean(params.getAll("unit")),
@@ -323,7 +353,7 @@ export function parseProjectCriteria(params: ParamsLike): ProjectSearchCriteria 
     areaMax: optionalArea(params.get("amax")),
     media: clean(params.getAll("with")),
     sort: isProjectSort(params.get("sort")) ? (params.get("sort") as ProjectSortKey) : "latest",
-    page: positiveInt(params.get("page"), 1),
+    page: pageOf(params.get("page")),
     perPage: (PER_PAGE_OPTIONS as readonly number[]).includes(perPage) ? perPage : 9,
   });
 }
@@ -337,6 +367,8 @@ export function serializeProjectCriteria(c: ProjectSearchCriteria): URLSearchPar
   c.localityNames.forEach((v) => p.append("locality", v));
   c.budget.forEach((v) => p.append("budget", v));
   c.years.forEach((v) => p.append("year", String(v)));
+  if (c.possessionAfter !== undefined) p.set("possessionAfter", String(c.possessionAfter));
+  if (c.projectPeriod) p.set("period", c.projectPeriod);
   c.views.forEach((v) => p.append("view", v));
   c.projectTypes.forEach((v) => p.append("ptype", v));
   c.unitTypes.forEach((v) => p.append("unit", v));

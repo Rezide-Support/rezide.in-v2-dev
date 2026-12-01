@@ -2,13 +2,17 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The SEO URLs' city index (its own backend reads) is covered in src/lib/project-url.test.ts; these tests count search requests.
-vi.mock("@/services/project-city-index", () => ({ projectCityLookup: async () => () => undefined }));
+vi.mock("@/services/project-city-index", () => ({
+  projectCityLookup: async () => () => undefined,
+  withSearchCity: (cityOf: (id: string) => string | undefined) => cityOf,
+  isProjectCityIndexReady: () => true,
+}));
 import { defaultProjectCriteria, parseProjectCriteria, projectSearchHref } from "@/features/search/criteria";
 import { api } from "@/lib/api/client";
 import { sendProjectEnquiry } from "@/services/mutations";
 import type { ProjectSortKey } from "@/types/models";
 import { projectMediaOf, toAreaRange, toBhkOptions, toProject, toListingProject, toProjectFilters, withProjectDetail } from "@/services/project-mapper";
-import { findListingProject, findProjectsByNames, getProjectDetail, resetProjectCache, searchProjects } from "@/services/projects";
+import { countProjects, findListingProject, findProjectsByNames, getProjectDetail, resetProjectCache, searchProjects } from "@/services/projects";
 import { buildingFilters } from "@/features/search/building-criteria";
 import { searchBuildingProjects } from "@/services/building-projects";
 
@@ -300,6 +304,16 @@ describe("backend reads", () => {
     expect(backend.history.get).toHaveLength(0);
   });
 
+  it("shares the Compare picker's 'latest projects' between page views (FE-19)", async () => {
+    backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row()], result_count: 1 });
+    await findProjectsByNames([""]);
+    await new Promise((r) => setTimeout(r, 0));
+    await findProjectsByNames([""]);
+    await findProjectsByNames(["Worli"]);
+    // The empty picker (on every project page) asked once; a different search asks again.
+    expect(backend.history.post).toHaveLength(2);
+  });
+
   it("lists Compare Project's picker as rezide.in asks for it: locality and name together", async () => {
     backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row(), row({ _id: "b", project_name: " Lodha Park " })], result_count: 73 });
     await expect(findProjectsByNames(["Sewri", " Lodha ", ""])).resolves.toEqual([
@@ -379,6 +393,44 @@ describe("backend reads", () => {
     expect(body.subRegions).toEqual(["Parel", "Worli"]);
   });
 
+  it("runs at most 2 full downloads at once, and identical searches share one (FE-15)", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    let downloads = 0;
+    backend.onPost("/Inventory/project/filter/new").reply((config) => {
+      if (JSON.parse(config.data).pageSize !== 250) return [200, { data: [], result_count: 0 }];
+      downloads++;
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      return new Promise((resolve) => setTimeout(() => {
+        inFlight--;
+        resolve([200, { result_count: 1, data: [row()] }]);
+      }, 5));
+    });
+    // Four different possession-year searches, plus a repeat of the first.
+    await Promise.all([2026, 2027, 2028, 2029, 2026].map((year) => searchProjects(defaultProjectCriteria({ years: [year] }))));
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(downloads).toBe(4);
+  });
+
+  it("counts a search with the total only: no card price tables (FE-20)", async () => {
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 128, data: [row()] });
+    await expect(countProjects(defaultProjectCriteria({ status: ["uc"] }))).resolves.toBe(128);
+    expect(JSON.parse(backend.history.post[0].data)).toMatchObject({ page: 1, pageSize: 1 });
+    // The cards' price tables (a backend tower scan per project) aren't loaded for a count.
+    expect(backend.history.post.some((r) => r.url === "/Inventory/project/ids")).toBe(false);
+  });
+
+  it("counts year and multi-budget searches the same way the search filters them (FE-20)", async () => {
+    const lo = row({ _id: "lo", saleRange: { minimumPriceRange: 5000000, maximumPriceRange: 8000000 } });
+    const mid = row({ _id: "mid", saleRange: { minimumPriceRange: 60000000, maximumPriceRange: 80000000 } });
+    const hi = row({ _id: "hi", saleRange: { minimumPriceRange: 300000000, maximumPriceRange: 400000000 } });
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 3, data: [lo, mid, hi] });
+    const c = defaultProjectCriteria({ budget: ["value", "ultra-luxury"] });
+    await expect(countProjects(c)).resolves.toBe(2);
+    await expect(searchProjects(c)).resolves.toMatchObject({ total: 2 });
+  });
+
   it("checks separate budget tiers itself", async () => {
     const lo = row({ _id: "lo", saleRange: { minimumPriceRange: 5000000, maximumPriceRange: 8000000 } });
     const mid = row({ _id: "mid", saleRange: { minimumPriceRange: 60000000, maximumPriceRange: 80000000 } });
@@ -423,6 +475,48 @@ describe("backend reads", () => {
     await expect(getProjectDetail("nope")).rejects.toMatchObject({ status: 404 });
     await expect(getProjectDetail("000000000000000000000000")).rejects.toMatchObject({ status: 404 });
     expect(backend.history.get).toHaveLength(0);
+  });
+
+  describe("detail cache (incident review FE-4)", () => {
+    const id = "66f3ca67d7f5683ae57720fa";
+    const serve = () => {
+      backend.onGet(`/Inventory/project/${id}`).reply(200, detail);
+      backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row()] });
+    };
+    const detailReads = () => backend.history.get.filter((r) => r.url === `/Inventory/project/${id}`).length;
+
+    it("reuses one project's detail for later visitors", async () => {
+      serve();
+      await getProjectDetail(id);
+      const calls = backend.history.get.length + backend.history.post.length;
+      await getProjectDetail(id);
+      expect(backend.history.get.length + backend.history.post.length).toBe(calls);
+      expect(detailReads()).toBe(1);
+    });
+
+    it("shares one load between visitors who arrive together", async () => {
+      serve();
+      const [a, b] = await Promise.all([getProjectDetail(id), getProjectDetail(id)]);
+      expect(a).toBe(b);
+      expect(detailReads()).toBe(1);
+    });
+
+    it("doesn't keep a backend failure: the next visitor tries again", async () => {
+      backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row()] });
+      backend.onGet(`/Inventory/project/${id}`).replyOnce(500).onGet(`/Inventory/project/${id}`).reply(200, detail);
+      await expect(getProjectDetail(id)).rejects.toMatchObject({ status: 500 });
+      await new Promise((r) => setTimeout(r, 0));
+      await expect(getProjectDetail(id)).resolves.toMatchObject({ project: { name: "Lodha Venezia" } });
+      expect(detailReads()).toBe(2);
+    });
+
+    it("remembers an unknown project briefly", async () => {
+      backend.onPost("/Inventory/project/filter/new").reply(200, { data: [] });
+      await expect(getProjectDetail("000000000000000000000000")).rejects.toMatchObject({ status: 404 });
+      await new Promise((r) => setTimeout(r, 0));
+      await expect(getProjectDetail("000000000000000000000000")).rejects.toMatchObject({ status: 404 });
+      expect(backend.history.post).toHaveLength(1);
+    });
   });
 
   it("finds a listing's project with its stock, and never fails the listing", async () => {

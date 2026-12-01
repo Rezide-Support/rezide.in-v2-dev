@@ -123,6 +123,9 @@ export function backOff(ms: number) {
   blockedUntil = Math.max(blockedUntil, Date.now() + ms);
 }
 
+/** True while a 429 back-off is in force. The server checks it to fail fast instead of waiting. */
+export const isBackingOff = (now = Date.now()) => now < blockedUntil;
+
 /** Back to a clean state (tests). */
 export function resetRequestPolicy() {
   cache.clear();

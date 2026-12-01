@@ -1,6 +1,7 @@
 import { API_BASE_URL, API_SERVER_BASE_URL } from "./origins";
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { API_DOMAINS, isDomainMocked, parseMockingSetting, type ApiDomain, type MockingSetting } from "./mocking";
+import { backendAgents } from "./backend-agents-key";
 
 /**
  * Shared Axios instance for every service call (src/services/*). The API
@@ -32,6 +33,7 @@ export const API_MOCKING = MOCKING.mode !== "off";
 export const isMocked = (domain: ApiDomain) => isDomainMocked(MOCKING, domain);
 
 const isServer = typeof window === "undefined";
+const MAX_RESPONSE_BYTES = 50 * 1024 * 1024;
 
 export const api = axios.create({
   baseURL: isServer ? API_SERVER_BASE_URL : API_BASE_URL,
@@ -44,6 +46,10 @@ export const api = axios.create({
   // flip this on (and allow credentials in the API's CORS config) when the API
   // lives on another origin. Same-origin "/api" (e.g. via a Next rewrite) sends it anyway.
   withCredentials: process.env.NEXT_PUBLIC_API_WITH_CREDENTIALS === "true",
+  // Largest response accepted (server side). Real responses are far smaller (a 250-listing page is
+  // ~1.5 MB, a 2,500-row project page a few MB); this stops a runaway response from exhausting
+  // memory (incident review FE-14).
+  maxContentLength: MAX_RESPONSE_BYTES,
 });
 
 // A compile-time production guard keeps the adapter and fixtures out of production.
@@ -90,6 +96,14 @@ export function configureAuth(hooks: AuthHooks) {
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   await mockReady;
+  // Server: the shared keep-alive pools with a connection cap (src/lib/api/backend-agents.ts).
+  if (isServer) {
+    const agents = backendAgents();
+    if (agents) {
+      config.httpAgent ??= agents.http;
+      config.httpsAgent ??= agents.https;
+    }
+  }
   // Service credentials belong only on server-to-admin requests, never in the browser.
   if (isServer && process.env.REQUEST_SERVICE_SECRET) {
     const destination = new URL(api.getUri(config), API_SERVER_BASE_URL);

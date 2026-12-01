@@ -1,12 +1,34 @@
 import "server-only";
-import { isIP } from "node:net";
 import { setBounded } from "@/lib/bounded-cache";
+import { clientIp } from "./client-ip";
 import { ProxyError } from "./proxy-error";
-const limits=new Map<string,{at:number;count:number}>();
-export function guardSearch(request:Request,now=Date.now()) {
-  const forwarded=process.env.LEAD_TRUST_PROXY==='true'?request.headers.get('x-forwarded-for')?.split(',')[0].trim():undefined;
-  const key=forwarded&&isIP(forwarded)?forwarded:'shared';
-  const hit=limits.get(key);const entry=hit&&now-hit.at<60000?hit:{at:now,count:0};
-  if(entry.count>=120)throw new ProxyError('Too many searches. Please try again shortly.',429);
-  setBounded(limits,key,{...entry,count:entry.count+1},2000,60000,now);
+
+const WINDOW = 60_000;
+/** Suggestion searches per minute per visitor, when the visitor's IP is known (see ./client-ip.ts). */
+const PER_IP_MAX = 120;
+/**
+ * Suggestion searches per minute for this whole server process from visitors whose IP is unknown.
+ * Before FE-11 they all shared one 120-a-minute bucket; this keeps a ceiling, ten times higher.
+ * (Visitors with a known IP have only their own limit, as before.)
+ */
+const UNKNOWN_VISITORS_MAX = 1200;
+
+/** On globalThis so every route bundle in the process counts against the same limits (FE-6). */
+const LIMITS_KEY = Symbol.for("rezide.searchLimits.v1");
+const store = globalThis as typeof globalThis & { [LIMITS_KEY]?: Map<string, { at: number; count: number }> };
+const limits = (store[LIMITS_KEY] ??= new Map<string, { at: number; count: number }>());
+
+export function guardSearch(request: Request, now = Date.now()) {
+  const ip = clientIp(request);
+  const buckets: [string, number][] = ip ? [[`ip:${ip}`, PER_IP_MAX]] : [["unknown-visitors", UNKNOWN_VISITORS_MAX]];
+  const entries = buckets.map(([key, max]) => {
+    const hit = limits.get(key);
+    const entry = hit && now - hit.at < WINDOW ? hit : { at: now, count: 0 };
+    if (entry.count >= max) throw new ProxyError("Too many searches. Please try again shortly.", 429);
+    return [key, entry] as const;
+  });
+  for (const [key, entry] of entries) setBounded(limits, key, { ...entry, count: entry.count + 1 }, 2000, WINDOW, now);
 }
+
+/** Forgets every count (tests). */
+export const resetSearchLimits = () => limits.clear();

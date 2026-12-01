@@ -119,7 +119,7 @@ export function LocationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent instantClose={applied} className="flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
+      <DialogContent instantClose={applied} className="flex h-[min(720px,calc(100dvh-48px))] max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
         <DialogHeader className="border-b border-rez-smoke px-7 pt-6 pb-[18px]">
           <DialogTitle className="text-[26px]">Location</DialogTitle>
           <DialogDescription className="sr-only">Choose a region, then select one or more localities and apply.</DialogDescription>

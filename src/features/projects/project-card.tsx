@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useRef, useState, type CSSProperties } from "react";
 import { Building, ChevronDown, ChevronUp, Download, House, Info, LayoutGrid, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -83,13 +83,17 @@ const FLUID = {
   title: "sm:text-[clamp(20px,1.37vw,24px)]",
   value: "sm:text-[clamp(15px,0.92vw,16px)]",
   range: "text-[clamp(16px,0.97vw,17px)]",
-  button: "sm:px-[clamp(28px,2.29vw,40px)] short:h-9",
+  /** Secondary text (developer · locality, badges, RERA, buttons): the size of the page's controls and "Showing" line. */
+  meta: "sm:text-[clamp(14px,0.86vw,15px)]",
+  /** Field labels and captions: 13px, like the page's chips and "Details". */
+  label: "sm:text-[13px]",
+  button: "sm:px-[clamp(28px,2.29vw,40px)] sm:text-[clamp(14px,0.86vw,15px)] short:h-9",
   /** Tighter rows on laptops (tighter still on short windows), so the whole first card fits on the first screen. */
   row: "sm:gap-1 sm:py-[clamp(7px,0.62vw,12px)] short:gap-0.5 short:py-1.5",
   body: "sm:gap-[clamp(10px,0.83vw,16px)] short:gap-2",
   footer: "sm:py-[clamp(10px,0.83vw,16px)] short:py-2",
   photo: "short:aspect-[16/10]",
-  media: "short:[&_button>span:first-child]:h-10 short:[&_svg]:size-8",
+  media: "short:[&_button>span:first-child]:h-10 short:[&_svg]:size-8 sm:[&_button>span+span]:text-[13px]",
 };
 
 export function ProjectCard({ project: p, priority, fluid = false }: { project: Project; priority?: boolean; fluid?: boolean }) {
@@ -101,7 +105,13 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
   const hasRanges = ranges.length > 0;
   // No video and no 360 tour: no buttons under the photo.
   const noMedia = !p.videoUrl && !p.vrTourUrl;
-  const toggle = () => setConfigOpen((o) => !o);
+  // The photo fills its column, so it would grow with the table: keep the height it had before opening.
+  const photoRef = useRef<HTMLDivElement>(null);
+  const [photoHeight, setPhotoHeight] = useState<number>();
+  const toggle = () => {
+    setPhotoHeight(configOpen ? undefined : photoRef.current?.offsetHeight || undefined);
+    setConfigOpen(!configOpen);
+  };
   // "17 Acres • 13 Towers • 2,632 Units", as on rezide.in (singular for 1).
   const sizeParts = [
     p.acres ? `${p.acres} ${p.acres === 1 ? "Acre" : "Acres"}` : "",
@@ -120,10 +130,13 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
         {/* Above the card's stretched link, so the photo arrows and dots work (rezide.in shows up to 5 photos).
             Phones, as rezide.in: a full-width darkened photo (swipe to change it), no arrows or dots. */}
         <div
+          ref={photoRef}
+          style={photoHeight ? ({ "--photo-h": `${photoHeight}px` } as CSSProperties) : undefined}
           className={cn(
             "relative z-10 aspect-[4/3] overflow-hidden rounded-lg bg-rez-cloud max-sm:aspect-auto max-sm:h-[15.5rem] max-sm:rounded-t-xl max-sm:rounded-b-2xl max-sm:[&_button]:hidden",
-            // As the old site: with no video or 360 tour under it, the photo fills its column's height.
-            noMedia ? "sm:aspect-auto sm:min-h-[180px] sm:flex-1" : fluid && FLUID.photo,
+            // As the old site: with no video or 360 tour under it, the photo fills its column's height
+            // (held at that height while the configuration table is open).
+            noMedia ? (photoHeight ? "sm:aspect-auto sm:h-(--photo-h)" : "sm:aspect-auto sm:min-h-[180px] sm:flex-1") : fluid && FLUID.photo,
           )}
         >
           {/* As the old site: the arrows show while the photo is hovered, only → on the first photo,
@@ -160,7 +173,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                   {p.name}
                 </Link>
               </h3>
-              <span className="text-sm text-rez-graphite max-sm:text-xs max-sm:font-medium">
+              <span className={cn("text-sm text-rez-graphite max-sm:text-xs max-sm:font-medium", fluid && FLUID.meta)}>
                 {p.developer} · {p.locality}, {p.city}
               </span>
               <MobileStatusLine project={p} />
@@ -191,7 +204,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
                 <Building className="size-6" strokeWidth={2} />
               </span>
-              <dt className="text-sm text-rez-graphite">Project Size</dt>
+              <dt className={cn("text-sm text-rez-graphite", fluid && FLUID.label)}>Project Size</dt>
               <dd className={cn("flex flex-wrap items-center gap-x-4 text-base leading-snug text-black max-sm:border-b max-sm:border-rez-smoke max-sm:pb-1 max-sm:text-sm max-sm:font-semibold", fluid && FLUID.value)}>
                 {sizeParts.length
                   ? sizeParts.map((part, i) => (
@@ -211,7 +224,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
                 <LayoutGrid className="size-6" strokeWidth={2} />
               </span>
-              <dt className="flex items-center gap-4 text-sm text-rez-graphite">
+              <dt className={cn("flex items-center gap-4 text-sm text-rez-graphite", fluid && FLUID.label)}>
                 Configurations
                 {hasRanges && (
                   <button
@@ -242,7 +255,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
                 <House className="size-6" strokeWidth={2} />
               </span>
-              <dt className="text-sm text-rez-graphite">Amenities</dt>
+              <dt className={cn("text-sm text-rez-graphite", fluid && FLUID.label)}>Amenities</dt>
               <dd className={cn("text-base leading-snug text-black", fluid && FLUID.value)}>{p.amenities.slice(0, 2).join(" · ") + (p.amenities.length > 2 ? ` +${p.amenities.length - 2}` : "")}</dd>
             </div>
           </dl>
@@ -250,7 +263,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
         {/* Phones show the sale range on the photo and the area under Configurations, as rezide.in does. */}
         <div className={cn("flex flex-col justify-center gap-4 rounded-lg bg-rez-cloud p-5 text-center max-sm:hidden md:col-span-2 xl:col-span-1", fluid && "p-[clamp(16px,1.15vw,20px)]")}>
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-rez-graphite">Area range</span>
+            <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Area range</span>
             <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
               {p.areaMin ? `${formatNumber(p.areaMin)} – ${formatNumber(p.areaMax)} sq ft` : "Not provided"}
             </span>
@@ -258,11 +271,11 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
           {/* Price range is hidden when the project has no price (was: "Price on request"). */}
           {p.priceFrom ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-rez-graphite">Price range</span>
+              <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Price range</span>
               <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
                 {`${formatPrice(p.priceFrom, { compact: true })} – ${formatPrice(p.priceTo, { compact: true })}`}
               </span>
-              {p.ratePerSqft > 0 && <span className="text-xs text-rez-graphite">₹ {formatNumber(p.ratePerSqft)} per sq ft</span>}
+              {p.ratePerSqft > 0 && <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>₹ {formatNumber(p.ratePerSqft)} per sq ft</span>}
             </div>
           ) : null}
           {hasRanges && (
@@ -344,13 +357,13 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
   <div className={cn("relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-gray-300 bg-gray-100 p-4 max-sm:p-3", fluid && FLUID.footer)}>
     {/* Phones show this as a text line under the name instead (MobileStatusLine), as rezide.in does. */}
     <div className="flex flex-wrap items-center gap-4 max-sm:hidden">
-      {statusLabel && <span className={cn(BADGE, backendBadges ? "rounded-[6px] from-[#2ECC71] to-[#17A855]" : STATUS_GRADIENT[p.status])}>
+      {statusLabel && <span className={cn(BADGE, backendBadges ? "rounded-[6px] from-[#2ECC71] to-[#17A855]" : STATUS_GRADIENT[p.status], fluid && FLUID.meta)}>
         {statusLabel}
       </span>}
       {possessionDate && (
         <>
           {statusLabel && <span aria-hidden className="h-6 border border-gray-300" />}
-          <span className={cn(BADGE, backendBadges ? "rounded-[6px] from-[#2ECC71] to-[#17A855]" : STATUS_GRADIENT[p.status])}>
+          <span className={cn(BADGE, backendBadges ? "rounded-[6px] from-[#2ECC71] to-[#17A855]" : STATUS_GRADIENT[p.status], fluid && FLUID.meta)}>
             <span className="sr-only">{p.status === "rtm" ? "Completed " : "Possession "}</span>
             {possessionDate}
           </span>
@@ -359,7 +372,7 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
       {reraIds.length > 0 && (
         <>
           <span aria-hidden className="h-6 border border-gray-300" />
-          <span className="flex items-center gap-2 text-base font-medium">
+          <span className={cn("flex items-center gap-2 text-base font-medium", fluid && FLUID.meta)}>
             RERA
             <TooltipProvider>
             <Tooltip>

@@ -15,12 +15,16 @@ import { useUrlCriteria } from "@/features/search/use-url-criteria";
 import { BUDGET_TIERS, PROJECT_STATUS_LABEL, PROJECT_VIEWS } from "@/lib/constants";
 import { pluralize } from "@/lib/format";
 import { projectQueries } from "@/lib/queries";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 import type { ProjectSearchCriteria, ProjectSortKey, ProjectStatus } from "@/types/models";
 import { LocationDialog } from "./location-dialog";
 import { ProjectCard } from "./project-card";
 import { ProjectSearchInput } from "./project-search-input";
 import { ProjectFilterDrawer, RESET_DRAWER, countDrawerFilters, drawerChips, drawerValues } from "./project-filter-drawer";
+
+/** Active-filter chips: small on phones (as rezide.in), 12px from tablets up. */
+const CHIP = "sm:h-7 sm:gap-1.5 sm:pr-2 sm:pl-3 sm:text-xs";
 
 type FilterKey = "status" | "budget" | "localities" | "localityNames" | "views" | "years";
 
@@ -83,15 +87,24 @@ export function ProjectSearch() {
   }
   const inputId = useId();
 
-  // Live count for the unapplied selection in the open dialog.
+  // Live counts for the unapplied choices. They ask for the total only, once clicking pauses
+  // (FE-20: every tick used to run a full search, card price tables included). Until the pause
+  // is over, Apply shows it's counting, as while the count loads.
+  const settledDraft = useDebouncedValue(draft, 300);
+  const draftSettling = settledDraft !== draft;
   const preview = useQuery({
-    ...projectQueries.search({ ...criteria, ...withValues(dialogKey, draft), page: 1 }),
-    enabled: openKey !== null,
+    ...projectQueries.count({ ...criteria, ...withValues(dialogKey, settledDraft), page: 1 }),
+    enabled: openKey !== null && !draftSettling,
   });
 
   // Live count for the Filters drawer's draft.
   const drawerCriteria: ProjectSearchCriteria = { ...criteria, ...drawerDraft, page: 1 };
-  const drawerPreview = useQuery({ ...projectQueries.search(drawerCriteria), enabled: drawerOpen });
+  const settledDrawerDraft = useDebouncedValue(drawerDraft, 300);
+  const drawerSettling = settledDrawerDraft !== drawerDraft;
+  const drawerPreview = useQuery({
+    ...projectQueries.count({ ...criteria, ...settledDrawerDraft, page: 1 }),
+    enabled: drawerOpen && !drawerSettling,
+  });
   const openDrawer = () => {
     setDrawerDraft(drawerValues(criteria));
     setDrawerOpen(true);
@@ -101,9 +114,9 @@ export function ProjectSearch() {
     setDrawerOpen(false);
   };
 
-  const applyLabel = () => (preview.isFetching || !preview.data ? "Apply" : `Apply (${pluralize(preview.data.total, "project")})`);
+  const applyLabel = () => (draftSettling || preview.isFetching || preview.data === undefined ? "Apply" : `Apply (${pluralize(preview.data, "project")})`);
   // The Apply button spins while the count for the ticked options loads.
-  const countLoading = openKey !== null && preview.isFetching;
+  const countLoading = openKey !== null && (draftSettling || preview.isFetching);
 
   const keys: FilterKey[] = ["status", "budget", "localities", "localityNames", "views", "years"];
   // The filter buttons. Possession has none, and a home Location card's locality has none (the Location
@@ -148,10 +161,9 @@ export function ProjectSearch() {
                     setOpenKey(k);
                   }}
                   className={cn(
-                    "flex shrink-0 items-center rounded-full border whitespace-nowrap hover:border-black",
-                    vals.length
-                      ? "h-8 gap-1.5 border-black bg-rez-cloud pr-2.5 pl-3 text-[11px] font-semibold"
-                      : "h-[clamp(40px,2.75vw,48px)] short:h-9 gap-2.5 border-rez-smoke bg-white pr-[clamp(12px,0.92vw,16px)] pl-[clamp(16px,1.26vw,22px)] text-[clamp(14px,0.86vw,15px)] font-medium max-sm:h-10 max-sm:gap-1.5 max-sm:pr-3 max-sm:pl-4 max-sm:text-sm",
+                    // Same size whether or not a value is chosen; only the colour and weight change.
+                    "flex h-[clamp(40px,2.75vw,48px)] shrink-0 items-center gap-2.5 rounded-full border pr-[clamp(12px,0.92vw,16px)] pl-[clamp(16px,1.26vw,22px)] text-[clamp(14px,0.86vw,15px)] whitespace-nowrap hover:border-black short:h-9 max-sm:h-10 max-sm:gap-1.5 max-sm:pr-3 max-sm:pl-4 max-sm:text-sm",
+                    vals.length ? "border-black bg-rez-cloud font-semibold" : "border-rez-smoke bg-white font-medium",
                   )}
                 >
                   {vals.length === 0 ? LABELS[k] : vals.length === 1 ? labelOf(k, vals[0]) : `${LABELS[k]} · ${vals.length}`}
@@ -231,13 +243,14 @@ export function ProjectSearch() {
         {(chips.length > 0 || moreChips.length > 0 || criteria.q) && (
           <div className="flex items-center gap-2 max-sm:-mt-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:scrollbar-none sm:flex-wrap [&>*]:shrink-0">
             {criteria.q && (
-              <RemovableChip size="sm" label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
+              <RemovableChip size="sm" className={CHIP} label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
                 “{criteria.q}”
               </RemovableChip>
             )}
             {chips.map(({ k, v }) => (
               <RemovableChip
                 size="sm"
+                className={CHIP}
                 key={`${k}:${v}`}
                 label={labelOf(k, v)}
                 onRemove={() => update(withValues(k, valuesOf(criteria, k).filter((x) => x !== v)))}
@@ -246,11 +259,11 @@ export function ProjectSearch() {
               </RemovableChip>
             ))}
             {moreChips.map((chip) => (
-              <RemovableChip size="sm" key={chip.id} label={chip.label} onRemove={() => update(chip.remove)}>
+              <RemovableChip size="sm" className={CHIP} key={chip.id} label={chip.label} onRemove={() => update(chip.remove)}>
                 {chip.label}
               </RemovableChip>
             ))}
-            <Button variant="link" className="text-[11px]" onClick={clearAll}>
+            <Button variant="link" className="text-[11px] sm:text-xs" onClick={clearAll}>
               Clear all
             </Button>
           </div>
@@ -276,9 +289,9 @@ export function ProjectSearch() {
             )}
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2.5 text-sm font-medium text-rez-graphite">
+            <label className="flex items-center gap-2.5 text-[clamp(14px,0.86vw,15px)] font-medium text-rez-graphite">
               Per page
-              <SearchSelect size="sm" className="short:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
+              <SearchSelect size="sm" className="text-[clamp(14px,0.86vw,15px)] short:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
                 {PER_PAGE_OPTIONS.map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -286,9 +299,9 @@ export function ProjectSearch() {
                 ))}
               </SearchSelect>
             </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-rez-graphite">
+            <label className="flex items-center gap-2.5 text-[clamp(14px,0.86vw,15px)] font-medium text-rez-graphite">
               Sort by
-              <SearchSelect size="sm" className="short:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
+              <SearchSelect size="sm" className="text-[clamp(14px,0.86vw,15px)] short:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
                 {PROJECT_SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -354,8 +367,8 @@ export function ProjectSearch() {
         onOpenChange={setDrawerOpen}
         criteria={drawerCriteria}
         update={(patch) => setDrawerDraft((d) => ({ ...d, ...patch }))}
-        total={drawerPreview.data?.total}
-        pending={drawerPreview.isFetching}
+        total={drawerPreview.data}
+        pending={drawerSettling || drawerPreview.isFetching}
         onApply={applyDrawer}
       />
       {/* Location works as on rezide.in: region tabs, localities loaded from the backend as the list scrolls. */}

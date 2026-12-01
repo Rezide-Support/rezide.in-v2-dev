@@ -19,12 +19,51 @@ export { cityLabel };
 export const toBackendCity = (name: string) => BACKEND_NAMES[name] ?? name;
 
 type CityMasterRow = { _id?: string; value?: string; label?: string; name?: string };
+
+const loadCityMaster = async () => {
+  const { data } = await api.get("/master/city/search", { params: { page: 1, pageSize: 5000 } });
+  return responseArray<CityMasterRow>(data);
+};
+
+/** How long the server reuses the city master (it barely changes). */
+const SERVER_CITY_MASTER_TTL_MS = 60 * 60_000;
+type CityMasterCache = { value?: Promise<CityMasterRow[]>; doneAt?: number };
+/** On globalThis so every route bundle in the process shares one copy. */
+const CITY_MASTER_KEY = Symbol.for("rezide.cityMaster.v1");
+const cityMasterStore = globalThis as typeof globalThis & { [CITY_MASTER_KEY]?: CityMasterCache };
+
+/**
+ * Server: the city master, kept for an hour and shared by every request. On the server
+ * getQueryClient() is a new, empty client per call (so private data never crosses requests), which
+ * made every locality page download the whole list again (incident review FE-16). Requests that
+ * arrive together share one download; a failure isn't kept.
+ */
+function serverCityMaster(now = Date.now()): Promise<CityMasterRow[]> {
+  const cached = (cityMasterStore[CITY_MASTER_KEY] ??= {});
+  if (cached.value && (cached.doneAt === undefined || now - cached.doneAt < SERVER_CITY_MASTER_TTL_MS)) return cached.value;
+  const value = loadCityMaster();
+  cached.value = value;
+  delete cached.doneAt;
+  value.then(
+    () => {
+      if (cached.value === value) cached.doneAt = Date.now();
+    },
+    () => {
+      if (cached.value === value) delete cached.value;
+    },
+  );
+  return value;
+}
+
+/** Empties the server's city master copy (tests). */
+export const resetServerCityMaster = () => {
+  delete cityMasterStore[CITY_MASTER_KEY];
+};
+
 /** Names and ID lookups share one raw city-master query and in-flight request. */
 export function fetchCityMaster(): Promise<CityMasterRow[]> {
-  return getQueryClient().ensureQueryData({queryKey:["locations","city-master"],staleTime:5*60_000,queryFn:async()=>{
-    const {data}=await api.get("/master/city/search",{params:{page:1,pageSize:5000}});
-    return responseArray<CityMasterRow>(data);
-  }});
+  if (typeof window === "undefined") return serverCityMaster();
+  return getQueryClient().ensureQueryData({ queryKey: ["locations", "city-master"], staleTime: 5 * 60_000, queryFn: loadCityMaster });
 }
 /** A city's shown name from its city-master id (localities name their city by id). */
 export async function fetchCityName(cityId: string): Promise<string | undefined> {

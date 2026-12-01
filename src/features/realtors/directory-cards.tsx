@@ -187,7 +187,7 @@ export function DirectoryCard({
         )}
         <dl className="grid grid-cols-2 gap-x-1.5 gap-y-3 sm:gap-x-3">
           {person && (
-            <DirectoryDetail label="Member of">{person.memberOf?.join(", ") || "Not provided"}</DirectoryDetail>
+            <DirectoryDetail label="Member of">{person.memberOf?.join(", ") || "NA"}</DirectoryDetail>
           )}
           <DirectoryDetail
             label="Specializing"
@@ -197,12 +197,12 @@ export function DirectoryCard({
           </DirectoryDetail>
           {person ? (
             <>
+              {/* Only the total; the Rental / Resale split is left out. */}
               <DirectoryDetail label="Firm listings">
-                {rent !== null && sale !== null ? `${rent + sale} · ` : ""}
-                {rent ?? "—"} Rental · {sale ?? "—"} Resale
+                {rent === null && sale === null ? "—" : (rent ?? 0) + (sale ?? 0)}
               </DirectoryDetail>
               <DirectoryDetail label="Speaks">
-                {person.languages.join(", ") || "Not provided"}
+                <ListPreview items={person.languages} href={profileHref} name={name} noun="languages" oneLine />
               </DirectoryDetail>
             </>
           ) : (
@@ -211,7 +211,7 @@ export function DirectoryCard({
                 <ListPreview items={[...new Set([...firm.subRegions, ...firm.localities])]} href={profileHref} name={name} noun="locations" />
               </DirectoryDetail>
               <DirectoryDetail label="Since">
-                {firm.since || "Not provided"}
+                {firm.since || "NA"}
               </DirectoryDetail>
               <DirectoryDetail label="Team">
                 {firm.people.length}
@@ -297,12 +297,12 @@ const LIST_PREVIEW = 2;
  * a "+N" button that opens the realtor's or firm's page, where the full list is shown (hovering it
  * lists the rest).
  */
-function ListPreview({ items, href, name, noun }: { items: string[]; href: string; name: string; noun: string }) {
-  if (items.length === 0) return <>Not provided</>;
+function ListPreview({ items, href, name, noun, oneLine = false }: { items: string[]; href: string; name: string; noun: string; /** Never wraps: long names end in "…" and the "+N" stays visible. */ oneLine?: boolean }) {
+  if (items.length === 0) return <>NA</>;
   const rest = items.slice(LIST_PREVIEW);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-      <span>{items.slice(0, LIST_PREVIEW).join(", ")}</span>
+    <span className={cn("items-center gap-x-1.5 gap-y-1", oneLine ? "flex min-w-0 flex-nowrap [&>a]:shrink-0" : "inline-flex flex-wrap")}>
+      <span className={cn(oneLine && "min-w-0 truncate")} title={oneLine ? items.slice(0, LIST_PREVIEW).join(", ") : undefined}>{items.slice(0, LIST_PREVIEW).join(", ")}</span>
       {rest.length > 0 && (
         <Link
           href={href}

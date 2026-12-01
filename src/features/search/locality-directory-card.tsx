@@ -4,9 +4,12 @@ import Link from "next/link";
 import { PropertyCardImageCarousel } from "@/features/properties/property-card-image-carousel";
 import type { LocalityCardData } from "@/services/directory-localities";
 import { propertySearchHref } from "./criteria";
+import { localityPath } from "@/lib/locality-url";
 
 export function LocalityDirectoryCard({ locality, city, priority }: { locality: LocalityCardData; city: string; priority?: boolean }) {
-  const path = `/locality/${locality.id}`;
+  // The page's SEO URL, made from the same list row the old-URL redirect reads (src/proxy.ts), so the
+  // link needs no redirect and its prefetch reaches no backend (incident review FE-12).
+  const path = localityPath(locality);
   const availability = (intent: "buy" | "rent", count: number) => {
     const content = <><span>Available {intent === "rent" ? "Rent" : "Sale"}</span><span className="text-sm text-[#0000ff]">{count}</span></>;
     const className = "inline-flex items-center gap-2 whitespace-nowrap text-xs text-rez-graphite";
