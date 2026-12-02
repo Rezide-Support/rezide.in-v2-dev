@@ -74,16 +74,20 @@ describe("searchMap", () => {
     expect(params.has("maxPrice")).toBe(false);
   });
 
-  it("sends all seven groups as comma-separated labels on map movement and focused searches", async () => {
-    const criteria = defaultPropertyCriteria({ unitTypes: ["Villa", "Apartment"], bhk: ["3 BHK", "2 BHK"], availability: ["659302fcd10433fa2dbb7c8a"], bathrooms: ["2", "3"], balconies: ["1", "2"], parking: ["1", ">"], media: ["Video", "Photo", "VR Tour"] });
+  it("sends the supported groups as comma-separated labels on map movement and focused searches", async () => {
+    const criteria = defaultPropertyCriteria({ unitTypes: ["Villa", "Apartment"], bhk: ["3 BHK", "2 BHK"], furnishing: ["650eb6cda1a78c56b3fac97d", "650eb6b2a1a78c56b3fac96e"], media: ["Video", "Photo", "VR Tour"] });
     const filters = mapFiltersFor(criteria);
-    const expected = { propertyType: "Apartment,Villa", bhk: "2 BHK,3 BHK", availability: "Available", bathrooms: "2,3", balconies: "1,2", parkings: "1,>4", listingWith: "Photo,VR Tour,Video" };
+    const expected = { propertyType: "Apartment,Villa", bhk: "2 BHK,3 BHK", furnishing: "Fully Furnished,Semi Furnished", listingWith: "Photo,VR Tour,Video" };
     await searchMap({ ...view, ...filters });
     await searchMap({ ...view, zoom: 15, ...filters, focus: "filtered-cluster" });
-    for (const call of fetchMock.mock.calls) expect(Object.fromEntries(new URL(String(call[0])).searchParams)).toMatchObject(expected);
+    for (const call of fetchMock.mock.calls) {
+      const params = new URL(String(call[0])).searchParams;
+      expect(Object.fromEntries(params)).toMatchObject(expected);
+      for (const unsupported of ["availability", "bathrooms", "balconies", "parkings"]) expect(params.has(unsupported)).toBe(false);
+    }
   });
 
-  it.each(["propertyType", "bhk", "availability", "bathrooms", "balconies", "parkings", "listingWith"] as const)("isolates cached results by %s", async key => {
+  it.each(["propertyType", "bhk", "furnishing", "listingWith"] as const)("isolates cached results by %s", async key => {
     await searchMap(view);
     await searchMap({ ...view, [key]: "selected" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -93,9 +97,9 @@ describe("searchMap", () => {
   });
 
   it("restores map choices from the URL and removes unsupported directory filters", () => {
-    const original = defaultPropertyCriteria({ view: "map", unitTypes: ["Apartment"], bhk: ["2 BHK"], availability: ["659302fcd10433fa2dbb7c8a"], parking: [">4"], localities: ["Parel"], furnishing: ["Fully Furnished"], areaMin: 900 });
+    const original = defaultPropertyCriteria({ view: "map", unitTypes: ["Apartment"], bhk: ["2 BHK"], availability: ["659302fcd10433fa2dbb7c8a"], parking: [">4"], bathrooms: ["2"], balconies: ["1"], localities: ["Parel"], furnishing: ["Fully Furnished"], media: ["Video"], areaMin: 900 });
     const restored = spatialCriteriaFor(parsePropertyCriteria(serializePropertyCriteria(original)));
-    expect(restored).toMatchObject({ unitTypes: ["Apartment"], bhk: ["2 BHK"], availability: ["Available"], parking: [">4"], localities: [], furnishing: [], areaMin: undefined });
+    expect(restored).toMatchObject({ unitTypes: ["Apartment"], bhk: ["2 BHK"], furnishing: ["650eb6cda1a78c56b3fac97d"], media: ["Video"], availability: [], parking: [], bathrooms: [], balconies: [], localities: [], areaMin: undefined });
   });
 
   it("asks for the deepest split at the deepest map zoom", async () => {

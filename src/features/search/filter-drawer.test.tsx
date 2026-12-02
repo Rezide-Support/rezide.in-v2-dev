@@ -37,12 +37,17 @@ describe("FilterDrawer dropdowns", () => {
     expect(update).toHaveBeenCalledExactlyOnceWith({ region: [], sub_region: [], locality: [] });
     client.clear();
   });
-  it("shows prefetched localities immediately before facet counts arrive", async () => {
-    render(<FilterDrawer open onOpenChange={vi.fn()} criteria={defaultPropertyCriteria({ city: "Mumbai" })} update={vi.fn()} total={10} pending={false} prefetchedLocalities={["Juhu", "Parel"]} />);
-    expect(screen.queryByRole("checkbox", { name: "Juhu" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Locality" }));
-    expect(screen.getByRole("checkbox", { name: "Juhu" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Parel" })).toBeInTheDocument();
+  it("list view has no locality filter and shows options as pills", async () => {
+    const update = vi.fn();
+    render(<FilterDrawer open onOpenChange={vi.fn()} criteria={defaultPropertyCriteria({ city: "Mumbai" })} update={update} total={10} pending={false} prefetchedLocalities={["Juhu", "Parel"]} />);
+    expect(screen.queryByText("Locality")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Juhu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Property type" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Penthouse" }));
+    expect(update).toHaveBeenLastCalledWith({ unitTypes: ["Pent House"] });
+    expect(screen.getByRole("button", { name: "2 BHK" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Minimum budget" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Minimum area" })).toBeInTheDocument();
   });
 
   it("uses IDs for locality filters, clears dependent IDs, and has no locality dropdown", async () => {
@@ -102,10 +107,8 @@ describe("FilterDrawer dropdowns", () => {
     const draftUpdate = vi.fn();
     const apply = vi.fn();
     render(<FilterDrawer open onOpenChange={vi.fn()} criteria={defaultPropertyCriteria()} update={draftUpdate} onApply={apply} total={10} pending={false} prefetchedLocalities={["Juhu"]} />);
-    await user.click(screen.getByRole("button", { name: "Locality" }));
-    await user.click(screen.getByRole("checkbox", { name: "Juhu" }));
-    await user.keyboard("{Escape}");
-    expect(draftUpdate).toHaveBeenLastCalledWith({ localities: ["Juhu"] });
+    await user.click(screen.getByRole("button", { name: "Villa" }));
+    expect(draftUpdate).toHaveBeenLastCalledWith({ unitTypes: ["Villa"] });
     expect(apply).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Reset" }));
     expect(apply).not.toHaveBeenCalled();
@@ -140,24 +143,18 @@ describe("FilterDrawer dropdowns", () => {
 });
 
 
-it("offers only spatial filter groups and applies the documented parking value", async () => {
+it("offers only the filters the spatial backend supports, as pills", async () => {
   const update = vi.fn();
   render(<FilterDrawer open onOpenChange={vi.fn()} criteria={defaultPropertyCriteria({ view: "map" })} update={update} total={4} pending={false} prefetchedLocalities={["Juhu"]} />);
-  await userEvent.click(screen.getByRole("button", { name: "Property type" }));
-  expect(screen.getByRole("checkbox", { name: "Apartment" })).toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  await userEvent.click(screen.getByRole("button", { name: "Availability" }));
-  expect(screen.getByRole("checkbox", { name: "Ready to move" })).toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  await userEvent.click(screen.getByRole("button", { name: "Listing with" }));
-  expect(screen.getByRole("checkbox", { name: "VR Tour" })).toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  expect(screen.queryByText("Furnishing")).toBeNull();
-  expect(screen.queryByText("Locality")).toBeNull();
-  expect(screen.queryByText("Floor range")).toBeNull();
-  expect(screen.queryByText("Age of building")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Property type" })).toBeNull();
+  for (const group of ["Property type", "BHK", "Furnishing", "Listing with"]) expect(screen.getByText(group, { selector: "legend" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Apartment" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "VR Tour" })).toBeInTheDocument();
+  for (const removed of ["Availability", "Bathrooms", "No. of balconies", "No. of parkings", "Locality", "Floor range", "Age of building"]) {
+    expect(screen.queryByText(removed)).toBeNull();
+  }
   expect(screen.queryByLabelText("Minimum area")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "No. of parkings" }));
-  await userEvent.click(screen.getByRole("checkbox", { name: ">4" }));
-  expect(update).toHaveBeenCalledWith({ parking: [">4"] });
+  expect(screen.getByRole("button", { name: "Minimum budget" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Fully Furnished" }));
+  expect(update).toHaveBeenCalledWith({ furnishing: ["650eb6cda1a78c56b3fac97d"] });
 });

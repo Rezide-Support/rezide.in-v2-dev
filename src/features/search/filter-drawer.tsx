@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ToggleChip } from "@/components/common/chip";
 import { FilterOptionsDropdown } from "@/components/common/filter-options-dropdown";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -168,15 +169,22 @@ export function filterGroups(c: PropertySearchCriteria, localities: string[] = l
   return groups;
 }
 
-/** Values explicitly supplied by the spatial backend's integration guide. */
+/** The filters the Spatial Search API supports; budget is rendered separately. */
 export function mapFilterGroups(): Group[] {
   return [
-    { key: "unitTypes", label: "Property type", options: SPATIAL_FILTER_OPTIONS.unitTypes },
+    {
+      key: "unitTypes",
+      label: "Property type",
+      options: SPATIAL_FILTER_OPTIONS.unitTypes,
+      format: (v) => SALE_PROPERTY_TYPES.find((o) => o.value === v)?.label ?? v,
+    },
     { key: "bhk", label: "BHK", options: SPATIAL_FILTER_OPTIONS.bhk },
-    { key: "availability", label: "Availability", options: SPATIAL_FILTER_OPTIONS.availability },
-    { key: "bathrooms", label: "Bathrooms", options: SPATIAL_FILTER_OPTIONS.bathrooms },
-    { key: "balconies", label: "No. of balconies", options: SPATIAL_FILTER_OPTIONS.balconies },
-    { key: "parking", label: "No. of parkings", options: SPATIAL_FILTER_OPTIONS.parking },
+    {
+      key: "furnishing",
+      label: "Furnishing",
+      options: SPATIAL_FILTER_OPTIONS.furnishing,
+      format: (v) => SALE_FURNISHING_ID_TO_LABEL[v] ?? v,
+    },
     { key: "media", label: "Listing with", options: SPATIAL_FILTER_OPTIONS.media },
   ];
 }
@@ -327,9 +335,29 @@ export function FilterDrawer({
   const [shown, setShown] = useState({ scope, names: [] as string[] });
   const localities = keepOrder(shown.scope === scope ? shown.names : [], [...new Set([...prefetchedLocalities, ...criteria.localities])]);
   if (shown.scope !== scope || localities.length !== shown.names.length) setShown({ scope, names: localities });
-  const groups = criteria.view === "map" ? mapFilterGroups() : filterGroups(criteria, localities);
+  // The list view offers no locality filter.
+  const isListView = criteria.view === "list";
+  const groups = criteria.view === "map"
+    ? mapFilterGroups()
+    : filterGroups(criteria, localities).filter((g) => !isListView || g.key !== "localities");
+  // Where the home and other layouts split the groups around budget and area (one less without locality).
+  const offset = isListView ? 1 : 0;
   const areaLabel = areaGroupLabel(criteria);
-  const renderGroup = (g: Group) => (
+  // List and map views show options as pills; other views keep dropdowns. Budget and area stay dropdowns.
+  const usePills = isListView || criteria.view === "map";
+  const renderGroup = (g: Group) => usePills ? (
+    <fieldset key={g.key} className="border-b border-rez-smoke py-4">
+      <legend className="eyebrow float-left mb-2.5 w-full text-black">{g.label}</legend>
+      {g.description && <p className="clear-both mb-2.5 text-sm text-rez-graphite">{g.description}</p>}
+      <div className="clear-both flex flex-wrap gap-1.5">
+        {g.options.map((o) => (
+          <ToggleChip key={o} size="sm" pressed={criteria[g.key].includes(o)} onClick={() => toggle(g.key, o)}>
+            {g.format ? g.format(o) : o}
+          </ToggleChip>
+        ))}
+      </div>
+    </fieldset>
+  ) : (
     <div key={g.key} className="border-b border-rez-smoke py-3">
       <FilterOptionsDropdown label={g.label} description={g.description} selected={criteria[g.key]} options={g.options.map(value => ({ value, label: g.format ? g.format(value) : value }))} onToggle={value => toggle(g.key, value)} onOpenChange={g.key === "localities" ? onLocalityOpenChange : undefined} loading={g.key === "localities" && localitiesLoading} failed={g.key === "localities" && localitiesError} onRetry={onRetryLocalities} />
     </div>
@@ -406,17 +434,17 @@ export function FilterDrawer({
         <div className="flex-1 overflow-y-auto px-5 pb-4">
           {criteria.view === "map" ? <>{groups.map(renderGroup)}{renderBudget()}</> : isHomeDirectory ? (
             <>
-              {groups.slice(0, 4).map(renderGroup)}
+              {groups.slice(0, 4 - offset).map(renderGroup)}
               {renderBudget()}
-              {groups.slice(4, 8).map(renderGroup)}
+              {groups.slice(4 - offset, 8 - offset).map(renderGroup)}
               {areaLabel && <AreaFieldset criteria={criteria} update={update} label={areaLabel} />}
-              {groups.slice(8).map(renderGroup)}
+              {groups.slice(8 - offset).map(renderGroup)}
             </>
           ) : (
             <>
-              {groups.slice(0, 2).map(renderGroup)}
+              {groups.slice(0, 2 - offset).map(renderGroup)}
               {areaLabel && <AreaFieldset criteria={criteria} update={update} label={areaLabel} />}
-              {groups.slice(2).map(renderGroup)}
+              {groups.slice(2 - offset).map(renderGroup)}
               {renderBudget()}
             </>
           )}

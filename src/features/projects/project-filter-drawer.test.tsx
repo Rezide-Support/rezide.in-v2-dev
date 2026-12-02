@@ -14,13 +14,11 @@ describe("project Filters drawer (rezide.in's Project Filters)", () => {
     for (const legend of ["Project type", "Unit type", "BHK", "Area range (250 - 10,000 sq. ft)", "Project with Video / VR"]) {
       expect(screen.getByText(legend)).toBeInTheDocument();
     }
-    await user.click(screen.getByRole("button", { name: "BHK" }));
-    await user.click(screen.getByRole("checkbox", { name: "3 BHK" }));
-    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "BHK" })).toBeNull();
+    expect(screen.getByRole("button", { name: "2 BHK" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "3 BHK" }));
     expect(update).toHaveBeenLastCalledWith({ bhk: ["2 BHK", "3 BHK"] });
-    await user.click(screen.getByRole("button", { name: "Project type" }));
-    await user.click(screen.getByRole("checkbox", { name: "Standalone" }));
-    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Standalone" }));
     expect(update).toHaveBeenLastCalledWith({ projectTypes: ["650c6732a3021fab1835c045"] });
     await user.click(screen.getByRole("button", { name: "Minimum area" }));
     await user.click(screen.getByRole("checkbox", { name: "1,000 sq. ft" }));

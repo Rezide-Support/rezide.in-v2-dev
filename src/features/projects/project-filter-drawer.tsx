@@ -1,5 +1,6 @@
 "use client";
 
+import { ToggleChip } from "@/components/common/chip";
 import { FilterOptionsDropdown } from "@/components/common/filter-options-dropdown";
 import { ApplyContent } from "@/components/common/multi-select-dialog";
 import { Icon } from "@/components/brand/icon";
@@ -102,9 +103,16 @@ export function ProjectFilterDrawer({
     update({ [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] });
   };
   const renderGroup = (g: (typeof GROUPS)[number] | typeof MEDIA_GROUP) => (
-    <div key={g.key} className="border-b border-rez-smoke py-3">
-      <FilterOptionsDropdown label={g.label} options={g.options} selected={criteria[g.key]} onToggle={value => toggle(g.key, value)} />
-    </div>
+    <fieldset key={g.key} className="border-b border-rez-smoke py-4">
+      <legend className="eyebrow float-left mb-2.5 w-full text-black">{g.label}</legend>
+      <div className="clear-both flex flex-wrap gap-1.5">
+        {g.options.map((o) => (
+          <ToggleChip key={o.value} size="sm" pressed={criteria[g.key].includes(o.value)} onClick={() => toggle(g.key, o.value)}>
+            {o.label}
+          </ToggleChip>
+        ))}
+      </div>
+    </fieldset>
   );
 
   return (

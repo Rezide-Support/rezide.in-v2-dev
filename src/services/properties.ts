@@ -1,3 +1,4 @@
+import { serviceCountListings, serviceListingDetail, serviceSearchListings, serviceSimilarListings, usesFrontendService } from "./frontend-service";
 import { itemPrice, mapFiltersFor, searchMap, type ListingItem } from "./map-search";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { uniqueGalleryPhotos } from "@/lib/listing-media";
@@ -82,11 +83,14 @@ export function searchListings(criteria: PropertySearchCriteria): Promise<Pagina
 }
 
 async function loadSearchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
+  const viaService = usesFrontendService("listings");
   // The backend sorts area as text ("998" before "5432"): sort the city's listings here instead.
-  if (criteria.sort === "area-asc" || criteria.sort === "area-desc") return searchProperties(await indexFor(criteria), criteria);
+  // (The frontend service sorts area as a number itself.)
+  if (!viaService && (criteria.sort === "area-asc" || criteria.sort === "area-desc")) return searchProperties(await indexFor(criteria), criteria);
   // The backend's project_id filter misses listings, so projects are searched by name.
   const projectNames = criteria.projects.length ? (await getProjectsByIds(criteria.projects, criteria.city)).items.map((p) => p.name) : [];
   if (criteria.projects.length && projectNames.length === 0) return emptyPage(criteria);
+  if (viaService) return serviceSearchListings(criteria, projectNames);
   const { data } = await api.post<BackendListingPage>("/inventory/Listing/mobile/all", toListingFilters(criteria, projectNames));
   return toPropertyPage(data, criteria);
 }
@@ -97,6 +101,7 @@ export function countPropertyListings(criteria: PropertySearchCriteria, projectN
 }
 
 async function loadListingCount(criteria: PropertySearchCriteria, projectNames: string[]): Promise<number> {
+  if (usesFrontendService("listings")) return serviceCountListings(criteria, projectNames);
   const filters = {
     ...toListingFilters({ ...criteria, page: 1, perPage: 9 }, projectNames),
     sortBy: undefined,
@@ -132,6 +137,7 @@ const UNIT_LOOKUP_CONCURRENCY = 3;
  */
 export const getListingDetail = cache(async (id: string): Promise<PropertyDetail> => {
   if (!BACKEND_ID_PATTERN.test(id)) throw new ApiError("This listing does not exist.", 404);
+  if (usesFrontendService("listing-detail")) return serviceListingPage(id);
   const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
   if (!data || typeof data !== "object" || !data._id) throw new ApiError("Couldn't load this listing.", 502);
   const property = toProperty(data);
@@ -219,6 +225,34 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
     planPhotos,
   }, realtor, similar, project, projectStock, configurations };
 });
+
+/**
+ * The listing page from the frontend service: the listing (hide flags applied by the service),
+ * then the same extras as before (similar units, broker, project). Combined units' configurations
+ * aren't in the service's answer, so those listings show their own unit only.
+ */
+async function serviceListingPage(id: string): Promise<PropertyDetail> {
+  const property = await serviceListingDetail(id);
+  const [similar, realtor, { project, projectStock }] = await Promise.all([
+    listingExtras
+      .get(`service-similar|${property.projectId ?? ""}|${property.bhkLabel ?? ""}|${property.intent}`, LISTING_EXTRAS_TTL_MS, () => serviceSimilarListings(property, SIMILAR_COUNT + 1))
+      .then((items) => items.filter((item) => item.id !== property.id).slice(0, SIMILAR_COUNT))
+      .catch(() => []),
+    listingExtras
+      .get(`broker|${property.realtorId}|${property.realtorFirm}`, LISTING_EXTRAS_TTL_MS, () => listingBroker(property.realtorId, property.realtorFirm))
+      .catch(() => findRealtor(property.realtorId)),
+    property.projectHidden ? Promise.resolve({ project: null, projectStock: undefined }) : findListingProject(property.projectId, property.city),
+  ]);
+  const planPhotos = uniqueGalleryPhotos(property.planPhotos ?? []);
+  return {
+    property: { ...property, realtorFirmId: realtor?.firmId || property.realtorFirmId, contactPersonId: realtor?.id, rooms: property.rooms ?? [], planImages: planPhotos.map((photo) => photo.url), planPhotos },
+    realtor,
+    similar,
+    project,
+    projectStock,
+    configurations: [],
+  };
+}
 
 /** The listing's broker response is consumed directly; only public person fields leave the server. */
 async function listingBroker(id: string, firmName: string) {

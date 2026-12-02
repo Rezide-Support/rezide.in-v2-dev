@@ -11,6 +11,20 @@ import { fetchLandmarks, findLocality } from "./localities";
 import { isProjectCityIndexReady, projectCityLookup, withSearchCity } from "./project-city-index";
 import { inChosenBudgets, projectMediaOf, toConfigurationPlans, toListingProject, toProject, toProjectFilters, withProjectDetail, type BackendProjectDetail, type BackendProjectRow } from "./project-mapper";
 import { toProperty, type BackendListingPage } from "./property-mapper";
+import {
+  serviceCountProjects,
+  serviceProjectDetail,
+  serviceProjectPage,
+  serviceProjectsByIds,
+  serviceSearchProjects,
+  toProjectRow,
+  frontendService,
+  toServiceProject,
+  toServiceProperty,
+  usesFrontendService,
+  type ServiceListingCard,
+  type ServiceProjectCard,
+} from "./frontend-service";
 
 /*
  * Server only: projects from the Rezide backend, the same endpoints as rezide.in's
@@ -131,6 +145,9 @@ const PROJECT_SEARCH_TTL_MS = 60_000;
 const projectSearches = sharedCache("projectSearches.v1", 500);
 
 async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
+  // The frontend service filters possession years and budget tiers itself, and its cards carry
+  // the Details table: one request, no full download, no second request per page.
+  if (usesFrontendService("projects")) return serviceSearchProjects(c, withSearchCity(await projectCityLookup(), c.city));
   // projectPeriod is a backend filter (toProjectFilters sends it) and no local check reads it, so it
   // no longer forces the full download: every Projects-home card click used to fetch every matching
   // project in pages to show 9 (API inspection J-07). Same filters, order and total.
@@ -170,6 +187,7 @@ export function countProjects(c: ProjectSearchCriteria): Promise<number> {
 const COUNT_URL = `${FILTER_URL}/count`;
 
 async function loadProjectCount(c: ProjectSearchCriteria): Promise<number> {
+  if (usesFrontendService("projects")) return serviceCountProjects(c);
   if (c.years.length === 0 && c.budget.length <= 1) {
     const { data } = await api.post<{ result_count?: number }>(COUNT_URL, toProjectFilters({ ...c, page: 1, perPage: 1 }));
     return data.result_count ?? 0;
@@ -233,6 +251,8 @@ function budgetFreePool(c: ProjectSearchCriteria): Promise<CountRow[] | null> {
  * details, so only the ranges are copied. A failure leaves the cards without the table.
  */
 async function withConfigurations(items: Project[]): Promise<Project[]> {
+  // The frontend service's cards already carry the Details table, video and 360° tour.
+  if (usesFrontendService("projects")) return items;
   const ids = [...new Set(items.map((p) => p.id).filter((id) => BACKEND_ID_PATTERN.test(id)))];
   if (ids.length === 0) return items;
   try {
@@ -299,6 +319,11 @@ export async function findProjectsByNames(names: string[]): Promise<{ id: string
 /** Specific projects, in the given city. */
 export async function getProjectsByIds(ids: string[], city: string): Promise<Paginated<Project>> {
   if (ids.length === 0) return { items: [], total: 0, page: 1, perPage: 1, pageCount: 1 };
+  if (usesFrontendService("projects")) {
+    const [cards, cityOf] = await Promise.all([serviceProjectsByIds(ids), projectCityLookup()]);
+    const items = cards.map((card) => toServiceProject(card, city, withSearchCity(cityOf, city)));
+    return { items, total: items.length, page: 1, perPage: ids.length, pageCount: 1 };
+  }
   const [page, cityOf] = await Promise.all([api.post<ProjectPage>(FILTER_URL, { page: 1, pageSize: ids.length, ids }).then((r) => r.data), projectCityLookup()]);
   const items = (page.data ?? []).map((row) => toProject(row, city, undefined, withSearchCity(cityOf, city)));
   return { items, total: items.length, page: 1, perPage: ids.length, pageCount: 1 };
@@ -313,6 +338,22 @@ const MAX_LISTINGS = 100;
 
 /** A project's listings. The backend's project_id filter misses listings here, so they're found by name, and kept by id. */
 async function listingsOf(projectId: string, projectName: string): Promise<Property[]> {
+  if (usesFrontendService("listings")) {
+    const purpose = async (intent: Intent) => {
+      const out: Property[] = [];
+      // The service pages at most 50: two pages make the same 100.
+      for (let page = 1; page <= MAX_LISTINGS / 50; page++) {
+        const { data } = await frontendService.get<{ data?: ServiceListingCard[]; meta?: { pageCount: number } }>("/v1/listings", {
+          params: { project: [projectName], purpose: intent === "rent" ? "rent" : "sale", perPage: 50, page },
+        });
+        out.push(...(data.data ?? []).map(toServiceProperty));
+        if (!data.meta || page >= data.meta.pageCount) break;
+      }
+      return out.filter((l) => l.projectId === projectId);
+    };
+    const [sale, rent] = await Promise.all([purpose("buy"), purpose("rent")]);
+    return [...sale, ...rent];
+  }
   const purpose = async (intent: Intent) => {
     const { data } = await api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
       page: 1,
@@ -393,31 +434,15 @@ const loadProjectDetail = async (id: string): Promise<ProjectDetail> => {
   // Checked first: the backend's detail endpoint answers an unknown id with a server error.
   const missing = () => new ApiError("This project doesn't exist or is no longer live.", 404);
   if (!BACKEND_ID_PATTERN.test(id)) throw missing();
-  const rows = await getProjectsByIds([id], "");
-  const row = rows.items.find((p) => p.id === id);
-  if (!row) throw missing();
-  const { data: detail } = await api.get<BackendProjectDetail>(`/Inventory/project/${encodeURIComponent(id)}`);
-  if (!detail.project) throw missing();
-
-  const project = withProjectDetail(row, detail);
-  const address = detail.project.locality_and_address?.address;
-  const similarIds = (detail.project.similar_projects ?? []).flatMap((s) => (s.value && s.value !== id ? [s.value] : [])).slice(0, RELATED_COUNT);
-  const place = address?.sub_region?.trim() || project.locality;
+  const { project, similarIds, place, localityName } = usesFrontendService("project-detail") ? await serviceDetailBase(id) : await backendDetailBase(id);
 
   const [listings, landmarks, locality, similar, nearby, developer] = await Promise.all([
     listingsOf(id, project.name).catch(orEmpty<Property[]>([])),
     fetchLandmarks(id).catch(orEmpty(undefined)),
-    address?.locality ? findLocality(address.locality).catch(orEmpty(null)) : Promise.resolve(null),
+    localityName ? findLocality(localityName).catch(orEmpty(null)) : Promise.resolve(null),
     getProjectsByIds(similarIds, project.city).then((p) => p.items).catch(orEmpty<Project[]>([])),
     // Near by: rezide.in searches the project's sub-region.
-    place
-      ? postFilters({ page: 1, pageSize: RELATED_COUNT + 1, city: [], project_names_localities_subRegions: [place], subRegions: [], project_age: [], views: [], sortBy: "Latest", ids: [] })
-          .then(async (p) => {
-            const cityOf = await projectCityLookup();
-            return (p.data ?? []).map((r) => toProject(r, project.city, undefined, cityOf)).filter((p2) => p2.id !== id).slice(0, RELATED_COUNT);
-          })
-          .catch(orEmpty<Project[]>([]))
-      : Promise.resolve<Project[]>([]),
+    place ? nearbyProjects(place, project.city, id).catch(orEmpty<Project[]>([])) : Promise.resolve<Project[]>([]),
     developerStats(project).catch(orEmpty(undefined)),
   ]);
   const similarOnly = similar.filter((s) => !nearby.some((n) => n.id === s.id));
@@ -432,6 +457,49 @@ const loadProjectDetail = async (id: string): Promise<ProjectDetail> => {
   };
 };
 
+type DetailBase = { project: Project; similarIds: string[]; place?: string; localityName?: string };
+
+/** The project itself from the Rezide backend: its search row, then its detail record. */
+async function backendDetailBase(id: string): Promise<DetailBase> {
+  const missing = () => new ApiError("This project doesn't exist or is no longer live.", 404);
+  const rows = await getProjectsByIds([id], "");
+  const row = rows.items.find((p) => p.id === id);
+  if (!row) throw missing();
+  const { data: detail } = await api.get<BackendProjectDetail>(`/Inventory/project/${encodeURIComponent(id)}`);
+  if (!detail.project) throw missing();
+  const project = withProjectDetail(row, detail);
+  const address = detail.project.locality_and_address?.address;
+  return {
+    project,
+    similarIds: (detail.project.similar_projects ?? []).flatMap((s) => (s.value && s.value !== id ? [s.value] : [])).slice(0, RELATED_COUNT),
+    place: address?.sub_region?.trim() || project.locality,
+    localityName: address?.locality,
+  };
+}
+
+/** The project itself from the frontend service: one read (it only answers for live projects). */
+async function serviceDetailBase(id: string): Promise<DetailBase> {
+  const found = await serviceProjectDetail(id, await projectCityLookup());
+  if (!found) throw new ApiError("This project doesn't exist or is no longer live.", 404);
+  return {
+    project: found.project,
+    similarIds: found.similarIds.filter((s) => s !== id).slice(0, RELATED_COUNT),
+    place: found.subRegion?.trim() || found.project.locality,
+    localityName: found.localityName,
+  };
+}
+
+/** Near by: rezide.in searches the project's sub-region (newest first). */
+async function nearbyProjects(place: string, city: string, id: string): Promise<Project[]> {
+  const cityOf = await projectCityLookup();
+  if (usesFrontendService("projects")) {
+    const page = await serviceProjectPage({ q: place, perPage: RELATED_COUNT + 1, sort: "latest" });
+    return page.data.map((card) => toServiceProject(card, city, cityOf)).filter((p) => p.id !== id).slice(0, RELATED_COUNT);
+  }
+  const p = await postFilters({ page: 1, pageSize: RELATED_COUNT + 1, city: [], project_names_localities_subRegions: [place], subRegions: [], project_age: [], views: [], sortBy: "Latest", ids: [] });
+  return (p.data ?? []).map((r) => toProject(r, city, undefined, cityOf)).filter((p2) => p2.id !== id).slice(0, RELATED_COUNT);
+}
+
 /** How many projects the developer's counts are read from (rezide.in reads one page of 50). */
 const DEVELOPER_PAGE = 50;
 
@@ -440,8 +508,11 @@ const DEVELOPER_PAGE = 50;
  * Developer counts ask the same thing), shared by every visitor for a few minutes: every developer
  * page view used to run it (API inspection J-30).
  */
-const developerSearch = (name: string) =>
-  pickerSearches.get(`developer-projects|${name.trim()}`, PICKER_SEARCH_TTL_MS, () => postFilters({
+type DeveloperPage = ProjectPage & { cards?: ServiceProjectCard[] };
+const developerSearch = (name: string): Promise<DeveloperPage> =>
+  pickerSearches.get(`developer-projects|${name.trim()}`, PICKER_SEARCH_TTL_MS, () => usesFrontendService("projects")
+    ? serviceProjectPage({ q: name.trim(), perPage: DEVELOPER_PAGE, sort: "latest" }).then((p) => ({ data: p.data.map(toProjectRow), result_count: p.meta.total, cards: p.data }))
+    : postFilters({
     page: 1,
     pageSize: DEVELOPER_PAGE,
     city: [],
@@ -488,7 +559,9 @@ export async function getDeveloperProjects(name: string, city = ""): Promise<Dev
   const page = await developerSearch(name);
   const rows = page.data ?? [];
   const cityOf = await projectCityLookup();
-  const all = await withConfigurations(rows.map((r) => toProject(r, r.city?.trim() || city, undefined, cityOf)));
+  const all = page.cards
+    ? page.cards.map((card) => toServiceProject(card, city, cityOf))
+    : await withConfigurations(rows.map((r) => toProject(r, r.city?.trim() || city, undefined, cityOf)));
   const withStatus = (s: string) => all.filter((_, i) => rows[i].status?.trim().toLowerCase() === s);
   return { total: page.result_count ?? 0, all, rtm: withStatus("ready to move"), uc: withStatus("under construction"), nl: withStatus("new launch") };
 }

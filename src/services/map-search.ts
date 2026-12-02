@@ -2,7 +2,7 @@ import type { Intent, PropertyCategory, PropertySearchCriteria } from "@/types/m
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError } from "@/lib/api/client";
 import { backOff, expandBbox, isBackingOff, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
-import { SALE_AVAILABILITY_ID_TO_LABEL } from "@/features/search/sale-filter-options";
+import { SALE_BHK_OPTIONS, SALE_FURNISHING_ID_TO_LABEL, SALE_FURNISHING_OPTIONS, SALE_LISTING_OPTIONS, SALE_PROPERTY_TYPES } from "@/features/search/sale-filter-options";
 
 /*
  * Map markers from the Spatial Search API (v1): for the part of the map in view,
@@ -74,37 +74,41 @@ export type MapResult = {
   capped: boolean;
 };
 
-/** The view as the map reports it: [west, south, east, north] and the whole zoom. */
+/**
+ * Filters the Spatial Search API supports (v1): type, intend, propertyType, bhk,
+ * furnishing, listingWith, minPrice and maxPrice. Values within one group are sent
+ * comma-separated (OR); groups combine with AND. Furnishing is chosen by id in the
+ * UI and sent to the service as its label.
+ */
 export const SPATIAL_FILTER_OPTIONS = {
-  unitTypes: ["Apartment", "Villa"],
-  bhk: ["2 BHK", "3 BHK"],
-  availability: ["Available", "Ready to move"],
-  bathrooms: ["2", "3", "4"],
-  balconies: ["1", "2", "3"],
-  parking: ["1", "2", ">4"],
-  media: ["Video", "Photo", "VR Tour"],
+  unitTypes: SALE_PROPERTY_TYPES.map(({ value }) => value),
+  bhk: SALE_BHK_OPTIONS,
+  furnishing: SALE_FURNISHING_OPTIONS.map(({ value }) => value),
+  media: SALE_LISTING_OPTIONS,
 } satisfies Partial<Record<keyof PropertySearchCriteria, string[]>>;
 
-export const SPATIAL_FILTER_KEYS = ["propertyType", "bhk", "availability", "bathrooms", "balconies", "parkings", "listingWith"] as const;
+export const SPATIAL_FILTER_KEYS = ["propertyType", "bhk", "furnishing", "listingWith"] as const;
 type SpatialGroups = Partial<Record<typeof SPATIAL_FILTER_KEYS[number], string>>;
 export type MapFilters = SpatialGroups & { type?: "home" | "office" | "retail" | "industrial" | "land"; intend?: Intent; minPrice?: number; maxPrice?: number };
 const MAP_TYPES: Record<PropertyCategory, NonNullable<MapFilters["type"]>> = { homes: "home", offices: "office", retail: "retail", industrial: "industrial", land: "land" };
 type SpatialCriteria = Pick<PropertySearchCriteria, "category" | "intent" | "budgetMin" | "budgetMax"> & Partial<PropertySearchCriteria>;
-const availabilityLabel = (value: string) => SALE_AVAILABILITY_ID_TO_LABEL[value] ?? value;
+const FURNISHING_LABEL_TO_ID = Object.fromEntries(SALE_FURNISHING_OPTIONS.map(({ value, label }) => [label, value]));
+const furnishingId = (value: string) => FURNISHING_LABEL_TO_ID[value] ?? value;
+const furnishingLabel = (value: string) => SALE_FURNISHING_ID_TO_LABEL[value] ?? value;
 
 /** Only documented map filters participate; directory-only filters must not change map counts. */
 export function spatialCriteriaFor(criteria: PropertySearchCriteria): PropertySearchCriteria {
-  const result = { ...criteria, localities: [], projects: [], furnishing: [], facing: [], buildingTypes: [], buildingAges: [], preferredApartment: [], floorRanges: [], timeOnRezide: [], areaMin: undefined, areaMax: undefined };
+  const result = { ...criteria, localities: [], projects: [], availability: [], bathrooms: [], balconies: [], parking: [], facing: [], buildingTypes: [], buildingAges: [], preferredApartment: [], floorRanges: [], timeOnRezide: [], areaMin: undefined, areaMax: undefined };
   for (const key of Object.keys(SPATIAL_FILTER_OPTIONS) as (keyof typeof SPATIAL_FILTER_OPTIONS)[]) {
-    const options: string[] = SPATIAL_FILTER_OPTIONS[key];
-    result[key] = [...new Set(criteria[key].map(value => key === "availability" ? availabilityLabel(value) : key === "parking" && value === ">" ? ">4" : value).filter(value => options.includes(value)))];
+    const options: readonly string[] = SPATIAL_FILTER_OPTIONS[key];
+    result[key] = [...new Set(criteria[key].map(value => key === "furnishing" ? furnishingId(value) : value).filter(value => options.includes(value)))];
   }
   return result;
 }
 
 export function mapFiltersFor(criteria: SpatialCriteria): MapFilters {
   const filters: MapFilters = { type: MAP_TYPES[criteria.category], intend: criteria.intent, minPrice: criteria.budgetMin, maxPrice: criteria.budgetMax };
-  const groups = { propertyType: criteria.unitTypes, bhk: criteria.bhk, availability: criteria.availability?.map(availabilityLabel), bathrooms: criteria.bathrooms, balconies: criteria.balconies, parkings: criteria.parking?.map(value => value === ">" ? ">4" : value), listingWith: criteria.media };
+  const groups = { propertyType: criteria.unitTypes, bhk: criteria.bhk, furnishing: criteria.furnishing?.map(furnishingLabel), listingWith: criteria.media };
   for (const key of SPATIAL_FILTER_KEYS) {
     const values = [...new Set(groups[key]?.filter(Boolean) ?? [])].sort();
     if (values.length) filters[key] = values.join(",");

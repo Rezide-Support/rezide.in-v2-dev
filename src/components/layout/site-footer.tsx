@@ -11,7 +11,7 @@ export function SiteFooter() {
         <div className="flex max-w-[317px] flex-col gap-3 text-sm font-medium text-[#afafaf] sm:text-base">
           <Link href="/" aria-label="Rezide home" className="block w-fit">
             {/* Eager: on short pages the logo is the largest thing on screen (Next.js warns when it loads lazily). */}
-            <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" className="h-auto w-[251px] max-w-full" />
+            <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" className="w-[251px] max-w-full" style={{ height: "auto" }} />
           </Link>
           <p className="leading-normal">The only place for you to browse 100% trusted and authentic properties.</p>
           <p className="leading-normal">© 2026 Rezide. All rights reserved.</p>
