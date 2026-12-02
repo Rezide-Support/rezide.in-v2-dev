@@ -132,14 +132,18 @@ export const BUDGET_POINTS = {
   ],
 } as const;
 
-/** Project budget tiers from the prototype, by starting price. */
-export const BUDGET_TIERS: { id: string; label: string; range: string; min: number; max: number }[] = [
-  { id: "ultra-luxury", label: "Ultra Luxury", range: "₹25 Cr or above", min: 25_00_00_000, max: Infinity },
-  { id: "luxury", label: "Luxury", range: "₹10 – 25 Cr", min: 10_00_00_000, max: 25_00_00_000 },
-  { id: "super-premium", label: "Super Premium", range: "₹5 – 10 Cr", min: 5_00_00_000, max: 10_00_00_000 },
-  { id: "premium", label: "Premium", range: "₹3 – 5 Cr", min: 3_00_00_000, max: 5_00_00_000 },
-  { id: "mid-segment", label: "Mid-segment", range: "₹1 – 3 Cr", min: 1_00_00_000, max: 3_00_00_000 },
-  { id: "value", label: "Value", range: "Under ₹1 Cr", min: 0, max: 1_00_00_000 },
+/**
+ * Project budget tiers from the prototype, by starting price. `selectedBudget` is the label
+ * rezide.in sends the backend for the tier (its Budget dialog's values): the project search and
+ * count filter by these labels, any of them matching.
+ */
+export const BUDGET_TIERS: { id: string; label: string; range: string; min: number; max: number; selectedBudget: string }[] = [
+  { id: "ultra-luxury", label: "Ultra Luxury", range: "₹25 Cr or above", min: 25_00_00_000, max: Infinity, selectedBudget: "Above 25 Cr" },
+  { id: "luxury", label: "Luxury", range: "₹10 – 25 Cr", min: 10_00_00_000, max: 25_00_00_000, selectedBudget: "10 to 25 Cr" },
+  { id: "super-premium", label: "Super Premium", range: "₹5 – 10 Cr", min: 5_00_00_000, max: 10_00_00_000, selectedBudget: "5 to 10 Cr" },
+  { id: "premium", label: "Premium", range: "₹3 – 5 Cr", min: 3_00_00_000, max: 5_00_00_000, selectedBudget: "3 to 5 Cr" },
+  { id: "mid-segment", label: "Mid-segment", range: "₹1 – 3 Cr", min: 1_00_00_000, max: 3_00_00_000, selectedBudget: "1 to 3 Cr" },
+  { id: "value", label: "Value", range: "Under ₹1 Cr", min: 0, max: 1_00_00_000, selectedBudget: "Up to 1 Cr" },
 ];
 
 export const PROJECT_STATUS = [
