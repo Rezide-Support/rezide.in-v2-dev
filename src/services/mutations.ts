@@ -24,6 +24,20 @@ export type ListingEnquiry = {
   notes?: string;
 };
 
+/** Quick offer interest uses the public contact API, with the resolved agent/manager recipient. */
+export async function sendQuickListingOffer(input: ListingEnquiry) {
+  const response = await api.post<{ message?: string }>(CONTACT_FORM_URL, {
+    name: input.name, firm_id: input.firmId, phone: input.phone,
+    brokerId: input.brokerId, listing_id: input.listingId, enquiryType: input.enquiryType,
+    ...(input.notes ? { notes: input.notes } : {}),
+  });
+  if (response.status !== 200) throw new Error("Unable to submit your request. Please try again.");
+  return response.data;
+}
+
+/** A preferred visit enquiry uses the same public contact contract as an offer. */
+export const sendQuickListingVisit = sendQuickListingOffer;
+
 export async function sendListingEnquiry({ name, phone, listingId, enquiryType, notes }: ListingEnquiry) {
   const { data } = await api.post<{ message?: string }>(`/api/properties/${encodeURIComponent(listingId)}/enquiry`, {
     name,

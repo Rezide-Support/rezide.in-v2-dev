@@ -25,7 +25,7 @@ export function DirectoryToolbar({ city, intent, category, view, search, setSear
         </SearchSelect>
         <SearchSelect aria-label="Buy or rent" value={intent} onValueChange={changeIntent} className="w-full min-w-0 justify-between gap-2.5 border-rez-smoke bg-white pr-[clamp(12px,0.92vw,16px)] pl-[clamp(16px,1.26vw,22px)] text-[clamp(14px,0.86vw,15px)] font-medium data-[size=default]:h-[clamp(40px,2.75vw,48px)] short:data-[size=default]:h-9 max-sm:data-[size=default]:h-10 max-sm:text-sm sm:w-auto"><option value="buy">To Buy</option><option value="rent">To Rent</option></SearchSelect>
         <span aria-hidden className="mx-1 hidden h-7 w-px bg-rez-smoke xl:block" />
-        <div className="col-span-2 flex w-full min-w-0 items-center gap-2.5 sm:w-auto sm:flex-1 xl:flex-none">
+        <div className="col-span-2 flex w-full min-w-0 items-center gap-2.5 sm:ml-auto sm:w-auto sm:flex-1 sm:justify-end xl:flex-none">
         <span className="eyebrow hidden text-rez-graphite xl:inline">View</span>
         <Segmented size="md" className="w-full sm:w-auto" itemClassName="flex-1 px-2 text-[13px] sm:px-3 sm:text-sm" label="Results view" value={view} onChange={changeView} options={[{ value: "list", label: "List" }, { value: "map", label: "Map" }, { value: "proj", label: "Projects", disabled: category !== "homes" }, { value: "loc", label: "Location" }]} />
         </div>

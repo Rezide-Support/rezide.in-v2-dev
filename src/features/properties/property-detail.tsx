@@ -28,12 +28,15 @@ import { ListingComparison } from "./detail/listing-comparison";
 import { ShareButton } from "./share-button";
 import { Button } from "@/components/ui/button";
 import { BrochureButton } from "./detail/brochure-button";
-import { LeadDialog } from "./detail/lead-dialog";
+import { useMakeOffer, OfferConfirmation } from "./detail/make-offer";
+import { useRequestVisit, VisitDialogs } from "./detail/request-visit";
 
 /** Property detail page body, laid out like the v1 listing page. */
 export function PropertyDetailView({ id }: { id: string }) {
   const { status } = useSession();
   const { data, isError, refetch } = useQuery(propertyQueries.detail(id));
+  const offerAction = useMakeOffer(data?.property);
+  const visitAction = useRequestVisit(data?.property);
   if (isError && !data) return <ErrorState className="m-8" message="This listing couldn't be loaded." onRetry={() => refetch()} />;
   if (!data) return null;
 
@@ -132,7 +135,7 @@ export function PropertyDetailView({ id }: { id: string }) {
               { value: "plans", label: "Plans", icon: LayoutGrid, images: p.planImages ?? [], slides: p.planPhotos, empty: "Floor plans haven't been uploaded for this listing." },
             ]}
           />
-          <MobileListingOverview property={p} withoutPhotoDivider={!p.galleryPhotos?.length && (p.photoSource === "placeholder" || !p.images.length)} />
+          <MobileListingOverview visitAction={visitAction} offerAction={offerAction} property={p} withoutPhotoDivider={!p.galleryPhotos?.length && (p.photoSource === "placeholder" || !p.images.length)} />
           </div>
           <div className="min-w-0 max-lg:order-5"><PropertyInfoTabs property={p} project={project} configurations={configurations} /></div>
           </div>
@@ -179,12 +182,8 @@ export function PropertyDetailView({ id }: { id: string }) {
                 <UnderlinedField label="Showing status" value={p.visit?.showingStatus ?? "N/A"} />
               </dl>
               <div className="hidden grid-cols-2 gap-3 lg:grid">
-                <LeadDialog mode="offer" title="Make an offer" description={`Send ${p.realtorFirm || "the realtor"} your offer for ${p.title}.`} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} submitLabel="Send offer" listing={leadListing}>
-                  <Button variant="outline" className="h-8 w-full rounded-md border-rez-smoke bg-white px-2 text-[11px] shadow-sm">Make an offer</Button>
-                </LeadDialog>
-                <LeadDialog mode="visit" title="Request a visit" description={`Request a visit for ${p.title}.`} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} submitLabel="Request visit" listing={leadListing}>
-                  <Button variant="outline" className="h-8 w-full rounded-md border-rez-smoke bg-white px-2 text-[11px] shadow-sm">Request Visit</Button>
-                </LeadDialog>
+                {p.availability?.trim().toLowerCase() !== "rented" && <Button variant="outline" disabled={offerAction.pending} onClick={offerAction.submit} className="h-8 w-full rounded-md border-rez-smoke bg-white px-2 text-[11px] shadow-sm">{offerAction.pending ? "Submitting..." : "Make an offer"}</Button>}
+                <Button disabled={visitAction.pending} onClick={visitAction.launch} className="h-8 w-full rounded-md px-2 text-[11px]">Request Visit</Button>
               </div>
             </DetailCard>
             </section>
@@ -211,6 +210,8 @@ export function PropertyDetailView({ id }: { id: string }) {
         )}
         <ListingComparison key={`${p.id}:${p.intent}`} property={p} />
       </div>
+      <OfferConfirmation action={offerAction} />
+      <VisitDialogs action={visitAction} property={p} />
       <MobileListingNav />
     </div>
   );

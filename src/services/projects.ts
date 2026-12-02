@@ -70,6 +70,7 @@ export const resetProjectCache = () => {
   detailCache.clear();
   listingExtras.clear();
   pickerSearches.clear();
+  countPools.clear();
 };
 
 /**
@@ -151,7 +152,7 @@ async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Pr
 }
 
 /** The checks the backend can't do: possession years and separate budget tiers. */
-const passesLocalChecks = (p: Project, c: ProjectSearchCriteria) =>
+const passesLocalChecks = (p: Pick<Project, "priceFrom" | "priceTo" | "possessionYear">, c: ProjectSearchCriteria) =>
   (c.years.length === 0 || (p.possessionYear !== undefined && c.years.includes(p.possessionYear))) &&
   (c.possessionAfter === undefined || (p.possessionYear !== undefined && p.possessionYear > c.possessionAfter)) &&
   (c.budget.length <= 1 || inChosenBudgets(p, c));
@@ -165,13 +166,65 @@ export function countProjects(c: ProjectSearchCriteria): Promise<number> {
   return projectSearches.get(`count|${JSON.stringify(c)}`, PROJECT_SEARCH_TTL_MS, () => loadProjectCount(c));
 }
 
+/** The backend's count for a filter body: only `result_count`, no rows (as rezide.in's /api/projects/count). */
+const COUNT_URL = `${FILTER_URL}/count`;
+
 async function loadProjectCount(c: ProjectSearchCriteria): Promise<number> {
   if (c.years.length === 0 && c.budget.length <= 1) {
-    const page = await postFilters(toProjectFilters({ ...c, page: 1, perPage: 1 }));
-    return page.result_count ?? 0;
+    const { data } = await api.post<{ result_count?: number }>(COUNT_URL, toProjectFilters({ ...c, page: 1, perPage: 1 }));
+    return data.result_count ?? 0;
+  }
+  if (c.budget.length > 1) {
+    const pool = await budgetFreePool(c);
+    if (pool) {
+      // The backend's merged budget range (the one bound or two that toProjectFilters sends) keeps only
+      // projects with a sale price text; the tier check below already implies the rest of that range.
+      const body = toProjectFilters(c);
+      const bounded = "budget_min" in body || "budget_max" in body;
+      return pool.filter((p) => (!bounded || p.priced) && passesLocalChecks(p, c)).length;
+    }
   }
   // These need the full download, which the search then reuses (same cache).
   return (await allMatching(c)).filter((p) => passesLocalChecks(p, c)).length;
+}
+
+/** What a count needs of a project: its price range, possession year and whether the backend prices it. */
+type CountRow = Pick<Project, "priceFrom" | "priceTo" | "possessionYear"> & { priced: boolean };
+
+/**
+ * Budget-free pools for the Budget dialog's live count, shared by every visitor for a few minutes.
+ * Ticking budget tiers used to download every matching project again for each new combination (the
+ * backend takes one merged range, and each merged range is a new download of up to 60 pages), so a
+ * run of ticks took ~1 s each and queued behind each other. The pool is the same search without a
+ * budget, downloaded once; every tier combination is then counted from it in memory, to the same
+ * number (checked against the backend for every city, status and tier combination tried).
+ * Only the few fields a count reads are kept.
+ */
+const countPools = sharedCache("projectCountPools.v1", 25);
+
+function budgetFreePool(c: ProjectSearchCriteria): Promise<CountRow[] | null> {
+  // Sort and paging don't change which projects match; possession years aren't sent to the backend.
+  const body = { ...toProjectFilters({ ...c, budget: [], sort: "latest", page: 1, perPage: PAGE_SIZE }), page: 1, pageSize: PAGE_SIZE };
+  return countPools.get(`pool|${JSON.stringify(body)}`, TTL_MS, () =>
+    withDownloadSlot(async () => {
+      const first = await postFilters(body, PAGE_TIMEOUT_MS);
+      const total = first.result_count ?? 0;
+      // Past the download cap the pool would be cut short: those keep the per-range download.
+      if (total > MAX_PROJECTS) return null;
+      const pageCount = Math.ceil(total / PAGE_SIZE);
+      const pages = [first];
+      for (let next = 2; next <= pageCount; next += PAGE_CONCURRENCY) {
+        const batch = Array.from({ length: Math.min(PAGE_CONCURRENCY, pageCount - next + 1) }, (_, i) => postFilters({ ...body, page: next + i }, PAGE_TIMEOUT_MS));
+        pages.push(...(await Promise.all(batch)));
+      }
+      return pages.flatMap((p) =>
+        (p.data ?? []).map((row): CountRow => {
+          const { priceFrom, priceTo, possessionYear } = toProject(row, c.city, statusFor(c));
+          return { priceFrom, priceTo, possessionYear, priced: !!row.sale_range?.trim() };
+        }),
+      );
+    }),
+  );
 }
 
 /**

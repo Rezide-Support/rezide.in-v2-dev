@@ -11,15 +11,14 @@ import { BrochureButton } from "./brochure-button";
 import { SaveIconButton } from "./save-actions";
 import { formatRupees } from "./format";
 import { Chip } from "./detail-ui";
-import { LeadDialog } from "./lead-dialog";
+import type { MakeOfferAction } from "./make-offer";
+import type { RequestVisitAction } from "./request-visit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function MobileListingOverview({ property: p, withoutPhotoDivider = false }: { property: Property; withoutPhotoDivider?: boolean }) {
+export function MobileListingOverview({ property: p, withoutPhotoDivider = false, offerAction, visitAction }: { visitAction: RequestVisitAction; offerAction: MakeOfferAction; property: Property; withoutPhotoDivider?: boolean }) {
   const path = propertyHref(p);
   const round = "size-9 shrink-0 rounded-full border border-rez-smoke bg-white p-0 text-rez-graphite shadow-sm";
-  const recipient = p.realtorFirm || "the realtor";
-  const listing = { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path };
   return <section id="overview" aria-label="Listing overview" className={cn("border border-rez-smoke bg-white p-4 lg:hidden", withoutPhotoDivider && "border-t-0")}>
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1"><h1 className="truncate text-base font-semibold" title={p.title}>{p.title}</h1><p className="mt-1 truncate text-xs text-rez-graphite">{[p.locality, p.city].filter(Boolean).join(", ")}</p></div>
@@ -34,34 +33,8 @@ export function MobileListingOverview({ property: p, withoutPhotoDivider = false
     </dl>
     <div className="mt-3 flex flex-wrap justify-between gap-2 text-[10px] text-rez-graphite"><p>Listed on: <b className="text-black">{p.listedAt ? formatDate(p.listedAt) : "—"}</b></p><p>Updated: <b className="text-black">{p.updatedAt ? formatDate(p.updatedAt) : "—"}</b></p></div>
     <div className="mt-3 grid grid-cols-2 gap-3">
-      <LeadDialog
-        mode="offer"
-        title="Make an offer"
-        description={`Send ${recipient} your offer for ${p.title}. Asking price: ${priceLabel(p)}.`}
-        target={{ propertyId: p.id, realtorId: p.realtorId }}
-        recipient={recipient}
-        submitLabel="Send offer"
-        listing={listing}
-        mobileSheet
-      >
-        <Button variant="outline" className="h-10 w-full rounded-md border-rez-smoke text-xs font-semibold shadow-none">
-          Make an offer
-        </Button>
-      </LeadDialog>
-      <LeadDialog
-        mode="visit"
-        title="Request a visit"
-        description={`Visits: ${p.visit?.days ?? "on request"}${p.visit ? `, ${p.visit.timings}` : ""}. ${recipient} confirms the slot.`}
-        target={{ propertyId: p.id, realtorId: p.realtorId }}
-        recipient={recipient}
-        submitLabel="Request visit"
-        listing={listing}
-        mobileSheet
-      >
-        <Button className="h-10 w-full rounded-md text-xs font-semibold shadow-none">
-          Request visit
-        </Button>
-      </LeadDialog>
+      {p.availability?.trim().toLowerCase() !== "rented" && <Button variant="outline" disabled={offerAction.pending} onClick={offerAction.submit} className="h-10 w-full rounded-md border-rez-smoke text-xs font-semibold shadow-none">{offerAction.pending ? "Submitting..." : "Make an offer"}</Button>}
+      <Button disabled={visitAction.pending} onClick={visitAction.launch} className="h-10 w-full rounded-md text-xs font-semibold shadow-none">Request Visit</Button>
     </div>
   </section>;
 }

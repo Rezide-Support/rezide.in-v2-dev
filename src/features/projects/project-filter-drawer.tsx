@@ -1,8 +1,7 @@
 "use client";
 
-import { ToggleChip } from "@/components/common/chip";
+import { FilterOptionsDropdown } from "@/components/common/filter-options-dropdown";
 import { ApplyContent } from "@/components/common/multi-select-dialog";
-import { NativeSelect } from "@/components/common/native-select";
 import { Icon } from "@/components/brand/icon";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -103,16 +102,9 @@ export function ProjectFilterDrawer({
     update({ [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] });
   };
   const renderGroup = (g: (typeof GROUPS)[number] | typeof MEDIA_GROUP) => (
-    <fieldset key={g.key} className="border-b border-rez-smoke py-4">
-      <legend className="eyebrow float-left mb-2.5 w-full text-black">{g.label}</legend>
-      <div className="clear-both flex flex-wrap gap-1.5">
-        {g.options.map((o) => (
-          <ToggleChip key={o.value} size="xs" pressed={criteria[g.key].includes(o.value)} onClick={() => toggle(g.key, o.value)}>
-            {o.label}
-          </ToggleChip>
-        ))}
-      </div>
-    </fieldset>
+    <div key={g.key} className="border-b border-rez-smoke py-3">
+      <FilterOptionsDropdown label={g.label} options={g.options} selected={criteria[g.key]} onToggle={value => toggle(g.key, value)} />
+    </div>
   );
 
   return (
@@ -139,33 +131,11 @@ export function ProjectFilterDrawer({
             <div className="clear-both grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1.5">
                 <span className="sr-only">Minimum area</span>
-                <NativeSelect
-                  size="sm"
-                  value={criteria.areaMin ?? ""}
-                  onChange={(e) => {
-                    const min = e.target.value ? Number(e.target.value) : undefined;
-                    // As rezide.in: a max at or below the new min is cleared.
-                    update({ areaMin: min, ...(min !== undefined && criteria.areaMax !== undefined && criteria.areaMax <= min ? { areaMax: undefined } : {}) });
-                  }}
-                >
-                  <option value="">Min.</option>
-                  {PROJECT_AREA_MIN.map((n) => (
-                    <option key={n} value={n}>
-                      {formatSqft(n)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <FilterOptionsDropdown label="Minimum area" single options={[{ value: "", label: "Min." }, ...PROJECT_AREA_MIN.map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMin === undefined ? "" : String(criteria.areaMin)]} onToggle={value => { const min = value ? Number(value) : undefined; update({ areaMin: min, ...(min !== undefined && criteria.areaMax !== undefined && criteria.areaMax <= min ? { areaMax: undefined } : {}) }); }} />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="sr-only">Maximum area</span>
-                <NativeSelect size="sm" value={criteria.areaMax ?? ""} onChange={(e) => update({ areaMax: e.target.value ? Number(e.target.value) : undefined })}>
-                  <option value="">Max.</option>
-                  {PROJECT_AREA_MAX.filter((n) => criteria.areaMin === undefined || n > criteria.areaMin).map((n) => (
-                    <option key={n} value={n}>
-                      {formatSqft(n)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <FilterOptionsDropdown label="Maximum area" single options={[{ value: "", label: "Max." }, ...PROJECT_AREA_MAX.filter(n => criteria.areaMin === undefined || n > criteria.areaMin).map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMax === undefined ? "" : String(criteria.areaMax)]} onToggle={value => update({ areaMax: value ? Number(value) : undefined })} />
               </label>
             </div>
           </fieldset>

@@ -45,6 +45,8 @@ export type BackendProjectRow = {
   images?: Media[];
   amenities_image?: Media[];
   saleRange?: { minimumPriceRange?: number; maximumPriceRange?: number; avgRate?: number };
+  /** The sale range as worded ("1.30 Cr. - 1.62 Cr."); empty when the backend has no sale price, which its budget filter leaves out. */
+  sale_range?: string;
   rentRange?: { minimumPriceRange?: number; maximumPriceRange?: number };
   projectBrochureId?: string;
 };
@@ -399,7 +401,7 @@ const PROJECT_SORT_BY: Record<ProjectSortKey, string> = {
 };
 
 /** Whether a project's prices touch any chosen budget tier. */
-export function inChosenBudgets(p: Project, c: ProjectSearchCriteria) {
+export function inChosenBudgets(p: Pick<Project, "priceFrom" | "priceTo">, c: ProjectSearchCriteria) {
   const tiers = tiersOf(c);
   if (tiers.length === 0) return true;
   if (!p.priceFrom) return false;

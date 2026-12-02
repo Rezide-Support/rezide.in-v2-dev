@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CountryIso2 } from "react-international-phone";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -204,15 +204,48 @@ function DetailsStep({
   );
 }
 
-export function AuthCard({
-  mode,
-  audience,
-  onAudienceChange,
-}: {
+type AuthCardProps = {
   mode: AuthMode;
   audience: Audience;
   onAudienceChange: (a: Audience) => void;
-}) {
+};
+
+/**
+ * Next keeps visited pages mounted but hidden (cacheComponents → React Activity), state included.
+ * After a sign-in the card holds "Signed in. Taking you to…", so signing out and opening the login
+ * page again showed that stale message first. Once a sign-in has finished, hiding the page starts the
+ * card afresh; a flow still in progress (number typed, OTP step) is kept as before.
+ */
+export function AuthCard(props: AuthCardProps) {
+  const [run, setRun] = useState(0);
+  const signedIn = useRef(false);
+  // A layout-effect cleanup runs as Activity hides the page, before it can be shown again (Next's
+  // "Preserving UI state" guide).
+  useLayoutEffect(
+    () => () => {
+      if (!signedIn.current) return;
+      signedIn.current = false;
+      setRun((r) => r + 1);
+    },
+    [],
+  );
+  return (
+    <AuthCardFlow
+      key={run}
+      {...props}
+      onSignedIn={() => {
+        signedIn.current = true;
+      }}
+    />
+  );
+}
+
+function AuthCardFlow({
+  mode,
+  audience,
+  onAudienceChange,
+  onSignedIn,
+}: AuthCardProps & { onSignedIn: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const signIn = useSessionStore((s) => s.signIn);
@@ -229,6 +262,7 @@ export function AuthCard({
   const flow = useOtpFlow((session) => {
     signIn(session);
     setDone(session);
+    onSignedIn();
     router.replace(safeNext(params.get("next")) ?? landingFor(session.user.role));
   }, { purpose: mode === "signup" ? "signup" : "signin", role });
 

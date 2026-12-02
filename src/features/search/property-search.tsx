@@ -1,8 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { BuildingDirectory } from "./building-directory";
-import { LocalityDirectory } from "./locality-directory";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -38,7 +37,6 @@ import {
 import { mapFiltersFor, searchMap, spatialCriteriaFor } from "@/services/map-search";
 import { FilterDrawer, filterGroups, mapFilterGroups } from "./filter-drawer";
 import { LocalityGrid, ProjectGrid, groupByLocality, groupByProject } from "./grouped-views";
-import { LocalitiesView } from "./localities-view";
 import { matchesText, type MapArea } from "./match";
 import type { MapView } from "./leaflet-map";
 import type { MapResultsState } from "./map-explorer";
@@ -138,8 +136,35 @@ function Summary({ from, to, total, noun }: { from: number; to: number; total: n
   );
 }
 
+/*
+ * The Projects and Location tabs' views, loaded on their own: the list view (what almost every visit
+ * opens) no longer downloads and runs their code before its cards can show. They still render on the
+ * server when a link opens them directly, and once the page is idle their code is fetched in the
+ * background, so switching to those tabs stays as quick as before.
+ */
+const loadBuildingDirectory = () => import("./building-directory").then((m) => m.BuildingDirectory);
+const loadLocalityDirectory = () => import("./locality-directory").then((m) => m.LocalityDirectory);
+const loadLocalitiesView = () => import("./localities-view").then((m) => m.LocalitiesView);
+const BuildingDirectory = dynamic(loadBuildingDirectory);
+const LocalityDirectory = dynamic(loadLocalityDirectory);
+const LocalitiesView = dynamic(loadLocalitiesView);
+
+/** Fetches the other tabs' code once the browser is idle (static files only, no API calls). */
+function usePreloadOtherViews() {
+  useEffect(() => {
+    const preload = () => void Promise.all([loadBuildingDirectory(), loadLocalityDirectory(), loadLocalitiesView()]).catch(() => {});
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 2000);
+    return () => window.clearTimeout(id);
+  }, []);
+}
+
 export function PropertySearch() {
   const params = useSearchParams();
+  usePreloadOtherViews();
   return params.get("view") === "proj" ? <BuildingDirectory /> : params.get("view") === "loc" ? <LocalityDirectory /> : <PropertyListingSearch />;
 }
 
@@ -147,9 +172,11 @@ function PropertyListingSearch() {
   const { criteria: urlCriteria, update } = useUrlCriteria(parsePropertyCriteria, serializePropertyCriteria);
   const criteria = useMemo(() => urlCriteria.view === "map" ? spatialCriteriaFor(urlCriteria) : urlCriteria, [urlCriteria]);
   const spatialFilters = useMemo(() => mapFiltersFor(criteria), [criteria]);
+  const [localityOptionsOpen, setLocalityOptionsOpen] = useState(false);
   const [drawerOpen, setDrawerOpenState] = useState(false);
   const [draftCriteria, setDraftCriteria] = useState<PropertySearchCriteria | null>(null);
   const setDrawerOpen = (open: boolean) => {
+    setLocalityOptionsOpen(false);
     if (open) setDraftCriteria(criteria);
     setDrawerOpenState(open);
   };
@@ -222,10 +249,11 @@ function PropertyListingSearch() {
   // The drawer's locality chips. They need the city's full listing index, so they load only
   // while the drawer is open (not on every page view); until then the drawer uses the
   // localities of the results already on screen.
+
   const localityChoices = useQuery({
     ...propertyQueries.groups(defaultPropertyCriteria({ city: criteria.city, category: criteria.category, intent: criteria.intent }), "locality"),
     placeholderData: undefined,
-    enabled: drawerOpen && !isMap,
+    enabled: drawerOpen && localityOptionsOpen && !isMap,
   });
   // The drawer's "Show N results" total: one backend count call. Options show no per-option counts.
   // Counted once the choices settle (300 ms), not on every tick of a checkbox.
@@ -599,6 +627,10 @@ function PropertyListingSearch() {
       pending={countSettling || (isMap ? mapCount.isFetching : drawerCount.isFetching || drawerCount.data === undefined)}
       countError={isMap ? mapCount.isError : drawerCount.isError}
       onRetryCount={() => { if (isMap) void mapCount.refetch(); else void drawerCount.refetch(); }}
+      onLocalityOpenChange={setLocalityOptionsOpen}
+      localitiesLoading={localityChoices.isFetching}
+      localitiesError={localityChoices.isError}
+      onRetryLocalities={() => void localityChoices.refetch()}
       prefetchedLocalities={localityChoices.data?.groups.map(group => group.key) ?? [...new Set(data?.items.map(property => property.locality).filter(Boolean) ?? [])]}
     />
   );
@@ -791,7 +823,7 @@ function PropertyListingSearch() {
               <option value="rent">To {cat.lease}</option>
             </SearchSelect>
             <span aria-hidden className="mx-1 hidden h-7 w-px bg-rez-smoke xl:block" />
-            <div className="col-span-2 flex w-full min-w-0 items-center gap-2.5 sm:w-auto sm:flex-1 xl:flex-none">
+            <div className="col-span-2 flex w-full min-w-0 items-center gap-2.5 sm:ml-auto sm:w-auto sm:flex-1 sm:justify-end xl:flex-none">
               <span aria-hidden className="eyebrow hidden text-rez-graphite xl:inline">
                 View
               </span>

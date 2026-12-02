@@ -2,7 +2,7 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { countLabel } from "@/features/home/rails";
 import { api } from "@/lib/api/client";
-import { loadProjectHome as fetchProjectHome, loadPropertyHome as fetchPropertyHome, parseCount, toLocality } from "@/services/home";
+import { loadProjectRail, loadPropertyRail, parseCount, toLocality } from "@/services/home";
 
 /* The Rezide backend's home-page endpoints, answered by a test double. Shapes follow live responses. */
 
@@ -53,29 +53,50 @@ describe("home rails", () => {
   });
   afterEach(() => backend.restore());
 
-  it("loads the Properties rails for the purpose, as rezide.in asks for them", async () => {
+  const calls = () => backend.history.get.map((r) => `${r.url}${r.params?.subType ? `:${r.params.subType}` : ""}`);
+
+  it("loads the Properties rails for the purpose, one tab at a time, as rezide.in asks for them", async () => {
     const listing = (subType: string) => ({ params: { property: "rent", subType } });
     backend.onGet("/inventory/listing/home-page", { params: { property: "rent", subType: "byBudget", city: "Mumbai", property_type: "home" } }).reply(200, [{ budgetCategory: "Under 50k", min: 0, max: 50000, totalListings: "19+ listings" }, { budgetCategory: "Above 10 Lacs", min: 1000000, max: null, totalListings: "41+ listings" }]);
     backend.onGet("/inventory/listing/home-page", listing("byType")).reply(200, [{ unitType: "Apartment", totalListings: "409+ listings" }]);
     backend.onGet("/inventory/listing/home-page", listing("byBhk")).reply(200, [{ id: "x", bhkType: "2.5 BHK", totalListings: "47+ listings" }]);
 
-    const home = await fetchPropertyHome("rent", "Mumbai");
-    expect(home.localities[0].forRent).toBe(66);
-    expect(home.localityCity).toBe("Mumbai");
-    expect(home.budgets).toEqual([
-      { label: "Under 50k", min: undefined, max: 50000, count: 19, plus: true },
-      { label: "Above 10 Lacs", min: 1000000, max: undefined, count: 41, plus: true },
-    ]);
-    expect(home.unitTypes).toEqual([{ label: "Apartment", count: 409, plus: true }]);
-    expect(home.bhks).toEqual([{ label: "2.5 BHK", count: 47, plus: true }]);
+    const loc = await loadPropertyRail("rent", "Mumbai", "homes", "loc");
+    expect(loc.localities[0].forRent).toBe(66);
+    expect(loc.localityCity).toBe("Mumbai");
+    expect(await loadPropertyRail("rent", "Mumbai", "homes", "budget")).toEqual({
+      budgets: [
+        { label: "Under 50k", min: undefined, max: 50000, count: 19, plus: true },
+        { label: "Above 10 Lacs", min: 1000000, max: undefined, count: 41, plus: true },
+      ],
+    });
+    expect(await loadPropertyRail("rent", "Mumbai", "homes", "type")).toEqual({ unitTypes: [{ label: "Apartment", count: 409, plus: true }] });
+    expect(await loadPropertyRail("rent", "Mumbai", "homes", "size")).toEqual({ bhks: [{ label: "2.5 BHK", count: 47, plus: true }], areas: [] });
   });
 
-  it("sends the open tab to the Budget and Location calls too (count-mismatch report F1/F2)", async () => {
+  it("asks the backend only for the tab that is opened", async () => {
+    backend.onGet("/inventory/listing/home-page").reply(200, []);
+    backend.onGet("/inventory/project/home-page/possession").reply(200, []);
+    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
+
+    for (const [rail, call] of [["loc", "/inventory/project/home-page/locality/city"], ["budget", "/inventory/listing/home-page:byBudget"], ["type", "/inventory/listing/home-page:byType"], ["size", "/inventory/listing/home-page:byBhk"]] as const) {
+      backend.resetHistory();
+      await loadPropertyRail("buy", "Mumbai", "homes", rail);
+      expect(calls()).toEqual([call]);
+    }
+    for (const [rail, call] of [["year", "/inventory/project/home-page/possession"], ["budget", "/inventory/project/home-page/budget"], ["loc", "/inventory/project/home-page/locality/city"]] as const) {
+      backend.resetHistory();
+      await loadProjectRail("Mumbai", "uc", rail);
+      expect(calls()).toEqual([call]);
+    }
+  });
+
+  it("sends the open status to the Budget and Location calls too (count-mismatch report F1/F2)", async () => {
     backend.onGet("/inventory/project/home-page/budget").reply(200, []);
     backend.onGet("/inventory/project/home-page/possession").reply(200, []);
     for (const [tab, status] of [["uc", "Under Construction"], ["rtm", "Ready to Move"], ["nl", "New Launches"]] as const) {
       backend.resetHistory();
-      await fetchProjectHome("Mumbai", tab);
+      for (const rail of ["year", "budget", "loc"] as const) await loadProjectRail("Mumbai", tab, rail);
       const sent = Object.fromEntries(backend.history.get.map((r) => [r.url?.replace("/inventory/project/home-page/", ""), r.params.status]));
       expect(sent).toEqual({ budget: status, "locality/city": status, possession: status });
     }
@@ -84,34 +105,28 @@ describe("home rails", () => {
   it("asks for each rail by the backend's city name", async () => {
     backend.onGet("/inventory/project/home-page/budget").reply(200, []);
     backend.onGet("/inventory/project/home-page/possession").reply(200, []);
-    await fetchProjectHome("Bengaluru", "nl");
+    for (const rail of ["year", "budget", "loc"] as const) await loadProjectRail("Bengaluru", "nl", rail);
     expect(backend.history.get.map((r) => r.params.city)).toEqual(["Bangalore", "Bangalore", "Bangalore"]);
   });
 
   it("loads a city's localities, and returns none for one the backend doesn't know", async () => {
     backend.reset();
-    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
-    backend.onGet("/inventory/project/home-page/possession").reply(200, []);
     backend.onGet("/inventory/project/home-page/locality/city", { params: { city: "Nowhere", status: "New Launches" } }).reply(200, []);
-    await expect(fetchProjectHome("Nowhere", "nl")).resolves.toMatchObject({ localities: [], localityCity: "Nowhere" });
+    await expect(loadProjectRail("Nowhere", "nl", "loc")).resolves.toEqual({ localities: [], localityCity: "Nowhere" });
   });
 
   it("falls back to the popular localities until the per-city endpoint is deployed", async () => {
     backend.reset();
     backend.onGet("/inventory/project/home-page/locality/city").reply(404);
     backend.onGet("/inventory/project/home-page/locality").reply(200, localities);
-    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
-    backend.onGet("/inventory/project/home-page/possession").reply(200, []);
-    await expect(fetchProjectHome("Pune", "nl")).resolves.toMatchObject({ localities: [{ name: "Lower Parel" }], localityCity: "Mumbai" });
+    await expect(loadProjectRail("Pune", "nl", "loc")).resolves.toMatchObject({ localities: [{ name: "Lower Parel" }], localityCity: "Mumbai" });
   });
 
   it("copes with the old endpoint's object when it has no data", async () => {
     backend.reset();
     backend.onGet("/inventory/project/home-page/locality/city").reply(404);
     backend.onGet("/inventory/project/home-page/locality").reply(200, { message: "none" });
-    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
-    backend.onGet("/inventory/project/home-page/possession").reply(200, []);
-    await expect(fetchProjectHome("Pune", "nl")).resolves.toMatchObject({ localities: [] });
+    await expect(loadProjectRail("Pune", "nl", "loc")).resolves.toMatchObject({ localities: [] });
   });
 
   describe("other categories", () => {
@@ -127,17 +142,25 @@ describe("home rails", () => {
 
     it("gets budgets by type, and counts locations, types and sizes from real listings", async () => {
       backend.onGet("/inventory/listing/home-page", { params: { property: "sale", subType: "byBudget", city: "Mumbai", property_type: "office" } }).reply(200, [{ budgetCategory: "5 - 10 Cr", min: 50000000, max: 100000000, totalListings: "18+ listings" }]);
-      const home = await fetchPropertyHome("buy", "Mumbai", "offices");
-      expect(home).toMatchObject({ localityCity: "Mumbai", budgets: [{ label: "5 - 10 Cr", count: 18, plus: true }], bhks: [] });
-      expect(home.localities.map((l) => [l.name, l.forSale, l.image])).toEqual([["Bandra West", 9, undefined], ["Khar West", 2, "a.jpeg"]]);
-      expect(home.unitTypes).toEqual([{ label: "Showroom", count: 9, plus: false }, { label: "Shop", count: 2, plus: false }]);
-      expect(home.areas[0]).toMatchObject({ label: "Above 10,000 sq ft", count: 3 });
-      expect(home.areas).toHaveLength(6);
+      await expect(loadPropertyRail("buy", "Mumbai", "offices", "budget")).resolves.toMatchObject({ budgets: [{ label: "5 - 10 Cr", count: 18, plus: true }] });
+      const loc = await loadPropertyRail("buy", "Mumbai", "offices", "loc");
+      expect(loc.localityCity).toBe("Mumbai");
+      expect(loc.localities.map((l) => [l.name, l.forSale, l.image])).toEqual([["Bandra West", 9, undefined], ["Khar West", 2, "a.jpeg"]]);
+      expect((await loadPropertyRail("buy", "Mumbai", "offices", "type")).unitTypes).toEqual([{ label: "Showroom", count: 9, plus: false }, { label: "Shop", count: 2, plus: false }]);
+      const size = await loadPropertyRail("buy", "Mumbai", "offices", "size");
+      expect(size.bhks).toEqual([]);
+      expect(size.areas[0]).toMatchObject({ label: "Above 10,000 sq ft", count: 3 });
+      expect(size.areas).toHaveLength(6);
+    });
+
+    it("counts the sizes only when the size tab is opened", async () => {
+      await loadPropertyRail("buy", "Mumbai", "offices", "loc");
+      expect(calls()).toEqual(["/api/properties/groups"]);
     });
 
     it("asks for no budgets where the doc has no type", async () => {
-      await expect(fetchPropertyHome("buy", "Mumbai", "industrial")).resolves.toMatchObject({ budgets: [] });
-      expect(backend.history.get.some((r) => r.url === "/inventory/listing/home-page")).toBe(false);
+      await expect(loadPropertyRail("buy", "Mumbai", "industrial", "budget")).resolves.toEqual({ budgets: [] });
+      expect(backend.history.get).toHaveLength(0);
     });
   });
 
@@ -150,31 +173,26 @@ describe("home rails", () => {
         { period: "Possession Beyond '29", possessionYear: "3+ yr", totalProjects: "698+ projects" },
       ]);
 
-    const home = await fetchProjectHome("Mumbai", "uc");
-    expect(home.budgets[0]).toMatchObject({ label: "Luxury", min: 100000000, count: 278, plus: true });
+    expect((await loadProjectRail("Mumbai", "uc", "budget")).budgets[0]).toMatchObject({ label: "Luxury", min: 100000000, count: 278, plus: true });
     // The open-ended row has no year to search by.
-    expect(home.possession).toEqual([
+    expect((await loadProjectRail("Mumbai", "uc", "year")).possession).toEqual([
       { label: "Possession in '26", year: 2026, count: 1064, plus: true },
       { label: "Possession Beyond '29", year: undefined, count: 698, plus: true },
     ]);
-    expect(home.localities[0].projects).toBe(35);
+    expect((await loadProjectRail("Mumbai", "uc", "loc")).localities[0].projects).toBe(35);
   });
 
   it("loads the age rail for Ready to Move", async () => {
-    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
     backend
       .onGet("/inventory/project/home-page/possession", { params: { city: "Mumbai", status: "Ready to Move" } })
       .reply(200, [{ period: "Ready 1-3 years", startYear: 1, endYear: 3, totalProjects: "957+ projects" }]);
-    const home = await fetchProjectHome("Mumbai", "rtm");
-    expect(home.possession).toEqual([{ label: "Ready 1-3 years", year: undefined, count: 957, plus: true }]);
+    expect((await loadProjectRail("Mumbai", "rtm", "year")).possession).toEqual([{ label: "Ready 1-3 years", year: undefined, count: 957, plus: true }]);
   });
 
   it("loads the recency rail for New Launches", async () => {
-    backend.onGet("/inventory/project/home-page/budget").reply(200, []);
     backend
       .onGet("/inventory/project/home-page/possession", { params: { city: "Mumbai", status: "New Launches" } })
       .reply(200, [{ period: "Launched 1-3 Months ago", startMonth: 1, endMonth: 3, totalProjects: "25+ projects" }]);
-    const home = await fetchProjectHome("Mumbai", "nl");
-    expect(home.possession).toEqual([{ label: "Launched 1-3 Months ago", year: undefined, count: 25, plus: true }]);
+    expect((await loadProjectRail("Mumbai", "nl", "year")).possession).toEqual([{ label: "Launched 1-3 Months ago", year: undefined, count: 25, plus: true }]);
   });
 });

@@ -33,7 +33,7 @@ import {
 import { fetchTransactions, type TransactionKind } from "@/services/transactions";
 import { fetchFloorPlans, fetchUnitPlans } from "@/services/project-plans";
 import { MAP_PAGE_SIZE } from "@/lib/constants";
-import { fetchProjectHome, fetchPropertyHome } from "@/services/home";
+import { fetchProjectRail, fetchPropertyRail, type ProjectRail, type PropertyRail } from "@/services/home";
 import { fetchLandmarks, fetchLocalityList, fetchLocalityPhoto, type LocalityListFilters } from "@/services/localities";
 import {
   fetchAssociableProjects,
@@ -184,12 +184,18 @@ export const localityQueries = {
     queryOptions({ queryKey: ["localities", "list", f] as const, queryFn: () => fetchLocalityList(f), staleTime: 5 * 60_000, placeholderData: keepPreviousData }),
 };
 
-/** Home page rails from the Rezide backend (never mocked). */
+/**
+ * Home page rails from the Rezide backend (never mocked), one query per tab: a tab is fetched the
+ * first time it is opened, and switching back to it reuses that copy for the rest of the visit
+ * (no refetch). Reloading the page starts a fresh in-memory cache, so it asks again; the server's
+ * own shared cache keeps that cheap.
+ */
+const HOME_RAIL_CACHE = { staleTime: Infinity, gcTime: Infinity } as const;
 export const homeQueries = {
-  properties: (intent: Intent, city: string, category: PropertyCategory) =>
-    queryOptions({ queryKey: ["home", "properties", intent, city, category] as const, queryFn: () => fetchPropertyHome(intent, city, category), staleTime: CATALOG_STALE }),
-  projects: (city: string, status: ProjectStatus) =>
-    queryOptions({ queryKey: ["home", "projects", city, status] as const, queryFn: () => fetchProjectHome(city, status), staleTime: CATALOG_STALE }),
+  properties: <R extends PropertyRail>(intent: Intent, city: string, category: PropertyCategory, rail: R) =>
+    queryOptions({ queryKey: ["home", "properties", intent, city, category, rail] as const, queryFn: () => fetchPropertyRail(intent, city, category, rail), ...HOME_RAIL_CACHE }),
+  projects: <R extends ProjectRail>(city: string, status: ProjectStatus, rail: R) =>
+    queryOptions({ queryKey: ["home", "projects", city, status, rail] as const, queryFn: () => fetchProjectRail(city, status, rail), ...HOME_RAIL_CACHE }),
 };
 
 /** A project's unit plans (per configuration) and floor plans (per tower). Public backend reads. */
@@ -212,7 +218,7 @@ export const projectQueries = {
   count: (c: ProjectSearchCriteria) =>
     queryOptions({
       queryKey: ["projects", "count", { ...c, page: undefined, perPage: undefined, sort: undefined }] as const,
-      queryFn: () => fetchProjectCount(c),
+      queryFn: ({ signal }) => fetchProjectCount(c, signal),
       staleTime: CATALOG_STALE,
       placeholderData: keepPreviousData,
     }),

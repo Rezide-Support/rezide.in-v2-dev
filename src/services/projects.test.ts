@@ -414,9 +414,11 @@ describe("backend reads", () => {
   });
 
   it("counts a search with the total only: no card price tables (FE-20)", async () => {
-    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 128, data: [row()] });
+    backend.onPost("/Inventory/project/filter/new/count").reply(200, { result_count: 128 });
     await expect(countProjects(defaultProjectCriteria({ status: ["uc"] }))).resolves.toBe(128);
-    expect(JSON.parse(backend.history.post[0].data)).toMatchObject({ page: 1, pageSize: 1 });
+    // The backend's count endpoint, as rezide.in uses: no project rows are fetched for a count.
+    expect(backend.history.post.map((r) => r.url)).toEqual(["/Inventory/project/filter/new/count"]);
+    expect(JSON.parse(backend.history.post[0].data)).toMatchObject({ page: 1, pageSize: 1, project_age: ["Under Construction"] });
     // The cards' price tables (a backend tower scan per project) aren't loaded for a count.
     expect(backend.history.post.some((r) => r.url === "/Inventory/project/ids")).toBe(false);
   });
@@ -429,6 +431,31 @@ describe("backend reads", () => {
     const c = defaultProjectCriteria({ budget: ["value", "ultra-luxury"] });
     await expect(countProjects(c)).resolves.toBe(2);
     await expect(searchProjects(c)).resolves.toMatchObject({ total: 2 });
+  });
+
+  it("counts every budget tier combination from one budget-free download, as the backend's range filters them", async () => {
+    const priced = (id: string, from: number, to: number) => row({ _id: id, sale_range: "x", saleRange: { minimumPriceRange: from, maximumPriceRange: to } });
+    const rows = [
+      priced("val", 5000000, 8000000),
+      priced("prem", 35000000, 45000000),
+      priced("lux", 150000000, 200000000),
+      priced("ultra", 300000000, 400000000),
+      // A sale range without its worded text: the backend's budget filter leaves it out whenever a bound is sent.
+      row({ _id: "unworded", sale_range: "", saleRange: { minimumPriceRange: 40000000, maximumPriceRange: 45000000 } }),
+    ];
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: rows.length, data: rows });
+    const count = (budget: string[]) => countProjects(defaultProjectCriteria({ status: ["uc"], budget }));
+    await expect(count(["premium", "luxury"])).resolves.toBe(2);
+    await expect(count(["value", "premium"])).resolves.toBe(2);
+    await expect(count(["premium", "ultra-luxury"])).resolves.toBe(2);
+    // Value + Ultra Luxury sends no bound at all, so the unworded one counts.
+    await expect(count(["value", "premium", "ultra-luxury"])).resolves.toBe(4);
+    // One download, without a budget, for all four combinations.
+    const downloads = backend.history.post.filter((r) => r.url === "/Inventory/project/filter/new");
+    expect(downloads).toHaveLength(1);
+    const sent = JSON.parse(downloads[0].data);
+    expect(sent).not.toHaveProperty("budget_min");
+    expect(sent).not.toHaveProperty("budget_max");
   });
 
   it("checks separate budget tiers itself", async () => {

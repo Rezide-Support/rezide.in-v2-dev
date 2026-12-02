@@ -197,16 +197,16 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
           <span aria-hidden className="hidden h-6 w-px bg-rez-smoke md:block" />
         </div>
 
-        <nav aria-label="Primary" className="hidden min-w-0 flex-1 justify-center md:flex">
+        <nav aria-label="Primary" className="hidden min-w-0 flex-1 justify-center lg:flex">
           <Suspense fallback={<DesktopNavList pathname="" />}>
             <DesktopNav />
           </Suspense>
         </nav>
 
         {/* Account first in the DOM so phones show it before the menu, as in the design; desktop moves it last. */}
-        <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
           <AccountButton />
-          <div className="max-md:hidden md:order-1">
+          <div className="max-lg:hidden md:order-1">
             <CompareMenu />
           </div>
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -214,10 +214,9 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
               <Button
                 variant="secondary"
                 aria-label="Open menu"
-                className="size-9 px-0 text-[13px] tracking-[0.06em] max-md:border-black max-md:bg-black max-md:text-white max-md:hover:bg-black/85 md:h-9 md:w-auto md:px-4 md:text-xs lg:hidden"
+                className="size-9 border-black bg-black px-0 text-white hover:bg-black/85 lg:hidden"
               >
-                <MenuIcon className="size-[18px] md:hidden" aria-hidden />
-                <span className="hidden md:inline">MENU</span>
+                <MenuIcon className="size-[18px]" aria-hidden />
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[min(340px,100vw)] p-0">
@@ -232,7 +231,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
               </nav>
               {/* Compare sits outside the primary list: the header shows it as a button on wider screens. */}
               {/* Same 4px gap as between the menu items above (the sheet adds 16px between its parts). */}
-              <div className="-mt-3 px-3 md:hidden">
+              <div className="-mt-3 px-3 lg:hidden">
                 <Link
                   href="/compare"
                   onClick={close}

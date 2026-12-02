@@ -63,15 +63,6 @@ export type HomeArea = {
   min?: number;
   max?: number;
 };
-/** `localityCity` is the city the localities are in, for their links. `areas` are only for categories other than homes. */
-export type PropertyHome = {
-  localities: HomeLocality[];
-  localityCity: string;
-  budgets: HomeBudget[];
-  unitTypes: HomeOption[];
-  bhks: HomeOption[];
-  areas: HomeArea[];
-};
 
 type BackendLocality = {
   locality?: string;
@@ -120,6 +111,7 @@ const toLocalities = (data: unknown) =>
     .map(toLocality)
     .filter((l) => l.name);
 
+/** `localityCity` is the city the localities are in, for their links. */
 type Localities = { localities: HomeLocality[]; localityCity: string };
 
 /**
@@ -145,173 +137,171 @@ async function fetchLocalities(city: string, status?: string, property?: "sale" 
   }
 }
 
+/** The Properties home tabs: each one is loaded on its own, only when it is opened. */
+export type PropertyRail = "loc" | "budget" | "type" | "size";
+/** What each Properties tab gets: only the cards that tab shows. `areas` are only for categories other than homes. */
+export type PropertyRailData = {
+  loc: Localities;
+  budget: { budgets: HomeBudget[] };
+  type: { unitTypes: HomeOption[] };
+  size: { bhks: HomeOption[]; areas: HomeArea[] };
+};
+export const PROPERTY_RAILS: readonly PropertyRail[] = ["loc", "budget", "type", "size"];
+
 /**
- * The Properties home rails for buying or renting. The backend's rails only cover homes, apart from
- * budgets, so other categories count their locations, types and sizes from the listings themselves.
+ * Server only: one Properties home tab, straight from the backend (use fetchPropertyRail). The
+ * backend's rails only cover homes, apart from budgets, so other categories count their locations,
+ * types and sizes from the listings themselves.
  */
-/** Server only: the Properties home rails, straight from the backend (use fetchPropertyHome). */
-export async function loadPropertyHome(
+export async function loadPropertyRail<R extends PropertyRail>(
   intent: Intent,
   city: string,
-  category: PropertyCategory = "homes",
-): Promise<PropertyHome> {
+  category: PropertyCategory,
+  rail: R,
+): Promise<PropertyRailData[R]> {
+  return (await loadAnyPropertyRail(intent, city, category, rail)) as PropertyRailData[R];
+}
+
+async function loadAnyPropertyRail(
+  intent: Intent,
+  city: string,
+  category: PropertyCategory,
+  rail: PropertyRail,
+): Promise<PropertyRailData[PropertyRail]> {
   const property = intent === "rent" ? "rent" : "sale";
   const propertyType = PROPERTY_TYPES[category];
   const listing = <T>(subType: string, filters = {}) =>
     api
       .get<T[]>(LISTING_HOME, { params: { property, subType, ...filters } })
       .then((r) => responseArray<T>(r.data));
-  const budgetsFor = () =>
-    listing<BackendBudget>("byBudget", {
-      city: toBackendCity(city),
-      property_type: propertyType,
-    });
 
-  if (category !== "homes") {
-    const criteria = defaultPropertyCriteria({ city, intent, category });
-    const [budgets, groups, facets, areas] = await Promise.all([
-      propertyType ? budgetsFor() : Promise.resolve<BackendBudget[]>([]),
-      fetchPropertyGroups(criteria, "locality"),
-      fetchPropertyFacets(criteria),
-      // Each count is the search its card links to.
-      Promise.all(
-        AREA_BANDS.map((band) =>
-          fetchProperties({
-            ...criteria,
-            areaMin: band.min,
-            areaMax: band.max,
-            perPage: 1,
-          }).then((page) => ({ ...band, count: page.total })),
-        ),
-      ),
-    ]);
-    const localities = [...groups.groups]
-      .sort((a, b) => b.count - a.count)
-      .map((g) => ({
-        name: g.key,
-        image: g.image ?? undefined,
-        forSale: g.count,
-        forRent: g.count,
-        projects: g.projectCount,
-      }));
-    const unitTypes = Object.entries(facets.facets.unitTypes)
-      .sort(([, a], [, b]) => b - a)
-      .map(([label, count]) => ({ label, count, plus: false }));
-    return {
-      localities,
-      localityCity: city,
-      budgets: budgets.map((b) => toBudget(b, b.totalListings)),
-      unitTypes,
-      bhks: [],
-      areas,
-    };
+  if (rail === "budget") {
+    // The API doc has no property_type for industrial, so it gets no budgets (and no call).
+    const budgets = propertyType
+      ? await listing<BackendBudget>("byBudget", { city: toBackendCity(city), property_type: propertyType })
+      : [];
+    return { budgets: budgets.map((b) => toBudget(b, b.totalListings)) };
   }
 
-  const [{ localities, localityCity }, budgets, unitTypes, bhks] =
-    await Promise.all([
-      // fetchLocalities(city),
-      fetchLocalities(city, undefined, property),
-      budgetsFor(),
-      listing<BackendUnitType>("byType"),
-      listing<BackendBhk>("byBhk"),
-    ]);
-  return {
-    localities,
-    localityCity,
-    budgets: budgets.map((b) => toBudget(b, b.totalListings)),
-    unitTypes: unitTypes.map((t) => ({
-      label: (t.unitType ?? "").trim(),
-      ...parseCount(t.totalListings),
-    })),
-    bhks: bhks.map((b) => ({
-      label: (b.bhkType ?? "").trim(),
-      ...parseCount(b.totalListings),
-    })),
-    areas: [],
-  };
+  if (category === "homes") {
+    switch (rail) {
+      case "loc":
+        return fetchLocalities(city, undefined, property);
+      case "type": {
+        const unitTypes = await listing<BackendUnitType>("byType");
+        return { unitTypes: unitTypes.map((t) => ({ label: (t.unitType ?? "").trim(), ...parseCount(t.totalListings) })) };
+      }
+      default: {
+        const bhks = await listing<BackendBhk>("byBhk");
+        return { bhks: bhks.map((b) => ({ label: (b.bhkType ?? "").trim(), ...parseCount(b.totalListings) })), areas: [] };
+      }
+    }
+  }
+
+  const criteria = defaultPropertyCriteria({ city, intent, category });
+  switch (rail) {
+    case "loc": {
+      const groups = await fetchPropertyGroups(criteria, "locality");
+      const localities = [...groups.groups]
+        .sort((a, b) => b.count - a.count)
+        .map((g) => ({ name: g.key, image: g.image ?? undefined, forSale: g.count, forRent: g.count, projects: g.projectCount }));
+      return { localities, localityCity: city };
+    }
+    case "type": {
+      const facets = await fetchPropertyFacets(criteria);
+      const unitTypes = Object.entries(facets.facets.unitTypes)
+        .sort(([, a], [, b]) => b - a)
+        .map(([label, count]) => ({ label, count, plus: false }));
+      return { unitTypes };
+    }
+    default: {
+      // Each count is the search its card links to.
+      const areas = await Promise.all(
+        AREA_BANDS.map((band) =>
+          fetchProperties({ ...criteria, areaMin: band.min, areaMax: band.max, perPage: 1 }).then((page) => ({ ...band, count: page.total })),
+        ),
+      );
+      return { bhks: [], areas };
+    }
+  }
 }
 
 export type HomePossession = HomeCount & { label: string; year?: number };
-export type ProjectHome = {
-  localities: HomeLocality[];
-  localityCity: string;
-  budgets: HomeBudget[];
-  possession: HomePossession[];
-};
 
-/**
- * The Projects home rails for one status. The possession endpoint words its rows
- * per status: possession year (Under Construction), years since completion
- * (Ready to Move) or months since launch (New Launches).
- */
-/** The backend's wording for each tab (the `status` the possession, budget and locality endpoints take). */
+/** The backend's wording for each status (the `status` the possession, budget and locality endpoints take). */
 const POSSESSION_STATUS: Record<ProjectStatus, string> = {
   uc: "Under Construction",
   rtm: "Ready to Move",
   nl: "New Launches",
 };
 
-/** Server only: the Projects home rails, straight from the backend (use fetchProjectHome). */
-export async function loadProjectHome(
+/** The Projects home tabs (Possession/Age/Recency, Budget, Location): each one is loaded on its own. */
+export type ProjectRail = "year" | "budget" | "loc";
+export type ProjectRailData = {
+  year: { possession: HomePossession[] };
+  budget: { budgets: HomeBudget[] };
+  loc: Localities;
+};
+export const PROJECT_RAILS: readonly ProjectRail[] = ["year", "budget", "loc"];
+
+/**
+ * Server only: one Projects home tab, straight from the backend (use fetchProjectRail). Every rail
+ * asks for the open status ("Under Construction", "Ready to Move", "New Launches"), so the Budget and
+ * Location cards count only that status's projects, as the projects page does (count-mismatch report
+ * F1/F2). The possession endpoint words its rows per status: possession year (Under Construction),
+ * years since completion (Ready to Move) or months since launch (New Launches).
+ */
+export async function loadProjectRail<R extends ProjectRail>(
   city: string,
   status: ProjectStatus,
-): Promise<ProjectHome> {
-  // Every rail asks for the open tab ("Under Construction", "Ready to Move", "New Launches"), so the
-  // Budget and Location cards count only that tab's projects, as the projects page does
-  // (count-mismatch report F1/F2). The query key holds the tab, so switching tabs refetches.
+  rail: R,
+): Promise<ProjectRailData[R]> {
   const params = { city: toBackendCity(city), status: POSSESSION_STATUS[status] };
-  const [{ localities, localityCity }, budgets, possession] = await Promise.all(
-    [
-      fetchLocalities(city, POSSESSION_STATUS[status]),
-      api
-        .get<BackendBudget[]>(`${PROJECT_HOME}/budget`, { params })
-        .then((r) => responseArray<BackendBudget>(r.data)),
-      api
-        .get<
-          BackendPossession[]
-        >(`${PROJECT_HOME}/possession`, { params })
-        .then((r) => responseArray<BackendPossession>(r.data)),
-    ],
-  );
-  return {
-    localities,
-    localityCity,
-    budgets: budgets.map((b) => toBudget(b, b.totalProjects)),
-    possession: possession.map((p) => ({
-      label: (p.period ?? "").trim(),
-      year: typeof p.possessionYear === "number" ? p.possessionYear : undefined,
-      ...parseCount(p.totalProjects),
-    })),
-  };
+  let data: ProjectRailData[ProjectRail];
+  if (rail === "loc") {
+    data = await fetchLocalities(city, POSSESSION_STATUS[status]);
+  } else if (rail === "budget") {
+    const { data: rows } = await api.get<BackendBudget[]>(`${PROJECT_HOME}/budget`, { params });
+    data = { budgets: responseArray<BackendBudget>(rows).map((b) => toBudget(b, b.totalProjects)) };
+  } else {
+    const { data: rows } = await api.get<BackendPossession[]>(`${PROJECT_HOME}/possession`, { params });
+    data = {
+      possession: responseArray<BackendPossession>(rows).map((p) => ({
+        label: (p.period ?? "").trim(),
+        year: typeof p.possessionYear === "number" ? p.possessionYear : undefined,
+        ...parseCount(p.totalProjects),
+      })),
+    };
+  }
+  return data as ProjectRailData[R];
 }
 
 /* ---------------- Shared by every visitor ---------------- */
 
 const isServer = typeof window === "undefined";
 /**
- * How long one city's rails are shared. Each Properties home load used to run ~56 backend count
- * queries from the visitor's browser (the Projects home ~45), uncached, for every visitor and city
- * change (API inspection P-03..P-06, J-01..J-03). The counts move slowly; 5 minutes is plenty fresh.
+ * How long one tab's cards are shared on this server. Each tab is cached on its own, so only the
+ * tabs visitors actually open are loaded and kept. The counts move slowly; 5 minutes is plenty fresh.
  */
 const HOME_TTL_MS = 5 * 60_000;
-/** City × purpose × category (and city × tab) entries kept per server process. */
-const homeRails = sharedCache("homeRails.v1", 300);
+/** City × purpose × category × tab (and city × status × tab) entries kept per server process; each is a few KB. */
+const homeRails = sharedCache("homeRails.v2", 1000);
 
 /**
- * The Properties home rails. In the browser they come from this app's server (/api/home/properties),
- * which loads them from the backend once per city, purpose and category every few minutes and
- * shares them with every visitor.
+ * One Properties home tab. In the browser it comes from this app's server (/api/home/properties),
+ * which loads it from the backend once per city, purpose, category and tab every few minutes and
+ * shares it with every visitor.
  */
-export async function fetchPropertyHome(intent: Intent, city: string, category: PropertyCategory = "homes"): Promise<PropertyHome> {
-  if (isServer) return homeRails.get(`properties|${intent}|${city}|${category}`, HOME_TTL_MS, () => loadPropertyHome(intent, city, category));
-  const { data } = await api.get<PropertyHome>("/api/home/properties", { baseURL: "", params: { intent, city, category } });
+export async function fetchPropertyRail<R extends PropertyRail>(intent: Intent, city: string, category: PropertyCategory, rail: R): Promise<PropertyRailData[R]> {
+  if (isServer) return homeRails.get(`properties|${intent}|${city}|${category}|${rail}`, HOME_TTL_MS, () => loadPropertyRail(intent, city, category, rail));
+  const { data } = await api.get<PropertyRailData[R]>("/api/home/properties", { baseURL: "", params: { intent, city, category, rail } });
   return data;
 }
 
-/** The Projects home rails, shared the same way (/api/home/projects). */
-export async function fetchProjectHome(city: string, status: ProjectStatus): Promise<ProjectHome> {
-  if (isServer) return homeRails.get(`projects|${city}|${status}`, HOME_TTL_MS, () => loadProjectHome(city, status));
-  const { data } = await api.get<ProjectHome>("/api/home/projects", { baseURL: "", params: { city, status } });
+/** One Projects home tab, shared the same way (/api/home/projects). */
+export async function fetchProjectRail<R extends ProjectRail>(city: string, status: ProjectStatus, rail: R): Promise<ProjectRailData[R]> {
+  if (isServer) return homeRails.get(`projects|${city}|${status}|${rail}`, HOME_TTL_MS, () => loadProjectRail(city, status, rail));
+  const { data } = await api.get<ProjectRailData[R]>("/api/home/projects", { baseURL: "", params: { city, status, rail } });
   return data;
 }
 

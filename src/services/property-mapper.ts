@@ -124,7 +124,7 @@ export type BackendListing = {
     end_time?: string;
     current_occupation_status?: string;
   };
-  property_details?: { project_name?: string };
+  property_details?: { project_name?: string; unit_no?: unknown; tower?: unknown };
 };
 
 export type BackendListingPage = { data?: BackendListing[]; result_sale?: number; result_rent?: number };
@@ -292,6 +292,24 @@ export function roomsOf(d: NonNullable<BackendListing["listing_details"]>): Room
   return rooms.length ? rooms : undefined;
 }
 
+/** Legacy listing references may contain select-option objects. */
+export function listingEnquiryReference(details: BackendListing["property_details"]): string {
+  const text = (value: unknown): string => {
+    if (typeof value === "string" || typeof value === "number") return String(value).trim();
+    if (value && typeof value === "object") {
+      const option = value as Record<string, unknown>;
+      for (const key of ["label", "value", "name"]) {
+        if (typeof option[key] === "string" || typeof option[key] === "number") {
+          const result = String(option[key]).trim();
+          if (result) return result;
+        }
+      }
+    }
+    return "";
+  };
+  return [[text(details?.tower), text(details?.unit_no)].filter(Boolean).join("-"), text(details?.project_name)].filter(Boolean).join(", ");
+}
+
 export function toProperty(raw: BackendListing): Property {
   const d = raw.listing_details ?? {};
   const c = raw.commercial_details ?? {};
@@ -388,6 +406,8 @@ export function toProperty(raw: BackendListing): Property {
     realtorId: raw.broker_and_agent?.broker_id ?? "",
     realtorFirm: raw.firm_name ?? "",
     realtorFirmId: raw.broker_and_agent?.firm_id,
+    enquiryReference: listingEnquiryReference(raw.property_details) || undefined,
+    visitRules: { dayType: raw.commercial_details?.visit_day, particularDay: raw.commercial_details?.particular_day, startTime: raw.commercial_details?.start_time, endTime: raw.commercial_details?.end_time },
     verification: d.listing_status === "approved" ? "verified" : "pending",
     updatedAt: raw.lastUpdate ?? raw.updatedAt ?? raw.createdAt ?? "",
 

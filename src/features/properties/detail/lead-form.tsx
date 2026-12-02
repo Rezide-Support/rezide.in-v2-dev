@@ -316,10 +316,10 @@ export function LeadForm({ mode, target, recipient, intents = PROPERTY_INTENTS, 
           (submitLabel ?? "Submit")
         )}
       </Button>
-      {/* <p className="text-center text-[11px] leading-snug text-rez-graphite">
+      <p className="text-center text-[11px] leading-snug text-rez-graphite">
         By submitting you agree to be contacted about this request.
         {demo && " Demo mode: nothing is delivered to the realtor or developer."}
-      </p> */}
+      </p>
     </form>
   );
 }

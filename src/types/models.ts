@@ -78,6 +78,9 @@ export interface Property {
   realtorFirmId?: string;
   /** Agent/manager recipient for enquiries; realtorId remains the broker lookup ID. */
   contactPersonId?: string;
+  /** Public listing reference for quick enquiries. */
+  enquiryReference?: string;
+  visitRules?: { dayType?: string; particularDay?: string; startTime?: string; endTime?: string };
   verification: VerificationStatus;
   updatedAt: string;
 

@@ -1,0 +1,89 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import MockAdapter from "axios-mock-adapter";
+import { Activity } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api/client";
+import { useSessionStore } from "@/stores/session";
+import { AuthCard } from "./auth-card";
+
+const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/login",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+}));
+
+/** The login page as Next keeps it: hidden in an Activity, not unmounted, when the visitor moves on. */
+function LoginPage({ visible }: { visible: boolean }) {
+  return (
+    <Activity mode={visible ? "visible" : "hidden"}>
+      <AuthCard mode="signin" audience="customer" onAudienceChange={() => {}} />
+    </Activity>
+  );
+}
+
+describe("login card kept by Next between visits (cacheComponents)", () => {
+  let backend: MockAdapter;
+  beforeEach(() => {
+    backend = new MockAdapter(api);
+    nav.replace.mockReset();
+    useSessionStore.setState({ session: null });
+  });
+  afterEach(() => backend.restore());
+
+  const renderPage = () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const page = render(
+      <QueryClientProvider client={client}>
+        <LoginPage visible />
+      </QueryClientProvider>,
+    );
+    const show = (visible: boolean) =>
+      act(() =>
+        page.rerender(
+          <QueryClientProvider client={client}>
+            <LoginPage visible={visible} />
+          </QueryClientProvider>,
+        ),
+      );
+    return show;
+  };
+
+  const toOtpStep = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByPlaceholderText("10-digit mobile number"), "9820012345");
+    await user.click(screen.getByRole("button", { name: "Send OTP" }));
+    expect(await screen.findByText(/Sent to/)).toBeInTheDocument();
+  };
+
+  it("opens on the sign-in form after signing in, signing out and coming back, not on “Signed in”", async () => {
+    backend.onGet(/\/user\/user\/login\/otp\/mobile\/919820012345/).reply(200, {});
+    backend.onGet(/\/user\/user\/login\/user\/1234/).reply(200, { data: { _id: "u1", firstname: "Asha", phone: "919820012345" } });
+    const user = userEvent.setup();
+    const show = renderPage();
+    await toOtpStep(user);
+    await user.type(screen.getByRole("textbox", { name: /digit code/ }), "1234");
+    await user.click(screen.getByRole("button", { name: /Verify/ }));
+    expect(await screen.findByText(/Signed in\. Taking you to/)).toBeInTheDocument();
+
+    // Off to the account page (the login page is hidden), sign out, then the account icon brings it back.
+    await show(false);
+    act(() => useSessionStore.getState().signOut());
+    await show(true);
+
+    expect(screen.queryByText(/Signed in\. Taking you to/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("10-digit mobile number")).toHaveValue("");
+  });
+
+  it("keeps a sign-in still in progress when the visitor steps away and back", async () => {
+    backend.onGet(/\/user\/user\/login\/otp\/mobile\/919820012345/).reply(200, {});
+    const user = userEvent.setup();
+    const show = renderPage();
+    await toOtpStep(user);
+    await show(false);
+    await show(true);
+    await waitFor(() => expect(screen.getByText(/Sent to/)).toBeVisible());
+  });
+});

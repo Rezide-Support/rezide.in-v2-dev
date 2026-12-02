@@ -110,11 +110,13 @@ export async function fetchProjects(criteria: ProjectSearchCriteria) {
 }
 
 /** How many projects a search would find, for the filter dialogs' live count (FE-20). */
-export async function fetchProjectCount(criteria: ProjectSearchCriteria): Promise<number> {
+export async function fetchProjectCount(criteria: ProjectSearchCriteria, signal?: AbortSignal): Promise<number> {
   if (isServer) return countProjects(criteria);
   const { data } = await api.get<{ total: number }>("/api/projects", {
     baseURL: "",
     params: { ...toParams(serializeProjectCriteria(criteria)), count: "1" },
+    // A count the user has already ticked past is cancelled, so it doesn't hold up the next one.
+    signal,
   });
   return data.total;
 }

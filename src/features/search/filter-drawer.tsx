@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ToggleChip } from "@/components/common/chip";
+import { FilterOptionsDropdown } from "@/components/common/filter-options-dropdown";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Icon } from "@/components/brand/icon";
 import {
@@ -59,60 +58,8 @@ type Group = {
 
 type DropdownOption = { value: number; label: string };
 
-const CLEAR_FILTER_OPTION = "__clear_filter_option__";
-
-function FilterDropdown({
-  ariaLabel,
-  placeholder,
-  value,
-  options,
-  onChange,
-}: {
-  ariaLabel: string;
-  placeholder: string;
-  value?: number;
-  options: DropdownOption[];
-  onChange: (value: number | undefined) => void;
-}) {
-  return (
-    <Select
-      value={value === undefined ? "" : String(value)}
-      onValueChange={(selected) => onChange(selected === CLEAR_FILTER_OPTION ? undefined : Number(selected))}
-    >
-      <SelectTrigger
-        aria-label={ariaLabel}
-        className="h-10 w-full min-w-0 rounded-full border border-rez-smoke bg-white px-[18px] text-left text-sm font-semibold text-black hover:border-black focus-visible:border-rez-mocaccino focus-visible:ring-0 data-[size=default]:h-10"
-      >
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent
-        position="popper"
-        align="start"
-        sideOffset={4}
-        collisionPadding={12}
-        className="z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-0 max-w-[calc(100vw-2rem)] rounded-xl border border-rez-smoke bg-white p-1.5 text-rez-graphite shadow-rez-lg ring-0"
-      >
-        <SelectGroup>
-          <SelectLabel className="px-2.5 py-2 text-sm font-semibold text-black">Select option</SelectLabel>
-          <SelectItem
-            value={CLEAR_FILTER_OPTION}
-            className="min-h-10 cursor-pointer rounded-lg px-2.5 py-2 text-sm whitespace-normal data-highlighted:bg-rez-cloud data-highlighted:text-black"
-          >
-            {placeholder}
-          </SelectItem>
-          {options.map((option) => (
-            <SelectItem
-              key={option.value}
-              value={String(option.value)}
-              className="min-h-10 cursor-pointer rounded-lg px-2.5 py-2 text-sm whitespace-normal data-highlighted:bg-rez-cloud data-highlighted:text-black data-[state=checked]:bg-rez-cloud data-[state=checked]:font-medium data-[state=checked]:text-black"
-            >
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
+function FilterDropdown({ ariaLabel, placeholder, value, options, onChange }: { ariaLabel: string; placeholder: string; value?: number; options: DropdownOption[]; onChange: (value: number | undefined) => void }) {
+  return <FilterOptionsDropdown label={ariaLabel} single selected={[value === undefined ? "" : String(value)]} options={[{ value: "", label: placeholder }, ...options.map(option => ({ value: String(option.value), label: option.label }))]} onToggle={next => onChange(next === "" ? undefined : Number(next))} />;
 }
 
 /** Most locality options the drawer lists; the busiest come first. */
@@ -305,21 +252,7 @@ function AreaFieldset({
   return (
     <fieldset className="border-b border-rez-smoke py-4">
       <legend className="eyebrow float-left mb-2.5 w-full text-black">{label}</legend>
-      <div className="clear-both flex flex-wrap gap-1.5">
-        {areaBandsFor(criteria.category).map((b) => {
-          const on = criteria.areaMin === b.min && criteria.areaMax === b.max;
-          return (
-            <ToggleChip
-            size="xs"
-              key={b.label}
-              pressed={on}
-              onClick={() => update(on ? { areaMin: undefined, areaMax: undefined } : { areaMin: b.min, areaMax: b.max })}
-            >
-              {b.label}
-            </ToggleChip>
-          );
-        })}
-      </div>
+      <div className="clear-both"><FilterOptionsDropdown label={label} options={areaBandsFor(criteria.category).map(b => ({ value: b.label, label: b.label }))} selected={areaBandsFor(criteria.category).filter(b => criteria.areaMin === b.min && criteria.areaMax === b.max).map(b => b.label)} onToggle={value => { const b = areaBandsFor(criteria.category).find(band => band.label === value)!; update(criteria.areaMin === b.min && criteria.areaMax === b.max ? { areaMin: undefined, areaMax: undefined } : { areaMin: b.min, areaMax: b.max }); }} /></div>
     </fieldset>
   );
 }
@@ -335,6 +268,10 @@ export function FilterDrawer({
   onRetryCount,
   onApply,
   prefetchedLocalities = [],
+  onLocalityOpenChange,
+  localitiesLoading,
+  localitiesError,
+  onRetryLocalities,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -346,8 +283,12 @@ export function FilterDrawer({
   onRetryCount?: () => void;
   /** Commit draft selections; closing the sheet alone leaves applied filters unchanged. */
   onApply?: () => void;
-  /** Locality options (the city's localities with listings), shown as plain chips. */
+  /** Locality options (the city's localities with listings), loaded when its dropdown opens. */
   prefetchedLocalities?: string[];
+  onLocalityOpenChange?: (open: boolean) => void;
+  localitiesLoading?: boolean;
+  localitiesError?: boolean;
+  onRetryLocalities?: () => void;
 }) {
   const cat = categoryById(criteria.category);
   const points = BUDGET_POINTS[criteria.intent];
@@ -389,24 +330,9 @@ export function FilterDrawer({
   const groups = criteria.view === "map" ? mapFilterGroups() : filterGroups(criteria, localities);
   const areaLabel = areaGroupLabel(criteria);
   const renderGroup = (g: Group) => (
-    <fieldset key={g.key} className="border-b border-rez-smoke py-4">
-      <legend className="eyebrow float-left mb-2.5 w-full text-black">{g.label}</legend>
-      {g.description && (
-        <p className="clear-both mb-2.5 text-sm text-rez-graphite">{g.description}</p>
-      )}
-      <div className="clear-both flex flex-wrap gap-1.5">
-        {g.options.map((o) => (
-          <ToggleChip
-            size="xs"
-            key={o}
-            pressed={criteria[g.key].includes(o)}
-            onClick={() => toggle(g.key, o)}
-          >
-            {g.format ? g.format(o) : o}
-          </ToggleChip>
-        ))}
-      </div>
-    </fieldset>
+    <div key={g.key} className="border-b border-rez-smoke py-3">
+      <FilterOptionsDropdown label={g.label} description={g.description} selected={criteria[g.key]} options={g.options.map(value => ({ value, label: g.format ? g.format(value) : value }))} onToggle={value => toggle(g.key, value)} onOpenChange={g.key === "localities" ? onLocalityOpenChange : undefined} loading={g.key === "localities" && localitiesLoading} failed={g.key === "localities" && localitiesError} onRetry={onRetryLocalities} />
+    </div>
   );
   const renderBudget = () => {
     const minOptions = isSaleHomes

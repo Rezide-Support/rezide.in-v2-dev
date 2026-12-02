@@ -2,7 +2,7 @@
 
 import { Funnel } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { Icon } from "@/components/brand/icon";
 import { RemovableChip } from "@/components/common/chip";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
@@ -15,7 +15,7 @@ import { useUrlCriteria } from "@/features/search/use-url-criteria";
 import { BUDGET_TIERS, PROJECT_STATUS_LABEL, PROJECT_VIEWS } from "@/lib/constants";
 import { pluralize } from "@/lib/format";
 import { projectQueries } from "@/lib/queries";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useLeadingDebounce } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 import type { ProjectSearchCriteria, ProjectSortKey, ProjectStatus } from "@/types/models";
 import { LocationDialog } from "./location-dialog";
@@ -76,9 +76,6 @@ export function ProjectSearch() {
   // The filter the dialog shows. It outlives openKey, so the dialog keeps its options and count while it closes.
   const [dialogKey, setDialogKey] = useState<FilterKey>("status");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // The Filters drawer's unapplied choices; they reach the search only on "Show N projects".
-  const [drawerDraft, setDrawerDraft] = useState<Partial<ProjectSearchCriteria>>({});
-  const [draft, setDraft] = useState<string[]>([]);
   const [q, setQ] = useState(criteria.q);
   const [lastQ, setLastQ] = useState(criteria.q);
   if (lastQ !== criteria.q) {
@@ -87,36 +84,13 @@ export function ProjectSearch() {
   }
   const inputId = useId();
 
-  // Live counts for the unapplied choices. They ask for the total only, once clicking pauses
-  // (FE-20: every tick used to run a full search, card price tables included). Until the pause
-  // is over, Apply shows it's counting, as while the count loads.
-  const settledDraft = useDebouncedValue(draft, 300);
-  const draftSettling = settledDraft !== draft;
-  const preview = useQuery({
-    ...projectQueries.count({ ...criteria, ...withValues(dialogKey, settledDraft), page: 1 }),
-    enabled: openKey !== null && !draftSettling,
-  });
-
-  // Live count for the Filters drawer's draft.
-  const drawerCriteria: ProjectSearchCriteria = { ...criteria, ...drawerDraft, page: 1 };
-  const settledDrawerDraft = useDebouncedValue(drawerDraft, 300);
-  const drawerSettling = settledDrawerDraft !== drawerDraft;
-  const drawerPreview = useQuery({
-    ...projectQueries.count({ ...criteria, ...settledDrawerDraft, page: 1 }),
-    enabled: drawerOpen && !drawerSettling,
-  });
-  const openDrawer = () => {
-    setDrawerDraft(drawerValues(criteria));
-    setDrawerOpen(true);
-  };
-  const applyDrawer = () => {
-    update(drawerDraft);
+  const openDrawer = () => setDrawerOpen(true);
+  const applyDrawer = (draft: Partial<ProjectSearchCriteria>) => {
+    update(draft);
     setDrawerOpen(false);
   };
-
-  const applyLabel = () => (draftSettling || preview.isFetching || preview.data === undefined ? "Apply" : `Apply (${pluralize(preview.data, "project")})`);
-  // The Apply button spins while the count for the ticked options loads.
-  const countLoading = openKey !== null && (draftSettling || preview.isFetching);
+  // The applied search's total: the dialogs show it, with no request, until a choice changes.
+  const appliedTotal = query.isPlaceholderData ? undefined : query.data?.total;
 
   const keys: FilterKey[] = ["status", "budget", "localities", "localityNames", "views", "years"];
   // The filter buttons. Possession has none, and a home Location card's locality has none (the Location
@@ -156,7 +130,6 @@ export function ProjectSearch() {
                   type="button"
                   aria-haspopup="dialog"
                   onClick={() => {
-                    setDraft(vals);
                     setDialogKey(k);
                     setOpenKey(k);
                   }}
@@ -351,37 +324,159 @@ export function ProjectSearch() {
         </div>
       </div>
 
-      <MultiSelectDialog
-        open={openKey !== null && openKey !== "localities"}
+      <CountedFilterDialog
+        filterKey={dialogKey}
+        open={openKey !== null}
         onOpenChange={(o) => !o && setOpenKey(null)}
-        title={LABELS[dialogKey]}
-        groups={dialogKey === "localities" ? [] : groupsFor(dialogKey)}
-        selected={valuesOf(criteria, dialogKey)}
-        onDraftChange={setDraft}
+        criteria={criteria}
+        appliedTotal={appliedTotal}
         onApply={(values) => update(withValues(dialogKey, values))}
-        applyLabel={applyLabel}
-        countLoading={countLoading}
       />
-      <ProjectFilterDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        criteria={drawerCriteria}
-        update={(patch) => setDrawerDraft((d) => ({ ...d, ...patch }))}
-        total={drawerPreview.data}
-        pending={drawerSettling || drawerPreview.isFetching}
-        onApply={applyDrawer}
-      />
-      {/* Location works as on rezide.in: region tabs, localities loaded from the backend as the list scrolls. */}
-      <LocationDialog
-        open={openKey === "localities"}
-        onOpenChange={(o) => !o && setOpenKey(null)}
-        city={criteria.city}
-        selected={criteria.localities}
-        onDraftChange={setDraft}
-        onApply={(values) => update({ localities: values })}
-        applyLabel={applyLabel}
-        countLoading={countLoading}
-      />
+      <CountedFilterDrawer open={drawerOpen} onOpenChange={setDrawerOpen} criteria={criteria} appliedTotal={appliedTotal} onApply={applyDrawer} />
     </div>
+  );
+}
+
+/* ---------------- Live counts for unapplied choices ---------------- */
+
+/**
+ * Ticks closer together than this are one burst. The first tick after a pause is counted at once
+ * (as rezide.in, which asks on every change); the rest of a burst is counted once it pauses.
+ */
+const COUNT_DELAY_MS = 150;
+
+const sorted = (values: string[]) => [...values].sort();
+const sameValues = (a: string[], b: string[]) => a.length === b.length && sorted(a).every((v, i) => v === sorted(b)[i]);
+
+/** `undefined` survives the round trip through JSON as `null` (a cleared area must still clear it). */
+const toKey = (patch: Partial<ProjectSearchCriteria> | null) => JSON.stringify(patch, (_, v: unknown) => (v === undefined ? null : v));
+const fromKey = (key: string): Partial<ProjectSearchCriteria> | null => {
+  const parsed = JSON.parse(key) as Record<string, unknown> | null;
+  return parsed && Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, v === null ? undefined : v]));
+};
+
+/**
+ * "Apply (N projects)" for a dialog's unapplied choice (FE-20).
+ * - `patch` null means the choice is still the applied one: its total is already known, so no request.
+ * - A single tick is counted at once; a quick run of ticks is counted when it pauses (useLeadingDebounce).
+ * - A count the user has ticked past is cancelled (the query's abort signal), so it can't delay the next.
+ * - Counts are cached (projectQueries.count): a choice counted in the last minute shows at once, with no request.
+ * It lives in the dialog's wrapper, not the page: a tick re-renders the dialog, never the result cards.
+ */
+function useDraftCount(criteria: ProjectSearchCriteria, patch: Partial<ProjectSearchCriteria> | null, open: boolean, appliedTotal: number | undefined) {
+  const key = toKey(patch);
+  const settledKey = useLeadingDebounce(key, COUNT_DELAY_MS);
+  const settling = settledKey !== key;
+  const settled = useMemo(() => fromKey(settledKey), [settledKey]);
+  const current = useMemo(() => fromKey(key), [key]);
+  const unchanged = patch === null && appliedTotal !== undefined;
+  // Only reads the cache: the count of the choice as ticked, if it was counted in the last minute.
+  const cached = useQuery({ ...projectQueries.count({ ...criteria, ...current, page: 1 }), placeholderData: undefined, enabled: false });
+  const preview = useQuery({
+    ...projectQueries.count({ ...criteria, ...settled, page: 1 }),
+    enabled: open && !settling && !unchanged,
+  });
+  if (unchanged) return { total: appliedTotal, loading: false };
+  if (cached.data !== undefined && !cached.isStale) return { total: cached.data, loading: false };
+  const loading = settling || preview.isFetching;
+  return { total: loading ? undefined : preview.data, loading };
+}
+
+/** Status, Budget and Views (MultiSelectDialog) or Location (LocationDialog), with the live count. */
+function CountedFilterDialog({
+  filterKey,
+  open,
+  onOpenChange,
+  criteria,
+  appliedTotal,
+  onApply,
+}: {
+  filterKey: FilterKey;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  criteria: ProjectSearchCriteria;
+  appliedTotal: number | undefined;
+  onApply: (values: string[]) => void;
+}) {
+  const selected = valuesOf(criteria, filterKey);
+  const [draft, setDraft] = useState<string[]>(selected);
+  // Each opening starts from the applied choice, as the dialogs' own drafts do.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDraft(selected);
+  }
+  const patch = sameValues(draft, selected) ? null : withValues(filterKey, sorted(draft));
+  const { total, loading } = useDraftCount(criteria, patch, open, appliedTotal);
+  const applyLabel = () => (total === undefined ? "Apply" : `Apply (${pluralize(total, "project")})`);
+
+  if (filterKey === "localities") {
+    return (
+      // Location works as on rezide.in: region tabs, localities loaded from the backend as the list scrolls.
+      <LocationDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        city={criteria.city}
+        selected={selected}
+        onDraftChange={setDraft}
+        onApply={onApply}
+        applyLabel={applyLabel}
+        countLoading={open && loading}
+      />
+    );
+  }
+  return (
+    <MultiSelectDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={LABELS[filterKey]}
+      groups={groupsFor(filterKey)}
+      selected={selected}
+      onDraftChange={setDraft}
+      onApply={onApply}
+      applyLabel={applyLabel}
+      countLoading={open && loading}
+    />
+  );
+}
+
+/** Arrays sorted, so the same choices made in another order share one count. */
+const normalDrawer = (d: Partial<ProjectSearchCriteria>): Partial<ProjectSearchCriteria> =>
+  Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Array.isArray(v) ? sorted(v.map(String)) : v]));
+
+/** The Filters drawer, with its draft and live count kept here rather than in the page. */
+function CountedFilterDrawer({
+  open,
+  onOpenChange,
+  criteria,
+  appliedTotal,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  criteria: ProjectSearchCriteria;
+  appliedTotal: number | undefined;
+  onApply: (draft: Partial<ProjectSearchCriteria>) => void;
+}) {
+  // The drawer's unapplied choices; they reach the search only on "Show N projects".
+  const [draft, setDraft] = useState<Partial<ProjectSearchCriteria>>(() => drawerValues(criteria));
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDraft(drawerValues(criteria));
+  }
+  const normal = normalDrawer({ ...drawerValues(criteria), ...draft });
+  const patch = toKey(normal) === toKey(normalDrawer(drawerValues(criteria))) ? null : normal;
+  const { total, loading } = useDraftCount(criteria, patch, open, appliedTotal);
+  return (
+    <ProjectFilterDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      criteria={{ ...criteria, ...draft, page: 1 }}
+      update={(p) => setDraft((d) => ({ ...d, ...p }))}
+      total={total}
+      pending={loading}
+      onApply={() => onApply(draft)}
+    />
   );
 }
