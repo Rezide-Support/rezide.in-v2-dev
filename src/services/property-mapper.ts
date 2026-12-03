@@ -227,10 +227,13 @@ const gallerySlidesOf = (items: unknown): PropertyPhoto[] =>
     return [{ url, label: typeof item?.label === "string" ? item.label : "" }];
   });
 
-/** The photos rezide.in shows for a listing: its own, else the project's sample flats, else project photos. */
-/** A listing's own photos that aren't property photos: its cover when there's nothing better. */
-const coverFallbackOf = (raw: BackendListing): string[] => [...gallerySlidesOf(raw.images?.amenities), ...gallerySlidesOf(raw.images?.plans)].map(photo => photo.url);
+/** A listing's plans: its card's cover when it has no photo at all (the page shows them under Plans). */
+const coverFallbackOf = (raw: BackendListing): string[] => gallerySlidesOf(raw.images?.plans).map(photo => photo.url);
 
+/**
+ * The photos rezide.in shows for a listing: its own, else the project's sample flats, else project
+ * photos, else the listing's own amenity photos.
+ */
 function photosOf(raw: BackendListing): PropertyPhoto[] {
   const own = gallerySlidesOf(raw.images?.apartment);
   if (own.length) return own;
@@ -239,7 +242,9 @@ function photosOf(raw: BackendListing): PropertyPhoto[] {
   const media = project && typeof project === "object" ? project.media : undefined;
   const flats = gallerySlidesOf(media?.sample_flats);
   if (flats.length) return flats;
-  return gallerySlidesOf(media?.images);
+  const projectPhotos = gallerySlidesOf(media?.images);
+  if (projectPhotos.length) return projectPhotos;
+  return gallerySlidesOf(raw.images?.amenities);
 }
 
 function visitTime(value: string | undefined): string | undefined {
@@ -397,11 +402,11 @@ export function toProperty(raw: BackendListing): Property {
     specs,
     amenities: strings(raw.apartmentAmenities),
     description: "",
-    // With no property or project photo, the listing's own amenity photos, then its plans, before the placeholder.
+    // With no photo at all, the card shows the listing's plans rather than the placeholder.
     images: photos.length ? photos.map(photo => photo.url) : coverFallbackOf(raw).length ? coverFallbackOf(raw) : [PLACEHOLDER_IMAGE],
     galleryPhotos: photos,
     propertyPhotos: propertyPhotosOf(raw.images?.apartment),
-    photoSource: urls(raw.images?.apartment).length ? "listing" : urls(project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : "placeholder",
+    photoSource: urls(raw.images?.apartment).length ? "listing" : urls(project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : urls(raw.images?.amenities).length ? "listing" : "placeholder",
     availability: named(c.availablility_status) || undefined,
     availabilityId: namedId(c.availablility_status),
     locationLabel: d.listing_location?.trim() || [projectAddress?.locality, projectAddress?.sub_region].filter(Boolean).join(", ") || undefined,

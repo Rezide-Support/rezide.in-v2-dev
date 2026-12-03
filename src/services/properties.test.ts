@@ -717,3 +717,25 @@ it("handles a missing unit record without failing the listing or its room dimens
  expect(property.id).toBe("67f0e8445817e6ef8d80f822");
  expect(property.rooms).toBeUndefined();
 });
+
+describe("a listing's photos when it has no property or project photo", () => {
+  const raw = (images: BackendListing["images"]) => ({ _id: "6a71af2fc10fc23af92dcfe7", images: { apartment: [], ...images } }) as BackendListing;
+
+  it("shows its own amenity photos as its photos, card and page alike; plans stay under Plans", () => {
+    const p = toProperty(raw({ amenities: [{ url: "amen1" }], plans: [{ url: "plan1" }] }));
+    expect(p.photoSource).toBe("listing");
+    expect(p.images).toEqual([expect.stringContaining("amen1")]);
+    expect(p.galleryPhotos?.map(photo => photo.url)).toEqual([expect.stringContaining("amen1")]);
+  });
+
+  it("puts its plan on the card rather than the placeholder, and leaves the page's Photos empty", () => {
+    const p = toProperty(raw({ plans: [{ url: "plan2" }] }));
+    expect(p.photoSource).toBe("placeholder");
+    expect(p.images).toEqual([expect.stringContaining("plan2")]);
+    expect(p.galleryPhotos).toEqual([]);
+  });
+
+  it("shows the placeholder when it has no image at all", () => {
+    expect(toProperty(raw({})).images).toEqual([PLACEHOLDER_IMAGE]);
+  });
+});

@@ -140,7 +140,8 @@ export type ServiceListingDetail = ServiceListingCard & {
   keyFeatures: string[];
   apartmentAmenities: string[];
   furnishingAmenities: string[];
-  gallery: { apartment: Media[]; exteriorDay: Media[]; exteriorNight: Media[]; plans: Media[] };
+  /** `amenities`: the listing's own amenity photos (older services don't send it). */
+  gallery: { apartment: Media[]; amenities?: Media[]; exteriorDay: Media[]; exteriorNight: Media[]; plans: Media[] };
   videoKey: string | null;
   vrTourUrl: string | null;
   details: {
@@ -534,7 +535,7 @@ export function toListingDetailRecord(d: ServiceListingDetail): BackendListing {
     key_features: d.keyFeatures,
     apartmentAmenities: d.apartmentAmenities,
     furnishingAmenities: d.furnishingAmenities,
-    images: { apartment: mediaItems(d.gallery.apartment), plans: mediaItems(d.gallery.plans), ext_view_day: mediaItems(d.gallery.exteriorDay) },
+    images: { apartment: mediaItems(d.gallery.apartment), amenities: mediaItems(d.gallery.amenities ?? []), plans: mediaItems(d.gallery.plans), ext_view_day: mediaItems(d.gallery.exteriorDay) },
     listing_address: { ...base.listing_address, region: u(d.details.region) },
     listing_details: {
       ...base.listing_details,
