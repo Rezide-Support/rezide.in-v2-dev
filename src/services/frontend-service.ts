@@ -2,7 +2,8 @@ import axios from "axios";
 import { ApiError } from "@/lib/api/client";
 import { uploadUrl } from "@/lib/api/origins";
 import { capPageSizeIn } from "@/lib/api/page-size";
-import type { Paginated, Project, ProjectConfiguration, ProjectSearchCriteria, Property, PropertySearchCriteria } from "@/types/models";
+import type { Intent, Paginated, Project, ProjectConfiguration, ProjectSearchCriteria, Property, PropertySearchCriteria } from "@/types/models";
+import { toBackendCity } from "./locations";
 import { toProject, withProjectDetail, type BackendProjectDetail, type BackendProjectRow, type ProjectCityOf } from "./project-mapper";
 import { cdnImage, toListingFilters, toProperty, type BackendListing } from "./property-mapper";
 
@@ -494,6 +495,19 @@ export async function serviceCountListings(c: PropertySearchCriteria, projectNam
   const { data } = await frontendService.get<{ total?: number }>("/v2/customers/listings", { params: { ...listingSearchParams({ ...c, page: 1 }, projectNames), countOnly: true } });
   if (!Number.isSafeInteger(data?.total)) throw new ApiError("The listings service returned an invalid result count.", 502);
   return data.total as number;
+}
+
+/** A home-page rail card from the service: `total` is its link's list total, `count`/`plus` as the card shows it. */
+export type ServiceRailCard = { label: string; total: number; count: number; plus: boolean; min?: number; max?: number; image?: string };
+export type ServiceListingRail = "budget" | "type" | "bhk" | "area" | "locality";
+
+/** One home-page rail tab: every card counted in one service request (one aggregation), as its list counts it. */
+export async function serviceListingRail(intent: Intent, city: string, category: PropertySearchCriteria["category"], rail: ServiceListingRail): Promise<ServiceRailCard[]> {
+  const { data } = await frontendService.get<{ cards?: ServiceRailCard[] }>("/v2/customers/listings/rails", {
+    params: { city: toBackendCity(city), purpose: intent === "rent" ? "rent" : "sale", category: CATEGORY[category], rail },
+  });
+  if (!Array.isArray(data?.cards)) throw new ApiError("The listings service returned no rail cards.", 502);
+  return data.cards;
 }
 
 /** Other units like this one: same project (by name, then id), BHK and purpose. */

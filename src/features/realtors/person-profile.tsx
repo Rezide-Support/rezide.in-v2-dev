@@ -14,6 +14,7 @@ import Link from "next/link";
 import { CoverImage } from "@/components/common/cover-image";
 import { DirectoryRequestError, directoryQueries } from "@/services/realtor-directory";
 import type { DirectoryPersonDetail } from "./directory-model";
+import type { ListingRealtor } from "@/types/models";
 import { directoryFirmHref, directoryPersonHref } from "./directory-model";
 import { DirectoryPhoto } from "./directory-cards";
 import { DirectoryLeadForm } from "./directory-forms";
@@ -163,9 +164,15 @@ function PersonListingCarousel({ personId, firstName, purpose }: { personId: str
   </section>;
 }
 
-function PopupProfile({ lookupId, purpose }: { lookupId: string; purpose: "sale" | "rent" }) {
-  const query = useQuery(directoryQueries.person(lookupId));
-  const person = query.data;
+/** What a listing already carries about its realtor: enough for the popup without looking them up. */
+export type KnownRealtor = { profile: ListingRealtor; firmName: string; firmId?: string };
+type PopupPerson = Pick<DirectoryPersonDetail, "id" | "name" | "firstName" | "photo" | "firmName" | "maskedPhone" | "since" | "languages">;
+
+function PopupProfile({ lookupId, purpose, known }: { lookupId: string; purpose: "sale" | "rent"; known?: KnownRealtor }) {
+  const query = useQuery({ ...directoryQueries.person(lookupId), enabled: !known && BACKEND_ID_PATTERN.test(lookupId) });
+  const person: PopupPerson | undefined = known
+    ? { id: lookupId, ...known.profile, firmName: known.firmName }
+    : query.data;
   if (!person) return <PersonFeedback lookupId={lookupId} popup />;
   return <div className="flex min-w-0 flex-col">
     <div className="flex items-center gap-4 rounded-[12px] border border-rez-smoke bg-white p-3 shadow-md">
@@ -187,8 +194,11 @@ function PopupProfile({ lookupId, purpose }: { lookupId: string; purpose: "sale"
   </div>;
 }
 
-/** Queries mount only after opening; listing mode is passed from the card, not inferred from a URL. */
-export function RealtorProfilePopup({ lookupId, purpose, label }: { lookupId: string; purpose: "sale" | "rent"; label: string }) {
+/**
+ * Queries mount only after opening; listing mode is passed from the card, not inferred from a URL.
+ * With `known` (the listing came with its realtor) the realtor isn't looked up at all.
+ */
+export function RealtorProfilePopup({ lookupId, purpose, label, known }: { lookupId: string; purpose: "sale" | "rent"; label: string; known?: KnownRealtor }) {
   const [open, setOpen] = useState(false);
   if (!BACKEND_ID_PATTERN.test(lookupId)) return <span>{label || "Not provided"}</span>;
   return <Dialog open={open} onOpenChange={setOpen}>
@@ -196,7 +206,7 @@ export function RealtorProfilePopup({ lookupId, purpose, label }: { lookupId: st
     <DialogContent showCloseButton={false} className="block w-full max-w-[calc(100%-2rem)] gap-0 rounded-[8px] bg-white px-6 pt-10 pb-14 sm:max-w-[400px]">
       <DialogClose className="absolute top-4 right-4 flex size-6 items-center justify-center rounded-full text-black hover:bg-rez-cloud" aria-label="Close"><X className="size-4" /></DialogClose>
       <DialogHeader className="sr-only"><DialogTitle>Realtor profile</DialogTitle><DialogDescription>Realtor information and {purpose === "rent" ? "rental" : "sale"} listings.</DialogDescription></DialogHeader>
-      {open && <PopupProfile lookupId={lookupId} purpose={purpose} />}
+      {open && <PopupProfile lookupId={lookupId} purpose={purpose} known={known} />}
     </DialogContent>
   </Dialog>;
 }

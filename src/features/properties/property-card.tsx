@@ -19,7 +19,7 @@ import { ShareButton } from "./share-button";
 import { BrochureButton } from "./detail/brochure-button";
 import { LeadDialog } from "./detail/lead-dialog";
 import { PROPERTY_INTENTS } from "./detail/lead-form";
-import { RealtorProfilePopup } from "@/features/realtors/person-profile";
+import { RealtorProfilePopup, type KnownRealtor } from "@/features/realtors/person-profile";
 import { ViewedEye } from "./detail/record-view";
 import { directoryQueries } from "@/services/realtor-directory";
 import { useNearViewport } from "@/lib/use-near-viewport";
@@ -73,17 +73,20 @@ function PropertyCardRealtorFooter({ property: p, path, realListing, canContact 
   // renders up to 200 cards in one rail). A realtor already loaded for another card shows at once.
   const footer = useRef<HTMLDivElement>(null);
   const near = useNearViewport(footer);
+  // A listing from the frontend service already carries its realtor: nothing to look up.
+  const known: KnownRealtor | undefined = p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined;
   const person = directoryQueries.person(p.realtorId);
-  const query = useQuery({ ...person, enabled: near && person.enabled !== false });
-  const realtorName = query.data?.name || (query.isError ? "Realtor details unavailable" : "Listing Realtor");
-  const firmName = query.data?.firmName || p.realtorFirm || "Firm not provided";
+  const query = useQuery({ ...person, enabled: !known && near && person.enabled !== false });
+  const realtorName = known?.profile.name || query.data?.name || (query.isError ? "Realtor details unavailable" : "Listing Realtor");
+  const firmName = (known ? p.realtorFirm : query.data?.firmName || p.realtorFirm) || "Firm not provided";
+  const photo = known ? known.profile.photo : query.data?.photo;
 
   return <div ref={footer} className="mt-auto flex items-center justify-between gap-3 border-t border-rez-smoke bg-white px-3 py-3">
     <div className="flex min-w-0 items-center gap-2.5">
-      <RealtorAvatar name={realtorName} photo={query.data?.photo} />
+      <RealtorAvatar name={realtorName} photo={photo} />
       <div className="min-w-0">
-        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} /></p>
-        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} /></p>
+        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} known={known} /></p>
+        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} /></p>
       </div>
     </div>
     {/* Signed-out visitors sign in first, then come back here with this card's form open. */}
@@ -134,7 +137,7 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
         <dl className="grid grid-cols-4 rounded-md bg-[#F3F4F6] py-2">
           {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{feature.value}</dd></div>)}
         </dl>
-        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} /></p></div></div>}
+        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
       </div>
       {!row && <PropertyCardRealtorFooter property={p} path={path} realListing={realListing} canContact={canContact} />}
     </div>

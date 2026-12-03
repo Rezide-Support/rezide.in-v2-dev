@@ -1,6 +1,6 @@
 import { responseArray } from "@/lib/arrays";
 import { sharedCache } from "@/lib/shared-cache";
-import { ApiError, api } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import { defaultPropertyCriteria } from "@/features/search/criteria";
 import { AREA_BANDS } from "@/lib/constants";
 import type { Intent, ProjectStatus, PropertyCategory } from "@/types/models";
@@ -11,6 +11,7 @@ import {
   fetchPropertyGroups,
 } from "./properties";
 import { cdnImage } from "./property-mapper";
+import { serviceListingRail, usesFrontendService, type ServiceListingRail } from "./frontend-service";
 
 /*
  * Home page rails from the Rezide backend (public reads, never mocked). Budget,
@@ -21,9 +22,6 @@ import { cdnImage } from "./property-mapper";
 
 const PROJECT_HOME = "/inventory/project/home-page";
 const LISTING_HOME = "/inventory/listing/home-page";
-
-/** The city of the old popular-localities endpoint, used until the per-city one is deployed. */
-const POPULAR_LOCALITIES_CITY = "Mumbai";
 
 /** The backend's property_type for a category. Its API doc has no type for industrial. */
 const PROPERTY_TYPES: Partial<Record<PropertyCategory, string>> = {
@@ -50,6 +48,8 @@ export type HomeLocality = {
   forSale: number;
   forRent: number;
   projects: number;
+  /** The listing count as its card shows it, when the source words it (the listings service). */
+  shown?: HomeCount;
 };
 export type HomeBudget = HomeCount & {
   label: string;
@@ -57,12 +57,20 @@ export type HomeBudget = HomeCount & {
   max?: number;
 };
 export type HomeOption = HomeCount & { label: string };
-export type HomeArea = {
+export type HomeArea = HomeCount & {
   label: string;
-  count: number;
   min?: number;
   max?: number;
 };
+
+/**
+ * A listing count as a card shows it, worded as the project cards are: above 115 the card shows 15
+ * fewer with a "+", so it never promises more than its list; above 10 it carries a "+".
+ */
+export function shownCount(total: number): HomeCount {
+  const count = total > 115 ? total - 15 : total;
+  return { count, plus: count > 10 };
+}
 
 type BackendLocality = {
   locality?: string;
@@ -115,26 +123,15 @@ const toLocalities = (data: unknown) =>
 type Localities = { localities: HomeLocality[]; localityCity: string };
 
 /**
- * A city's top localities. A 404 means the per-city endpoint isn't deployed, so this falls back.
+ * A city's top localities. Never another city's: the old fallback to Mumbai's popular localities
+ * (when this endpoint answered 404) showed Mumbai's cards under any city's heading.
  */
-// async function fetchLocalities(city: string, status?: string): Promise<Localities> {
 async function fetchLocalities(city: string, status?: string, property?: "sale" | "rent"): Promise<Localities> {
-  try {
-    const { data } = await api.get(`${PROJECT_HOME}/locality/city`, {
-      // The Projects home sends its tab, so each tab counts only its own projects (count-mismatch report F2).
-      // params: { city: toBackendCity(city), ...(status ? { status } : {}) },
-      params: { city: toBackendCity(city), ...(status ? { status } : {}), ...(property ? { property } : {}) },
-
-    });
-    return { localities: toLocalities(data), localityCity: city };
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 404)) throw error;
-    const { data } = await api.get(`${PROJECT_HOME}/locality`);
-    return {
-      localities: toLocalities(data),
-      localityCity: POPULAR_LOCALITIES_CITY,
-    };
-  }
+  const { data } = await api.get(`${PROJECT_HOME}/locality/city`, {
+    // The Projects home sends its tab, so each tab counts only its own projects (count-mismatch report F2).
+    params: { city: toBackendCity(city), ...(status ? { status } : {}), ...(property ? { property } : {}) },
+  });
+  return { localities: toLocalities(data), localityCity: city };
 }
 
 /** The Properties home tabs: each one is loaded on its own, only when it is opened. */
@@ -162,12 +159,45 @@ export async function loadPropertyRail<R extends PropertyRail>(
   return (await loadAnyPropertyRail(intent, city, category, rail)) as PropertyRailData[R];
 }
 
+/**
+ * One tab from the listings service, which also serves the lists the cards open: each card is
+ * counted with its list's own filter, every card of the tab in one request (one aggregation). Homes'
+ * Location tab stays on the backend's locality endpoint (its cards carry the localities' photos).
+ */
+async function loadServicePropertyRail(intent: Intent, city: string, category: PropertyCategory, rail: PropertyRail): Promise<PropertyRailData[PropertyRail]> {
+  const cards = (name: ServiceListingRail) => serviceListingRail(intent, city, category, name);
+  switch (rail) {
+    case "loc": {
+      if (category === "homes") return fetchLocalities(city, undefined, intent === "rent" ? "rent" : "sale");
+      const localities = (await cards("locality")).map((c) => ({
+        name: c.label,
+        image: c.image ? cdnImage(c.image) : undefined,
+        forSale: c.total,
+        forRent: c.total,
+        projects: 0,
+        shown: { count: c.count, plus: c.plus },
+      }));
+      return { localities, localityCity: city };
+    }
+    case "budget":
+      return { budgets: (await cards("budget")).map((c) => ({ label: c.label, min: c.min || undefined, max: c.max ?? undefined, count: c.count, plus: c.plus })) };
+    case "type":
+      return { unitTypes: (await cards("type")).map((c) => ({ label: c.label, count: c.count, plus: c.plus })) };
+    default:
+      return category === "homes"
+        ? { bhks: (await cards("bhk")).map((c) => ({ label: c.label, count: c.count, plus: c.plus })), areas: [] }
+        : { bhks: [], areas: (await cards("area")).map((c) => ({ label: c.label, min: c.min, max: c.max, count: c.count, plus: c.plus })) };
+  }
+}
+
 async function loadAnyPropertyRail(
   intent: Intent,
   city: string,
   category: PropertyCategory,
   rail: PropertyRail,
 ): Promise<PropertyRailData[PropertyRail]> {
+  // The lists come from the listings service when it is on, so the cards must too.
+  if (usesFrontendService("listings")) return loadServicePropertyRail(intent, city, category, rail);
   const property = intent === "rent" ? "rent" : "sale";
   const propertyType = PROPERTY_TYPES[category];
   const listing = <T>(subType: string, filters = {}) =>
@@ -218,7 +248,7 @@ async function loadAnyPropertyRail(
       // Each count is the search its card links to.
       const areas = await Promise.all(
         AREA_BANDS.map((band) =>
-          fetchProperties({ ...criteria, areaMin: band.min, areaMax: band.max, perPage: 1 }).then((page) => ({ ...band, count: page.total })),
+          fetchProperties({ ...criteria, areaMin: band.min, areaMax: band.max, perPage: 1 }).then((page) => ({ ...band, ...shownCount(page.total) })),
         ),
       );
       return { bhks: [], areas };

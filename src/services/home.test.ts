@@ -1,8 +1,9 @@
 import MockAdapter from "axios-mock-adapter";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countLabel } from "@/features/home/rails";
 import { api } from "@/lib/api/client";
-import { loadProjectRail, loadPropertyRail, parseCount, toLocality } from "@/services/home";
+import { frontendService } from "@/services/frontend-service";
+import { loadProjectRail, loadPropertyRail, parseCount, shownCount, toLocality } from "@/services/home";
 
 /* The Rezide backend's home-page endpoints, answered by a test double. Shapes follow live responses. */
 
@@ -116,18 +117,18 @@ describe("home rails", () => {
     await expect(loadProjectRail("Nowhere", "nl", "loc")).resolves.toEqual({ localities: [], localityCity: "Nowhere" });
   });
 
-  it("falls back to the popular localities until the per-city endpoint is deployed", async () => {
+  it("never shows another city's localities: a failed per-city call is an error, not Mumbai's cards", async () => {
     backend.reset();
     backend.onGet("/inventory/project/home-page/locality/city").reply(404);
     backend.onGet("/inventory/project/home-page/locality").reply(200, localities);
-    await expect(loadProjectRail("Pune", "nl", "loc")).resolves.toMatchObject({ localities: [{ name: "Lower Parel" }], localityCity: "Mumbai" });
+    await expect(loadProjectRail("Pune", "nl", "loc")).rejects.toBeTruthy();
+    expect(backend.history.get.map((r) => r.url)).toEqual(["/inventory/project/home-page/locality/city"]);
   });
 
-  it("copes with the old endpoint's object when it has no data", async () => {
+  it("copes with an answer that has no rows", async () => {
     backend.reset();
-    backend.onGet("/inventory/project/home-page/locality/city").reply(404);
-    backend.onGet("/inventory/project/home-page/locality").reply(200, { message: "none" });
-    await expect(loadProjectRail("Pune", "nl", "loc")).resolves.toMatchObject({ localities: [] });
+    backend.onGet("/inventory/project/home-page/locality/city").reply(200, { message: "none" });
+    await expect(loadProjectRail("Pune", "nl", "loc")).resolves.toEqual({ localities: [], localityCity: "Pune" });
   });
 
   describe("other categories", () => {
@@ -195,5 +196,80 @@ describe("home rails", () => {
       .onGet("/inventory/project/home-page/possession", { params: { city: "Mumbai", status: "New Launches" } })
       .reply(200, [{ period: "Launched 1-3 Months ago", startMonth: 1, endMonth: 3, totalProjects: "25+ projects" }]);
     expect((await loadProjectRail("Mumbai", "nl", "year")).possession).toEqual([{ label: "Launched 1-3 Months ago", year: undefined, count: 25, plus: true }]);
+  });
+});
+
+describe("home rails from the listings service (the lists' own source)", () => {
+  let service: MockAdapter;
+  let backend: MockAdapter;
+  beforeEach(() => {
+    vi.stubEnv("FRONTEND_SERVICE_URL", "http://service.test");
+    vi.stubEnv("FRONTEND_SERVICE_ROUTES", "");
+    service = new MockAdapter(frontendService);
+    backend = new MockAdapter(api);
+  });
+  afterEach(() => {
+    service.restore();
+    backend.restore();
+    vi.unstubAllEnvs();
+  });
+
+  const card = (label: string, total: number, extra: Record<string, unknown> = {}) => ({ label, total, ...shownCount(total), ...extra });
+
+  it("asks one request per tab, with the city, purpose and category, and keeps the service's wording", async () => {
+    service.onGet("/v2/customers/listings/rails").reply((config) => {
+      const { rail } = config.params;
+      if (rail === "type") return [200, { cards: [card("Apartment", 758), card("Villa", 0)] }];
+      if (rail === "bhk") return [200, { cards: [card("5+ BHK", 24)] }];
+      if (rail === "budget") return [200, { cards: [card("Under 50 Lacs", 0, { min: 0, max: 5_000_000 }), card("Above 10 Cr", 208, { min: 100_000_000 })] }];
+      if (rail === "area") return [200, { cards: [card("Above 10,000 sq ft", 3, { min: 10_000 })] }];
+      return [200, { cards: [card("BKC", 130, { image: "bkc.jpeg" })] }];
+    });
+
+    expect(await loadPropertyRail("buy", "Pune", "homes", "type")).toEqual({ unitTypes: [{ label: "Apartment", count: 743, plus: true }, { label: "Villa", count: 0, plus: false }] });
+    expect(await loadPropertyRail("buy", "Pune", "homes", "size")).toEqual({ bhks: [{ label: "5+ BHK", count: 24, plus: true }], areas: [] });
+    expect(await loadPropertyRail("buy", "Pune", "homes", "budget")).toEqual({
+      budgets: [
+        { label: "Under 50 Lacs", min: undefined, max: 5_000_000, count: 0, plus: false },
+        { label: "Above 10 Cr", min: 100_000_000, max: undefined, count: 193, plus: true },
+      ],
+    });
+    expect(await loadPropertyRail("rent", "Pune", "offices", "size")).toEqual({ bhks: [], areas: [{ label: "Above 10,000 sq ft", min: 10_000, max: undefined, count: 3, plus: false }] });
+    const loc = await loadPropertyRail("buy", "Pune", "offices", "loc");
+    expect(loc.localityCity).toBe("Pune");
+    expect(loc.localities[0]).toMatchObject({ name: "BKC", forSale: 130, shown: { count: 115, plus: true } });
+
+    const sent = service.history.get.map((r) => r.params);
+    expect(sent).toEqual([
+      { city: "Pune", purpose: "sale", category: "home", rail: "type" },
+      { city: "Pune", purpose: "sale", category: "home", rail: "bhk" },
+      { city: "Pune", purpose: "sale", category: "home", rail: "budget" },
+      { city: "Pune", purpose: "rent", category: "office", rail: "area" },
+      { city: "Pune", purpose: "sale", category: "office", rail: "locality" },
+    ]);
+    // Nothing else: no city download, no per-band searches, no backend rail calls.
+    expect(backend.history.get).toHaveLength(0);
+    expect(backend.history.post).toHaveLength(0);
+  });
+
+  it("keeps homes' Location tab on the locality endpoint (its cards carry the localities' photos)", async () => {
+    backend.onGet("/inventory/project/home-page/locality/city").reply(200, [{ locality: "Kothrud", totalPropertiesForSale: 130, totalPropertiesForRent: 4 }]);
+    const loc = await loadPropertyRail("buy", "Pune", "homes", "loc");
+    expect(loc).toMatchObject({ localities: [{ name: "Kothrud", forSale: 130 }], localityCity: "Pune" });
+    expect(backend.history.get[0].params).toMatchObject({ city: "Pune", property: "sale" });
+    expect(service.history.get).toHaveLength(0);
+  });
+});
+
+describe("shownCount", () => {
+  it("words counts as the project cards do", () => {
+    expect([1, 10, 11, 115, 116, 1188].map(shownCount)).toEqual([
+      { count: 1, plus: false },
+      { count: 10, plus: false },
+      { count: 11, plus: true },
+      { count: 115, plus: true },
+      { count: 101, plus: true },
+      { count: 1173, plus: true },
+    ]);
   });
 });

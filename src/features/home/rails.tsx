@@ -13,7 +13,7 @@ import { homeQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { PHOTO_IDS, unsplash } from "@/content/media";
 import { usePreferredCity } from "@/stores/preferences";
-import type { ProjectRail, PropertyRail } from "@/services/home";
+import { shownCount, type ProjectRail, type PropertyRail } from "@/services/home";
 import type { Intent, ProjectStatus, PropertyCategory } from "@/types/models";
 
 /** `plus` marks a count the backend words as "at least" ("326+ listings"); `image` overrides the stock photo. */
@@ -107,7 +107,7 @@ function ViewAll({ href, label }: { href: string; label: string }) {
 }
 
 export function PropertyRails({ category, intent }: { category: PropertyCategory; intent: Intent }) {
-  const { city } = usePreferredCity();
+  const { city, hydrated } = usePreferredCity();
   const cat = categoryById(category);
   const labels: Record<RailTab, string> = {
     loc: "Location",
@@ -118,7 +118,8 @@ export function PropertyRails({ category, intent }: { category: PropertyCategory
   const tabs = RAIL_ORDER[category].map((value) => ({ value, label: labels[value] }));
   const [tab, setTab] = useState<RailTab>(tabs[0].value);
   // Only the open tab is fetched; a tab already opened in this visit is shown from its saved copy.
-  const stats = useQuery(homeQueries.properties(intent, city, category, tab));
+  // Not before the saved city is read: until then `city` is the default, and its cards would show first.
+  const stats = useQuery({ ...homeQueries.properties(intent, city, category, tab), enabled: hydrated });
   // Unique per instance: Next keeps the previous tab's page mounted (hidden) for Back.
   const headingId = useId();
   const base = { city, intent, category };
@@ -132,7 +133,8 @@ export function PropertyRails({ category, intent }: { category: PropertyCategory
       return s.localities.slice(0, 6).map((l) => ({
         label: l.name,
         image: l.image,
-        count: intent === "rent" ? l.forRent : l.forSale,
+        // Worded as every other card: above 115, 15 fewer with a "+".
+        ...(l.shown ?? shownCount(intent === "rent" ? l.forRent : l.forSale)),
         href: propertySearchHref({ ...base, city: s.localityCity, localities: [l.name] }),
       }));
     if ("budgets" in s)
@@ -146,7 +148,7 @@ export function PropertyRails({ category, intent }: { category: PropertyCategory
       return s.unitTypes.map((u) => ({ label: u.label, count: u.count, plus: u.plus, href: propertySearchHref({ ...base, unitTypes: [u.label] }) }));
     return category === "homes"
       ? s.bhks.map((b) => ({ label: b.label, count: b.count, plus: b.plus, href: propertySearchHref({ ...base, bhk: [b.label] }) }))
-      : s.areas.map((a) => ({ label: a.label, count: a.count, href: propertySearchHref({ ...base, areaMin: a.min, areaMax: a.max }) }));
+      : s.areas.map((a) => ({ label: a.label, count: a.count, plus: a.plus, href: propertySearchHref({ ...base, areaMin: a.min, areaMax: a.max }) }));
   };
 
   const cards = railCards();
@@ -186,7 +188,7 @@ export function PropertyRails({ category, intent }: { category: PropertyCategory
 }
 
 export function ProjectRails({ status }: { status: ProjectStatus }) {
-  const { city } = usePreferredCity();
+  const { city, hydrated } = usePreferredCity();
   const tabs: { value: ProjectRail; label: string }[] = [
     { value: "year", label: { uc: "Possession", rtm: "Age", nl: "Recency" }[status] },
     { value: "budget", label: "Budget" },
@@ -194,7 +196,8 @@ export function ProjectRails({ status }: { status: ProjectStatus }) {
   ];
   const [tab, setTab] = useState<ProjectRail>(tabs[0].value);
   // Only the open tab is fetched; a tab already opened in this visit is shown from its saved copy.
-  const stats = useQuery(homeQueries.projects(city, status, tab));
+  // Not before the saved city is read (see PropertyRails).
+  const stats = useQuery({ ...homeQueries.projects(city, status, tab), enabled: hydrated });
   const headingId = useId();
   const s = stats.data;
   const statusLabel = PROJECT_STATUS.find((x) => x.id === status)?.label ?? "";

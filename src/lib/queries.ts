@@ -113,6 +113,28 @@ export const locationQueries = {
     }),
 };
 
+/** The city a query's key is for: its criteria object's `city` (or `cityId`), or a bare city part. */
+function cityOfKey(key: readonly unknown[]): unknown {
+  for (const part of key) {
+    if (part && typeof part === "object" && !Array.isArray(part)) {
+      const o = part as { city?: unknown; cityId?: unknown };
+      if (o.city !== undefined) return o.city;
+      if (o.cityId !== undefined) return o.cityId;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * keepPreviousData, but never across cities: paging or changing a filter keeps the current results
+ * on screen while the next ones load, while a new city starts from a loading state. Keeping them
+ * showed the previous city's listings under the new city's name until its own arrived.
+ */
+const keepPreviousInCity =
+  (city: unknown) =>
+  <T>(previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }): T | undefined =>
+    previousQuery && cityOfKey(previousQuery.queryKey) === city ? previous : undefined;
+
 export const propertyQueries = {
   /** `area`: only the listings in that part of the map. */
   search: (c: PropertySearchCriteria, area?: MapArea) =>
@@ -121,7 +143,7 @@ export const propertyQueries = {
       queryKey: ["properties", "search", { ...c, view: undefined }, area ?? null] as const,
       queryFn: () => fetchProperties(c, area),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
     }),
   /**
    * The map view's list: the listings in that part of the map, MAP_PAGE_SIZE at a time,
@@ -134,7 +156,7 @@ export const propertyQueries = {
       initialPageParam: 1,
       getNextPageParam: (last) => (last.page < last.pageCount ? last.page + 1 : undefined),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
     }),
   detail: (id: string) =>
     queryOptions({
@@ -155,7 +177,7 @@ export const propertyQueries = {
       queryKey: ["properties", "facets-v2", { ...c, view: undefined, sort: undefined, page: undefined, perPage: undefined }] as const,
       queryFn: () => fetchPropertyFacets(c),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
     }),
   /** Total matching listings from Rezide's dedicated /filter/count endpoint. */
   count: (c: PropertySearchCriteria) =>
@@ -181,7 +203,7 @@ export const localityQueries = {
     queryOptions({ queryKey: ["localities", "photo", name] as const, queryFn: () => fetchLocalityPhoto(name), staleTime: 10 * 60_000 }),
   /** The properties page's Localities tab (rezide.in's /find-property/locality). */
   list: (f: LocalityListFilters) =>
-    queryOptions({ queryKey: ["localities", "list", f] as const, queryFn: () => fetchLocalityList(f), staleTime: 5 * 60_000, placeholderData: keepPreviousData }),
+    queryOptions({ queryKey: ["localities", "list", f] as const, queryFn: () => fetchLocalityList(f), staleTime: 5 * 60_000, placeholderData: keepPreviousInCity(f.cityId) }),
 };
 
 /**
@@ -212,7 +234,7 @@ export const projectQueries = {
       queryKey: ["projects", "search", c] as const,
       queryFn: () => fetchProjects(c),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
     }),
   /** The filter dialogs' "Apply (N projects)": the total only. Paging and sort don't change it. */
   count: (c: ProjectSearchCriteria) =>
@@ -220,7 +242,7 @@ export const projectQueries = {
       queryKey: ["projects", "count", { ...c, page: undefined, perPage: undefined, sort: undefined }] as const,
       queryFn: ({ signal }) => fetchProjectCount(c, signal),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
     }),
   byIds: (ids: string[], city: string) =>
     queryOptions({
@@ -275,7 +297,7 @@ export const realtorQueries = {
       queryKey: ["realtors", "search", c] as const,
       queryFn: () => fetchRealtors(c),
       staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousData,
+      placeholderData: keepPreviousInCity(c.city),
       // The finder shows one page (up to REALTORS_PER_PAGE); screens read the items.
       select: (page) => page.items,
     }),
