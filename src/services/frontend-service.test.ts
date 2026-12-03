@@ -174,7 +174,7 @@ describe("project search", () => {
   });
 
   it("searches with one service request: possession years need no full download, cards need no second request", async () => {
-    service.onGet(`${SERVICE}/v1/projects`).reply((config) => {
+    service.onGet(`${SERVICE}/v2/customers/projects`).reply((config) => {
       expect(config.params).toMatchObject({ city: ["Mumbai"], possessionYear: [2027, 2028], budget: ["value", "luxury"] });
       return [200, page([card()], 40)];
     });
@@ -185,12 +185,12 @@ describe("project search", () => {
   });
 
   it("counts with countOnly", async () => {
-    service.onGet(`${SERVICE}/v1/projects`).reply((config) => (config.params.countOnly ? [200, { total: 123 }] : [500]));
+    service.onGet(`${SERVICE}/v2/customers/projects`).reply((config) => (config.params.countOnly ? [200, { total: 123 }] : [500]));
     expect(await countProjects(defaultProjectCriteria({ status: ["rtm"] }))).toBe(123);
   });
 
   it("turns a service failure into the app's 502", async () => {
-    service.onGet(`${SERVICE}/v1/projects`).reply(500, { error: { code: "INTERNAL", message: "x" } });
+    service.onGet(`${SERVICE}/v2/customers/projects`).reply(500, { error: { code: "INTERNAL", message: "x" } });
     await expect(searchProjects(defaultProjectCriteria())).rejects.toMatchObject({ status: 502 });
   });
 });
@@ -211,12 +211,12 @@ describe("project detail", () => {
   });
 
   it("builds the page from one service read, with the extras as before", async () => {
-    service.onGet(`${SERVICE}/v1/projects/66f3ca67d7f5683ae57720fa`).reply(200, { data: detail() });
+    service.onGet(`${SERVICE}/v2/customers/projects/66f3ca67d7f5683ae57720fa`).reply(200, { data: detail() });
     // Similar projects by id; nearby by the sub-region.
-    service.onGet(`${SERVICE}/v1/projects`).reply((config) =>
+    service.onGet(`${SERVICE}/v2/customers/projects`).reply((config) =>
       config.params.ids ? [200, page([card({ id: "66f3ca67d7f5683ae57720fb", name: "Similar One" })])] : [200, page([card({ id: "66f3ca67d7f5683ae57720fc", name: "Nearby One" })])],
     );
-    service.onGet(`${SERVICE}/v1/listings`).reply(200, page([]));
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
     backend.onAny().reply(200, {});
     const d = await getProjectDetail("66f3ca67d7f5683ae57720fa");
     expect(d.project).toMatchObject({
@@ -237,7 +237,7 @@ describe("project detail", () => {
   });
 
   it("is a 404 when the service has no such live project", async () => {
-    service.onGet(`${SERVICE}/v1/projects/66f3ca67d7f5683ae57720fa`).reply(404, { error: { code: "NOT_FOUND", message: "Project not found." } });
+    service.onGet(`${SERVICE}/v2/customers/projects/66f3ca67d7f5683ae57720fa`).reply(404, { error: { code: "NOT_FOUND", message: "Project not found." } });
     await expect(getProjectDetail("66f3ca67d7f5683ae57720fa")).rejects.toMatchObject({ status: 404 });
   });
 });
@@ -344,7 +344,7 @@ describe("listing search", () => {
   });
 
   it("sorts by area in the service, without the city's local copy", async () => {
-    service.onGet(`${SERVICE}/v1/listings`).reply((config) => {
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply((config) => {
       expect(config.params.sort).toBe("area-asc");
       return [200, page([listingCard()], 31)];
     });
@@ -374,8 +374,8 @@ describe("listing detail", () => {
   });
 
   it("shows the page's fields, and only what the owner shows", async () => {
-    service.onGet(`${SERVICE}/v1/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail() });
-    service.onGet(`${SERVICE}/v1/listings`).reply(200, page([]));
+    service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail() });
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
     backend.onAny().reply(200, {});
     const { property } = await getListingDetail("67f0e8445817e6ef8d80f822");
     expect(property).toMatchObject({
@@ -404,8 +404,8 @@ describe("listing detail", () => {
   });
 
   it("marks a hidden project hidden", async () => {
-    service.onGet(`${SERVICE}/v1/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail({ project: null, projectInfo: null, projectHidden: true }) });
-    service.onGet(`${SERVICE}/v1/listings`).reply(200, page([]));
+    service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail({ project: null, projectInfo: null, projectHidden: true }) });
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
     backend.onAny().reply(200, {});
     const { property, project } = await getListingDetail("67f0e8445817e6ef8d80f822");
     expect(property.projectHidden).toBe(true);
@@ -414,7 +414,7 @@ describe("listing detail", () => {
   });
 
   it("is a 404 when the service has no such live listing", async () => {
-    service.onGet(`${SERVICE}/v1/listings/67f0e8445817e6ef8d80f822`).reply(404, { error: { code: "NOT_FOUND", message: "Listing not found." } });
+    service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(404, { error: { code: "NOT_FOUND", message: "Listing not found." } });
     await expect(getListingDetail("67f0e8445817e6ef8d80f822")).rejects.toMatchObject({ status: 404 });
   });
 

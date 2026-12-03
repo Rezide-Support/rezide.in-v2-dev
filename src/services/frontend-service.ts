@@ -11,7 +11,7 @@ import { cdnImage, toListingFilters, toProperty, type BackendListing } from "./p
  * are turned back into the backend's row shapes and run through this app's own mappers
  * (toProject, toProperty, withProjectDetail), so every card and page renders as before.
  *
- *   FRONTEND_SERVICE_URL=http://rezide-frontend-service:4010
+ *   FRONTEND_SERVICE_URL=http://rezide-frontend-service:3075   (host only; paths carry the /v2/customers prefix)
  *   FRONTEND_SERVICE_ROUTES=projects,project-detail,listings,listing-detail   (default: all four)
  *
  * Server side only in effect: FRONTEND_SERVICE_URL isn't a NEXT_PUBLIC_ variable, so in the
@@ -266,7 +266,7 @@ export function toServiceProject(card: ServiceProjectCard, city: string, cityOf?
 type ProjectPage = { data: ServiceProjectCard[]; meta: Meta };
 
 export async function serviceProjectPage(query: Record<string, unknown>): Promise<ProjectPage> {
-  const { data } = await frontendService.get<ProjectPage>("/v1/projects", { params: query });
+  const { data } = await frontendService.get<ProjectPage>("/v2/customers/projects", { params: query });
   if (!Array.isArray(data?.data) || !data.meta) throw new ApiError("The projects service returned an invalid page.", 502);
   return data;
 }
@@ -283,7 +283,7 @@ export async function serviceSearchProjects(c: ProjectSearchCriteria, cityOf?: P
 }
 
 export async function serviceCountProjects(c: ProjectSearchCriteria): Promise<number> {
-  const { data } = await frontendService.get<{ total?: number }>("/v1/projects", { params: { ...projectSearchParams({ ...c, page: 1 }), countOnly: true } });
+  const { data } = await frontendService.get<{ total?: number }>("/v2/customers/projects", { params: { ...projectSearchParams({ ...c, page: 1 }), countOnly: true } });
   if (!Number.isSafeInteger(data?.total)) throw new ApiError("The projects service returned an invalid count.", 502);
   return data.total as number;
 }
@@ -358,7 +358,7 @@ export function toProjectDetailRecord(d: ServiceProjectDetail): BackendProjectDe
 /** A live project's page from the service, as the backend's two reads made it; null when it isn't live. */
 export async function serviceProjectDetail(id: string, cityOf?: ProjectCityOf): Promise<{ project: Project; similarIds: string[]; subRegion?: string; localityName?: string } | null> {
   try {
-    const { data } = await frontendService.get<{ data: ServiceProjectDetail }>(`/v1/projects/${encodeURIComponent(id)}`);
+    const { data } = await frontendService.get<{ data: ServiceProjectDetail }>(`/v2/customers/projects/${encodeURIComponent(id)}`);
     const d = data?.data;
     if (!d?.id) throw new ApiError("The projects service returned an invalid project.", 502);
     const base = toServiceProject(d, "", cityOf);
@@ -473,7 +473,7 @@ export const toServiceProperty = (card: ServiceListingCard): Property => toPrope
 type ListingPage = { data: ServiceListingCard[]; meta: Meta };
 
 export async function serviceSearchListings(c: PropertySearchCriteria, projectNames: string[] = []): Promise<Paginated<Property>> {
-  const { data } = await frontendService.get<ListingPage>("/v1/listings", { params: listingSearchParams(c, projectNames) });
+  const { data } = await frontendService.get<ListingPage>("/v2/customers/listings", { params: listingSearchParams(c, projectNames) });
   if (!Array.isArray(data?.data) || !data.meta) throw new ApiError("The listings service returned an invalid page.", 502);
   return {
     items: data.data.map(toServiceProperty),
@@ -485,7 +485,7 @@ export async function serviceSearchListings(c: PropertySearchCriteria, projectNa
 }
 
 export async function serviceCountListings(c: PropertySearchCriteria, projectNames: string[] = []): Promise<number> {
-  const { data } = await frontendService.get<{ total?: number }>("/v1/listings", { params: { ...listingSearchParams({ ...c, page: 1 }, projectNames), countOnly: true } });
+  const { data } = await frontendService.get<{ total?: number }>("/v2/customers/listings", { params: { ...listingSearchParams({ ...c, page: 1 }, projectNames), countOnly: true } });
   if (!Number.isSafeInteger(data?.total)) throw new ApiError("The listings service returned an invalid result count.", 502);
   return data.total as number;
 }
@@ -493,7 +493,7 @@ export async function serviceCountListings(c: PropertySearchCriteria, projectNam
 /** Other units like this one: same project (by name, then id), BHK and purpose. */
 export async function serviceSimilarListings(property: Property, limit: number): Promise<Property[]> {
   if (!property.projectId || !property.projectName || !property.bhkLabel) return [];
-  const { data } = await frontendService.get<ListingPage>("/v1/listings", {
+  const { data } = await frontendService.get<ListingPage>("/v2/customers/listings", {
     params: params({ category: CATEGORY[property.category], purpose: property.intent === "rent" ? "rent" : "sale", project: [property.projectName], bhk: [property.bhkLabel], perPage: capPageSizeIn({ pageSize: limit + 1 }).pageSize }),
   });
   return (data?.data ?? [])
@@ -565,7 +565,7 @@ const backendTime = (iso: string | null) => (iso ? iso.replace("T", " ").replace
 
 /** A live listing's page from the service (by id or listing code). */
 export async function serviceListingDetail(id: string): Promise<Property> {
-  const { data } = await frontendService.get<{ data: ServiceListingDetail }>(`/v1/listings/${encodeURIComponent(id)}`);
+  const { data } = await frontendService.get<{ data: ServiceListingDetail }>(`/v2/customers/listings/${encodeURIComponent(id)}`);
   const d = data?.data;
   if (!d?.id) throw new ApiError("Couldn't load this listing.", 502);
   // The service builds the enquiry reference from the parts the owner shows only.

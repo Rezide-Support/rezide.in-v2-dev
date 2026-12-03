@@ -9,7 +9,7 @@ import type { Intent, Paginated, Project, ProjectSearchCriteria, Property } from
 import type { DeveloperStats, ProjectDetail } from "./catalog";
 import { fetchLandmarks, findLocality } from "./localities";
 import { isProjectCityIndexReady, projectCityLookup, withSearchCity } from "./project-city-index";
-import { projectMediaOf, toConfigurationPlans, toListingProject, toProject, toProjectFilters, withProjectDetail, type BackendProjectDetail, type BackendProjectRow } from "./project-mapper";
+import { inChosenBudgets, projectMediaOf, toConfigurationPlans, toListingProject, toProject, toProjectFilters, withProjectDetail, type BackendProjectDetail, type BackendProjectRow } from "./project-mapper";
 import { toProperty, type BackendListingPage } from "./property-mapper";
 import {
   serviceCountProjects,
@@ -84,6 +84,7 @@ export const resetProjectCache = () => {
   detailCache.clear();
   listingExtras.clear();
   pickerSearches.clear();
+  countPools.clear();
 };
 
 /**
@@ -127,8 +128,8 @@ function allMatching(c: ProjectSearchCriteria, now = Date.now()): Promise<Projec
 }
 
 /**
- * The project search. Most filters are the backend's, budgets included. It ignores possession
- * years, so those searches are checked here.
+ * The project search. Most filters are the backend's. It ignores possession years and
+ * treats budgets as one range, so those searches are checked here.
  */
 export function searchProjects(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
   // Shared by every visitor for a minute, as the browser already treats it (see projectSearches).
@@ -150,7 +151,7 @@ async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Pr
   // projectPeriod is a backend filter (toProjectFilters sends it) and no local check reads it, so it
   // no longer forces the full download: every Projects-home card click used to fetch every matching
   // project in pages to show 9 (API inspection J-07). Same filters, order and total.
-  if (c.years.length === 0 && c.possessionAfter === undefined) {
+  if (c.years.length === 0 && c.possessionAfter === undefined && c.budget.length <= 1) {
     const [page, cityOf] = await Promise.all([postFilters(toProjectFilters(c)), projectCityLookup()]);
     const total = page.result_count ?? 0;
     return {
@@ -167,10 +168,11 @@ async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Pr
   return { ...page, items: await withConfigurations(page.items) };
 }
 
-/** The checks the backend can't do: possession years. */
-const passesLocalChecks = (p: Pick<Project, "possessionYear">, c: ProjectSearchCriteria) =>
+/** The checks the backend can't do: possession years and separate budget tiers. */
+const passesLocalChecks = (p: Pick<Project, "priceFrom" | "priceTo" | "possessionYear">, c: ProjectSearchCriteria) =>
   (c.years.length === 0 || (p.possessionYear !== undefined && c.years.includes(p.possessionYear))) &&
-  (c.possessionAfter === undefined || (p.possessionYear !== undefined && p.possessionYear > c.possessionAfter));
+  (c.possessionAfter === undefined || (p.possessionYear !== undefined && p.possessionYear > c.possessionAfter)) &&
+  (c.budget.length <= 1 || inChosenBudgets(p, c));
 
 /**
  * How many projects the search would find: the filter dialogs' "Apply (N projects)" (FE-20).
@@ -181,21 +183,66 @@ export function countProjects(c: ProjectSearchCriteria): Promise<number> {
   return projectSearches.get(`count|${JSON.stringify(c)}`, PROJECT_SEARCH_TTL_MS, () => loadProjectCount(c));
 }
 
-/**
- * The backend's count for a filter body: only `result_count`, no rows. The same request as
- * rezide.in's Budget dialog makes (its /api/projects/count): every budget tier combination is one
- * call, the tiers sent as `selectedBudget`.
- */
+/** The backend's count for a filter body: only `result_count`, no rows (as rezide.in's /api/projects/count). */
 const COUNT_URL = `${FILTER_URL}/count`;
 
 async function loadProjectCount(c: ProjectSearchCriteria): Promise<number> {
   if (usesFrontendService("projects")) return serviceCountProjects(c);
-  if (c.years.length === 0 && c.possessionAfter === undefined) {
+  if (c.years.length === 0 && c.budget.length <= 1) {
     const { data } = await api.post<{ result_count?: number }>(COUNT_URL, toProjectFilters({ ...c, page: 1, perPage: 1 }));
     return data.result_count ?? 0;
   }
-  // Possession years need the full download, which the search then reuses (same cache).
+  if (c.budget.length > 1) {
+    const pool = await budgetFreePool(c);
+    if (pool) {
+      // The backend's merged budget range (the one bound or two that toProjectFilters sends) keeps only
+      // projects with a sale price text; the tier check below already implies the rest of that range.
+      const body = toProjectFilters(c);
+      const bounded = "budget_min" in body || "budget_max" in body;
+      return pool.filter((p) => (!bounded || p.priced) && passesLocalChecks(p, c)).length;
+    }
+  }
+  // These need the full download, which the search then reuses (same cache).
   return (await allMatching(c)).filter((p) => passesLocalChecks(p, c)).length;
+}
+
+/** What a count needs of a project: its price range, possession year and whether the backend prices it. */
+type CountRow = Pick<Project, "priceFrom" | "priceTo" | "possessionYear"> & { priced: boolean };
+
+/**
+ * Budget-free pools for the Budget dialog's live count, shared by every visitor for a few minutes.
+ * Ticking budget tiers used to download every matching project again for each new combination (the
+ * backend takes one merged range, and each merged range is a new download of up to 60 pages), so a
+ * run of ticks took ~1 s each and queued behind each other. The pool is the same search without a
+ * budget, downloaded once; every tier combination is then counted from it in memory, to the same
+ * number (checked against the backend for every city, status and tier combination tried).
+ * Only the few fields a count reads are kept.
+ */
+const countPools = sharedCache("projectCountPools.v1", 25);
+
+function budgetFreePool(c: ProjectSearchCriteria): Promise<CountRow[] | null> {
+  // Sort and paging don't change which projects match; possession years aren't sent to the backend.
+  const body = { ...toProjectFilters({ ...c, budget: [], sort: "latest", page: 1, perPage: PAGE_SIZE }), page: 1, pageSize: PAGE_SIZE };
+  return countPools.get(`pool|${JSON.stringify(body)}`, TTL_MS, () =>
+    withDownloadSlot(async () => {
+      const first = await postFilters(body, PAGE_TIMEOUT_MS);
+      const total = first.result_count ?? 0;
+      // Past the download cap the pool would be cut short: those keep the per-range download.
+      if (total > MAX_PROJECTS) return null;
+      const pageCount = Math.ceil(total / PAGE_SIZE);
+      const pages = [first];
+      for (let next = 2; next <= pageCount; next += PAGE_CONCURRENCY) {
+        const batch = Array.from({ length: Math.min(PAGE_CONCURRENCY, pageCount - next + 1) }, (_, i) => postFilters({ ...body, page: next + i }, PAGE_TIMEOUT_MS));
+        pages.push(...(await Promise.all(batch)));
+      }
+      return pages.flatMap((p) =>
+        (p.data ?? []).map((row): CountRow => {
+          const { priceFrom, priceTo, possessionYear } = toProject(row, c.city, statusFor(c));
+          return { priceFrom, priceTo, possessionYear, priced: !!row.sale_range?.trim() };
+        }),
+      );
+    }),
+  );
 }
 
 /**
@@ -296,7 +343,7 @@ async function listingsOf(projectId: string, projectName: string): Promise<Prope
       const out: Property[] = [];
       // The service pages at most 50: two pages make the same 100.
       for (let page = 1; page <= MAX_LISTINGS / 50; page++) {
-        const { data } = await frontendService.get<{ data?: ServiceListingCard[]; meta?: { pageCount: number } }>("/v1/listings", {
+        const { data } = await frontendService.get<{ data?: ServiceListingCard[]; meta?: { pageCount: number } }>("/v2/customers/listings", {
           params: { project: [projectName], purpose: intent === "rent" ? "rent" : "sale", perPage: 50, page },
         });
         out.push(...(data.data ?? []).map(toServiceProperty));

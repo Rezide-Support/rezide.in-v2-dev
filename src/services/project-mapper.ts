@@ -355,6 +355,8 @@ const tiersOf = (c: ProjectSearchCriteria) => BUDGET_TIERS.filter((t) => c.budge
  */
 export function toProjectFilters(c: ProjectSearchCriteria) {
   const tiers = tiersOf(c);
+  const min = tiers.length ? Math.min(...tiers.map((t) => t.min)) : 0;
+  const max = tiers.length ? Math.max(...tiers.map((t) => t.max)) : Infinity;
   return {
     page: c.page,
     pageSize: c.perPage,
@@ -366,9 +368,8 @@ export function toProjectFilters(c: ProjectSearchCriteria) {
     ...(c.localityNames.length ? { localities: c.localityNames } : {}),
     project_age: c.status.map((s) => STATUS_FILTERS[s]),
     views: c.views,
-    // The Budget dialog's tiers, as rezide.in sends them: their labels, any of them matching. The
-    // backend filters search and count alike, so several tiers need no download of every project.
-    ...(tiers.length ? { selectedBudget: tiers.map((t) => t.selectedBudget) } : {}),
+    ...(min > 0 ? { budget_min: [min] } : {}),
+    ...(Number.isFinite(max) ? { budget_max: [max] } : {}),
     // The Filters drawer, sent as rezide.in's "Project Filters" sends them (only when chosen).
     ...(c.projectTypes.length ? { project_type: c.projectTypes } : {}),
     ...(c.unitTypes.length ? { building_type: c.unitTypes } : {}),
@@ -398,3 +399,11 @@ const PROJECT_SORT_BY: Record<ProjectSortKey, string> = {
   "yield-asc": "Rental Yield (Low to High)",
   "yield-desc": "Rental Yield (High to Low)",
 };
+
+/** Whether a project's prices touch any chosen budget tier. */
+export function inChosenBudgets(p: Pick<Project, "priceFrom" | "priceTo">, c: ProjectSearchCriteria) {
+  const tiers = tiersOf(c);
+  if (tiers.length === 0) return true;
+  if (!p.priceFrom) return false;
+  return tiers.some((t) => p.priceFrom < t.max && (p.priceTo || p.priceFrom) >= t.min);
+}

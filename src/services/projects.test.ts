@@ -259,7 +259,8 @@ describe("filters", () => {
       subRegions: [],
       project_age: ["Under Construction", "Ready to Move", "New Launch"],
       views: ["Sea View"],
-      selectedBudget: ["10 to 25 Cr"],
+      budget_min: [100000000],
+      budget_max: [250000000],
       sortBy: "Latest",
       ids: [],
     });
@@ -275,12 +276,10 @@ describe("filters", () => {
     expect(sortBy("yield-desc")).toBe("Rental Yield (High to Low)");
   });
 
-  it("sends budget tiers as rezide.in's selectedBudget labels, never as a price range", () => {
-    const sent = toProjectFilters(defaultProjectCriteria({ budget: ["value", "mid-segment", "premium", "super-premium", "luxury", "ultra-luxury"] }));
-    expect(sent.selectedBudget).toEqual(["Above 25 Cr", "10 to 25 Cr", "5 to 10 Cr", "3 to 5 Cr", "1 to 3 Cr", "Up to 1 Cr"]);
-    expect(sent).not.toHaveProperty("budget_min");
-    expect(sent).not.toHaveProperty("budget_max");
-    expect(toProjectFilters(defaultProjectCriteria())).not.toHaveProperty("selectedBudget");
+  it("leaves out an open-ended budget's missing bound", () => {
+    expect(toProjectFilters(defaultProjectCriteria({ budget: ["ultra-luxury"] }))).toMatchObject({ budget_min: [250000000] });
+    expect(toProjectFilters(defaultProjectCriteria({ budget: ["ultra-luxury"] }))).not.toHaveProperty("budget_max");
+    expect(toProjectFilters(defaultProjectCriteria({ budget: ["value"] }))).not.toHaveProperty("budget_min");
   });
 });
 
@@ -424,31 +423,48 @@ describe("backend reads", () => {
     expect(backend.history.post.some((r) => r.url === "/Inventory/project/ids")).toBe(false);
   });
 
-  it("counts any budget tier combination with one backend count, as rezide.in's Budget dialog does", async () => {
-    backend.onPost("/Inventory/project/filter/new/count").reply(200, { result_count: 860 });
-    await expect(countProjects(defaultProjectCriteria({ status: ["uc"], budget: ["luxury", "super-premium"] }))).resolves.toBe(860);
-    // No project rows are downloaded for the count, whatever the number of tiers.
-    expect(backend.history.post.map((r) => r.url)).toEqual(["/Inventory/project/filter/new/count"]);
-    expect(JSON.parse(backend.history.post[0].data)).toMatchObject({ project_age: ["Under Construction"], selectedBudget: ["10 to 25 Cr", "5 to 10 Cr"] });
+  it("counts year and multi-budget searches the same way the search filters them (FE-20)", async () => {
+    const lo = row({ _id: "lo", saleRange: { minimumPriceRange: 5000000, maximumPriceRange: 8000000 } });
+    const mid = row({ _id: "mid", saleRange: { minimumPriceRange: 60000000, maximumPriceRange: 80000000 } });
+    const hi = row({ _id: "hi", saleRange: { minimumPriceRange: 300000000, maximumPriceRange: 400000000 } });
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 3, data: [lo, mid, hi] });
+    const c = defaultProjectCriteria({ budget: ["value", "ultra-luxury"] });
+    await expect(countProjects(c)).resolves.toBe(2);
+    await expect(searchProjects(c)).resolves.toMatchObject({ total: 2 });
   });
 
-  it("searches several budget tiers with one backend page, the backend filtering them", async () => {
-    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 30, data: [row({ _id: "lo" }), row({ _id: "hi" })] });
-    const result = await searchProjects(defaultProjectCriteria({ budget: ["value", "ultra-luxury"], perPage: 9 }));
-    expect(result).toMatchObject({ total: 30, pageCount: 4 });
+  it("counts every budget tier combination from one budget-free download, as the backend's range filters them", async () => {
+    const priced = (id: string, from: number, to: number) => row({ _id: id, sale_range: "x", saleRange: { minimumPriceRange: from, maximumPriceRange: to } });
+    const rows = [
+      priced("val", 5000000, 8000000),
+      priced("prem", 35000000, 45000000),
+      priced("lux", 150000000, 200000000),
+      priced("ultra", 300000000, 400000000),
+      // A sale range without its worded text: the backend's budget filter leaves it out whenever a bound is sent.
+      row({ _id: "unworded", sale_range: "", saleRange: { minimumPriceRange: 40000000, maximumPriceRange: 45000000 } }),
+    ];
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: rows.length, data: rows });
+    const count = (budget: string[]) => countProjects(defaultProjectCriteria({ status: ["uc"], budget }));
+    await expect(count(["premium", "luxury"])).resolves.toBe(2);
+    await expect(count(["value", "premium"])).resolves.toBe(2);
+    await expect(count(["premium", "ultra-luxury"])).resolves.toBe(2);
+    // Value + Ultra Luxury sends no bound at all, so the unworded one counts.
+    await expect(count(["value", "premium", "ultra-luxury"])).resolves.toBe(4);
+    // One download, without a budget, for all four combinations.
+    const downloads = backend.history.post.filter((r) => r.url === "/Inventory/project/filter/new");
+    expect(downloads).toHaveLength(1);
+    const sent = JSON.parse(downloads[0].data);
+    expect(sent).not.toHaveProperty("budget_min");
+    expect(sent).not.toHaveProperty("budget_max");
+  });
+
+  it("checks separate budget tiers itself", async () => {
+    const lo = row({ _id: "lo", saleRange: { minimumPriceRange: 5000000, maximumPriceRange: 8000000 } });
+    const mid = row({ _id: "mid", saleRange: { minimumPriceRange: 60000000, maximumPriceRange: 80000000 } });
+    const hi = row({ _id: "hi", saleRange: { minimumPriceRange: 300000000, maximumPriceRange: 400000000 } });
+    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 3, data: [lo, mid, hi] });
+    const result = await searchProjects(defaultProjectCriteria({ budget: ["value", "ultra-luxury"] }));
     expect(result.items.map((p) => p.id)).toEqual(["lo", "hi"]);
-    const searches = backend.history.post.filter((r) => r.url === "/Inventory/project/filter/new");
-    expect(searches).toHaveLength(1);
-    expect(JSON.parse(searches[0].data)).toMatchObject({ page: 1, pageSize: 9, selectedBudget: ["Above 25 Cr", "Up to 1 Cr"] });
-  });
-
-  it("still counts possession-year searches the same way the search filters them (FE-20)", async () => {
-    const y26 = row({ _id: "y26", possession: "2026-06-07T05:30:00.000Z" });
-    const y28 = row({ _id: "y28", possession: "2028-06-07T05:30:00.000Z" });
-    backend.onPost("/Inventory/project/filter/new").reply(200, { result_count: 2, data: [y26, y28] });
-    const c = defaultProjectCriteria({ years: [2026], budget: ["luxury", "premium"] });
-    await expect(countProjects(c)).resolves.toBe(1);
-    await expect(searchProjects(c)).resolves.toMatchObject({ total: 1 });
   });
 
   it("builds the detail page, and a failed extra doesn't fail it", async () => {
