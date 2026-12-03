@@ -123,6 +123,6 @@ describe("the realtor finder's firms (/api/brokers)", () => {
   it("is a different request for a different city", async () => {
     await firms("page=1&pageSize=6&city=Gurugram");
     await firms("page=1&pageSize=6&city=Mumbai");
-    expect(fetch.mock.calls.map((c) => new URL(String(c[0])).searchParams.get("city"))).toEqual(["Gurugram", "Mumbai"]);
+    expect(fetch.mock.calls.map((c: unknown[]) => new URL(String(c[0])).searchParams.get("city"))).toEqual(["Gurugram", "Mumbai"]);
   });
 });
