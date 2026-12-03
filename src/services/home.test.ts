@@ -56,7 +56,8 @@ describe("home rails", () => {
   const calls = () => backend.history.get.map((r) => `${r.url}${r.params?.subType ? `:${r.params.subType}` : ""}`);
 
   it("loads the Properties rails for the purpose, one tab at a time, as rezide.in asks for them", async () => {
-    const listing = (subType: string) => ({ params: { property: "rent", subType } });
+    // Unit type and BHK send the city too, so their cards count the list they open.
+    const listing = (subType: string) => ({ params: { property: "rent", subType, city: "Mumbai" } });
     backend.onGet("/inventory/listing/home-page", { params: { property: "rent", subType: "byBudget", city: "Mumbai", property_type: "home" } }).reply(200, [{ budgetCategory: "Under 50k", min: 0, max: 50000, totalListings: "19+ listings" }, { budgetCategory: "Above 10 Lacs", min: 1000000, max: null, totalListings: "41+ listings" }]);
     backend.onGet("/inventory/listing/home-page", listing("byType")).reply(200, [{ unitType: "Apartment", totalListings: "409+ listings" }]);
     backend.onGet("/inventory/listing/home-page", listing("byBhk")).reply(200, [{ id: "x", bhkType: "2.5 BHK", totalListings: "47+ listings" }]);

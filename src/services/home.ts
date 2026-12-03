@@ -15,7 +15,7 @@ import { cdnImage } from "./property-mapper";
 /*
  * Home page rails from the Rezide backend (public reads, never mocked). Budget,
  * possession and localities take a city, and listing budgets a property type.
- * byType and byBhk stay nationwide: the backend ignores filters on them.
+ * byType and byBhk take the city too, so each card counts the list it opens.
  * Contract: docs/API.md → Home page rails.
  */
 
@@ -188,11 +188,11 @@ async function loadAnyPropertyRail(
       case "loc":
         return fetchLocalities(city, undefined, property);
       case "type": {
-        const unitTypes = await listing<BackendUnitType>("byType");
+        const unitTypes = await listing<BackendUnitType>("byType", { city: toBackendCity(city) });
         return { unitTypes: unitTypes.map((t) => ({ label: (t.unitType ?? "").trim(), ...parseCount(t.totalListings) })) };
       }
       default: {
-        const bhks = await listing<BackendBhk>("byBhk");
+        const bhks = await listing<BackendBhk>("byBhk", { city: toBackendCity(city) });
         return { bhks: bhks.map((b) => ({ label: (b.bhkType ?? "").trim(), ...parseCount(b.totalListings) })), areas: [] };
       }
     }
