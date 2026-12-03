@@ -74,6 +74,11 @@ export interface Property {
   realtorId: string;
   /** Denormalised for cards; the full profile comes from the realtor endpoint. */
   realtorFirm: string;
+  /**
+   * What the card and its realtor popup show of the realtor, when the listing came with it (the
+   * frontend service's cards): then neither looks the realtor's profile up.
+   */
+  realtorProfile?: ListingRealtor;
   /** The realtor's firm, which an enquiry about this listing is sent to. */
   realtorFirmId?: string;
   /** Agent/manager recipient for enquiries; realtorId remains the broker lookup ID. */
@@ -349,6 +354,19 @@ export interface Firm {
   gstin?: string;
   logo?: string;
 }
+
+/** A listing's realtor as its card and realtor popup show them. */
+export type ListingRealtor = {
+  name: string;
+  firstName: string;
+  /** Full URL, or empty when the realtor has no photo. */
+  photo: string;
+  /** The firm's "working since" year, or empty. */
+  since: string;
+  languages: string[];
+  /** Masked ("+9198210XXXXX"), or empty when there's none. */
+  maskedPhone: string;
+};
 
 export type UserRole = "seeker" | "owner" | "realtor";
 

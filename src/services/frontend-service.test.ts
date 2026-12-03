@@ -291,7 +291,7 @@ const listingCard = (over: Partial<ServiceListingCard> = {}): ServiceListingCard
   location: { city: "Mumbai", locality: "Powai", localityName: null, label: null, coordinates: { lat: 19.12, lng: 72.91 } },
   project: { id: "66f3ca67d7f5683ae57720fa", name: "Lodha Bellagio" },
   projectName: "Lodha Bellagio",
-  realtor: { brokerId: "b1", firmId: "f1", firmName: "Buildstone Realty" },
+  realtor: { brokerId: "b1", firmId: "f1", firmName: "Buildstone Realty", name: null, firstName: null, photoKey: null, since: null, languages: [], maskedPhone: null },
   listedAt: "2026-11-04T10:36:54.436Z",
   updatedAt: "2026-11-04T16:08:19.031Z",
   ...over,
@@ -309,6 +309,18 @@ const pick = (p: Property) => Object.fromEntries(CARD_FIELDS.map((k) => [k, p[k]
 describe("listing search", () => {
   it("gives the same card as the backend record for the same listing (parity)", () => {
     expect(pick(toServiceProperty(listingCard()))).toEqual(pick(toProperty(backendListing())));
+  });
+
+  it("carries what the card and its realtor popup show, so neither looks the realtor up", () => {
+    const realtor = { brokerId: "b1", firmId: "f1", firmName: "AssetPro", name: "Gautam Rao", firstName: "Gautam", photoKey: "5584b1e2", since: "1994", languages: ["Konkani", "Marathi"], maskedPhone: "+9198210XXXXX" };
+    expect(toServiceProperty(listingCard({ realtor }))).toMatchObject({
+      realtorId: "b1",
+      realtorFirm: "AssetPro",
+      realtorProfile: { name: "Gautam Rao", firstName: "Gautam", photo: "https://api.rezide.in/v1/admin/file/upload/5584b1e2", since: "1994", languages: ["Konkani", "Marathi"], maskedPhone: "+9198210XXXXX" },
+    });
+    expect(toServiceProperty(listingCard({ realtor: { ...realtor, photoKey: null, since: null, maskedPhone: null } })).realtorProfile).toMatchObject({ photo: "", since: "", maskedPhone: "" });
+    // Not found by the service: the card looks the realtor up, as before.
+    expect(toServiceProperty(listingCard())).not.toHaveProperty("realtorProfile");
   });
 
   it("keeps a withheld price withheld, and photo fallbacks as their source", () => {

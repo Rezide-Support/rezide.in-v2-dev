@@ -8,6 +8,7 @@ import { ProxyError, upstream } from "./rezide-upstream";
 import { z } from "zod";
 import { count, record, text } from "@/features/realtors/directory-model";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
+import { serviceRealtorListings, usesFrontendService } from "@/services/frontend-service";
 import { realtorContactInput } from "@/features/realtors/contact-input";
 
 
@@ -85,6 +86,9 @@ export async function firmListingsRoute(request: Request) {
     const targetId = z.string().trim().min(1).max(200).parse(brokerId || firmId);
     const purpose = z.enum(["sale", "rent"]).parse(params.get("purpose") || "sale");
     const page = positive(params.get("page"), 1, 10000), pageSize = 9;
+    // A realtor's listings come from the frontend service when it serves listings (with each card's realtor).
+    // The service pages up to 1000; a firm's listings stay on the backend.
+    if (brokerId && usesFrontendService("listings") && page <= 1000) return serviceRealtorListings(targetId, purpose, page, pageSize);
     const raw = record(await upstream(`/inventory/Listing/mobile/all?${brokerId ? "broker_id" : "firm_id"}=${encodeURIComponent(targetId)}`, { page, pageSize, property_purpose: purpose }, 60));
     if (!Array.isArray(raw.data)) throw new ProxyError("The listing service returned an invalid response.", 502);
     const sale = count(raw.result_sale), rent = count(raw.result_rent);

@@ -4,11 +4,11 @@ import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Phone } from "lucide-react";
+import { ArrowLeft, ArrowRight, Phone, X } from "lucide-react";
 import { LeadDialog } from "@/features/properties/detail/lead-dialog";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { propertyHref } from "@/features/properties/property-card";
 import Link from "next/link";
 import { CoverImage } from "@/components/common/cover-image";
@@ -149,10 +149,16 @@ function PersonListingCarousel({ personId, firstName, purpose }: { personId: str
     const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
     node.scrollBy({ left: direction * (step + gap), behavior: "smooth" });
   };
-  return <section className="mt-8 min-w-0" aria-labelledby={headingId} aria-busy={query.isFetching}>
-    <div className="mb-[clamp(12px,3.8dvh,24px)] flex items-center justify-between gap-3"><h3 id={headingId} className="text-[clamp(16px,3.5dvh,20px)] font-semibold">{firstName || "Realtor"} Listings</h3><div className="flex h-8 shrink-0 gap-2"><span className="block size-8">{arrows.previous && <Button variant="outline" aria-label="Previous listings" className="size-8 rounded-full border-rez-smoke bg-white p-0 shadow-sm" onClick={() => move(-1)}><ArrowLeft size={20} /></Button>}</span><span className="block size-8">{arrows.next && <Button variant="outline" aria-label="Next listings" className="size-8 rounded-full border-rez-smoke bg-white p-0 shadow-sm" onClick={() => move(1)}><ArrowRight size={20} /></Button>}</span></div></div>
-    {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !data ? <div className="h-64 animate-pulse rounded-xl bg-rez-cloud" /> : !data.items.length ? <EmptyState title={`No ${purpose === "rent" ? "rental" : "sale"} listings available.`} /> : <>
-      <ul ref={list} className="flex gap-4 overflow-hidden">{data.items.slice(0, 5).map(property => <li key={property.id} className="w-[calc((100%-16px)/2)] shrink-0"><Link href={propertyHref(property)} className="block min-w-0"><div className="relative h-[clamp(64px,26dvh,150px)] overflow-hidden rounded-t-xl"><CoverImage src={property.images[0]} alt={property.title} sizes="264px" /></div><h4 className="mt-1 truncate text-[clamp(10px,2.2dvh,12px)] font-semibold">{property.title}</h4><p className="line-clamp-2 text-[clamp(10px,2.2dvh,12px)] leading-tight text-rez-graphite">{[property.locality, property.city].filter(Boolean).join(", ")}</p></Link></li>)}</ul>
+  return <section className="min-w-0" aria-labelledby={headingId} aria-busy={query.isFetching}>
+    <div className="mb-5 flex items-center justify-between gap-3">
+      <h3 id={headingId} className="truncate text-xl font-semibold">{firstName || "Realtor"} Listings</h3>
+      <div className="flex shrink-0 gap-2">
+        <Button variant="outline" aria-label="Previous listings" disabled={!arrows.previous} className="size-8 rounded-full border-rez-smoke bg-white p-0 text-black shadow-sm disabled:opacity-40" onClick={() => move(-1)}><ArrowLeft className="size-4" /></Button>
+        <Button variant="outline" aria-label="Next listings" disabled={!arrows.next} className="size-8 rounded-full border-black bg-white p-0 text-black shadow-sm disabled:border-rez-smoke disabled:opacity-40" onClick={() => move(1)}><ArrowRight className="size-4" /></Button>
+      </div>
+    </div>
+    {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !data ? <div className="h-[190px] animate-pulse rounded-xl bg-rez-cloud" /> : !data.items.length ? <EmptyState title={`No ${purpose === "rent" ? "rental" : "sale"} listings available.`} /> : <>
+      <ul ref={list} className="flex gap-4 overflow-hidden">{data.items.slice(0, 5).map(property => <li key={property.id} className="w-[calc((100%-16px)/2)] shrink-0"><Link href={propertyHref(property)} className="block min-w-0"><div className="relative h-[150px] overflow-hidden rounded-t-[8px] bg-rez-cloud"><CoverImage src={property.images[0]} alt={property.title} sizes="176px" /></div><h4 className="mt-2 truncate text-xs leading-4 font-semibold text-black">{property.title}</h4><p className="truncate text-xs leading-4 text-rez-graphite">{[property.locality, property.city].filter(Boolean).join(", ")}</p></Link></li>)}</ul>
     </>}
   </section>;
 }
@@ -161,23 +167,23 @@ function PopupProfile({ lookupId, purpose }: { lookupId: string; purpose: "sale"
   const query = useQuery(directoryQueries.person(lookupId));
   const person = query.data;
   if (!person) return <PersonFeedback lookupId={lookupId} popup />;
-  return <div className="flex min-h-0 min-w-0 flex-col gap-[clamp(12px,3.6dvh,24px)]">
+  return <div className="flex min-w-0 flex-col">
     <div className="flex items-center gap-4 rounded-[12px] border border-rez-smoke bg-white p-3 shadow-md">
-      <DirectoryPhoto src={person.photo} name={person.name} portrait className="size-[clamp(64px,16.5dvh,96px)] min-h-0 shrink-0 overflow-hidden rounded-full bg-white p-0 sm:w-[clamp(64px,16.5dvh,96px)] [&_img]:object-cover" />
+      <DirectoryPhoto src={person.photo} name={person.name} portrait className="size-24 min-h-0 shrink-0 overflow-hidden rounded-full bg-white p-0 sm:w-24 [&_img]:object-cover" />
       <div className="min-w-0 flex-1">
-        <h2 className="text-[clamp(14px,2.8dvh,16px)] font-semibold text-[#609fff]"><Link href={directoryPersonHref({ name: person.firmName }, person)} className="no-underline hover:no-underline">{person.name}</Link></h2>
-        <p className="mt-1 text-[clamp(12px,2.5dvh,14px)]">{person.firmName ? <Link href={directoryFirmHref({ name: person.firmName })} className="no-underline hover:no-underline">{person.firmName}</Link> : "Firm not provided"}</p>
+        <h2 className="truncate text-base font-semibold text-[#609fff]"><Link href={directoryPersonHref({ name: person.firmName }, person)} className="no-underline hover:no-underline">{person.name}</Link></h2>
+        <p className="mt-1 truncate text-sm text-black">{person.firmName ? <Link href={directoryFirmHref({ name: person.firmName })} className="no-underline hover:no-underline">{person.firmName}</Link> : "Firm not provided"}</p>
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-rez-smoke pt-2">
-          <span className="text-[clamp(12px,2.5dvh,14px)] text-rez-graphite">{person.maskedPhone || "Phone not provided"}</span>
+          <span className="truncate text-sm text-rez-graphite">{person.maskedPhone || "Phone not provided"}</span>
           <LeadDialog mode="contact" title="Contact the realtor" description={`Contact ${person.name}`} target={{ realtorId: person.id }} recipient={person.name}>
-            <Button size="icon" aria-label={`Contact ${person.name}`} className="size-[clamp(28px,6.2dvh,36px)] rounded-[10px] shadow-sm"><Phone className="size-4" /></Button>
+            <Button size="icon" aria-label={`Contact ${person.name}`} className="size-9 shrink-0 rounded-[6px] bg-black text-white shadow-sm hover:bg-black/85"><Phone className="size-4" fill="currentColor" /></Button>
           </LeadDialog>
         </div>
       </div>
     </div>
-    <section><h3 className="mb-[clamp(6px,2dvh,12px)] text-[clamp(14px,2.8dvh,16px)] font-semibold">Working since</h3><p className="text-[clamp(12px,2.5dvh,14px)] text-rez-graphite">{person.since || "Not provided"}</p></section>
-    <section><h3 className="mb-[clamp(6px,2dvh,12px)] text-[clamp(14px,2.8dvh,16px)] font-semibold">Spoken Languages</h3><p className="text-[clamp(12px,2.5dvh,14px)] text-rez-graphite">{person.languages.join(", ") || "Not provided"}</p></section>
-    <div className="min-h-0 border-t border-rez-smoke [&>section]:mt-[clamp(10px,3dvh,18px)]"><PersonListingCarousel key={`${person.id}:${purpose}`} personId={person.id} firstName={person.firstName} purpose={purpose} /></div>
+    <section className="mt-7"><h3 className="text-base font-semibold text-black">Working since</h3><p className="mt-3 text-sm text-rez-graphite">{person.since || "Not provided"}</p></section>
+    <section className="mt-7"><h3 className="text-base font-semibold text-black">Spoken Languages</h3><p className="mt-3 text-sm text-rez-graphite">{person.languages.join(", ") || "Not provided"}</p></section>
+    <div className="mt-6 border-t border-rez-smoke pt-4"><PersonListingCarousel key={`${person.id}:${purpose}`} personId={person.id} firstName={person.firstName} purpose={purpose} /></div>
   </div>;
 }
 
@@ -187,7 +193,8 @@ export function RealtorProfilePopup({ lookupId, purpose, label }: { lookupId: st
   if (!BACKEND_ID_PATTERN.test(lookupId)) return <span>{label || "Not provided"}</span>;
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><button type="button" className="text-left font-semibold underline-offset-2 hover:underline" aria-label={`View realtor profile: ${label}`}>{label}</button></DialogTrigger>
-    <DialogContent showCloseButton={false} className="top-0 flex h-dvh max-h-dvh w-full max-w-[400px] flex-col gap-0 overflow-hidden translate-y-0 rounded-none bg-[#f3f0f0] px-6 py-3 sm:max-w-[400px]">
+    <DialogContent showCloseButton={false} className="block w-full max-w-[calc(100%-2rem)] gap-0 rounded-[8px] bg-white px-6 pt-10 pb-14 sm:max-w-[400px]">
+      <DialogClose className="absolute top-4 right-4 flex size-6 items-center justify-center rounded-full text-black hover:bg-rez-cloud" aria-label="Close"><X className="size-4" /></DialogClose>
       <DialogHeader className="sr-only"><DialogTitle>Realtor profile</DialogTitle><DialogDescription>Realtor information and {purpose === "rent" ? "rental" : "sale"} listings.</DialogDescription></DialogHeader>
       {open && <PopupProfile lookupId={lookupId} purpose={purpose} />}
     </DialogContent>

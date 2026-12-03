@@ -1,5 +1,6 @@
 import axios from "axios";
 import { ApiError } from "@/lib/api/client";
+import { uploadUrl } from "@/lib/api/origins";
 import { capPageSizeIn } from "@/lib/api/page-size";
 import type { Paginated, Project, ProjectConfiguration, ProjectSearchCriteria, Property, PropertySearchCriteria } from "@/types/models";
 import { toProject, withProjectDetail, type BackendProjectDetail, type BackendProjectRow, type ProjectCityOf } from "./project-mapper";
@@ -126,7 +127,8 @@ export type ServiceListingCard = {
   project: { id: string; name: string | null } | null;
   /** Also set for listings that only name their project; null when the owner hides it. */
   projectName: string | null;
-  realtor: { brokerId: string | null; firmId: string | null; firmName: string | null };
+  /** name, firstName and photoKey are null when the realtor's profile isn't found. */
+  realtor: { brokerId: string | null; firmId: string | null; firmName: string | null; name: string | null; firstName: string | null; photoKey: string | null; since: string | null; languages: string[]; maskedPhone: string | null };
   listedAt: string | null;
   updatedAt: string | null;
 };
@@ -468,9 +470,13 @@ export function toListingRecord(card: ServiceListingCard): BackendListing {
   } as BackendListing;
 }
 
-export const toServiceProperty = (card: ServiceListingCard): Property => toProperty(toListingRecord(card));
+/** The realtor as the card and its popup show them, so neither looks their profile up. */
+const realtorOf = ({ realtor: r }: ServiceListingCard): Pick<Property, "realtorProfile"> =>
+  r.name ? { realtorProfile: { name: r.name, firstName: r.firstName ?? "", photo: r.photoKey ? uploadUrl(r.photoKey) : "", since: r.since ?? "", languages: r.languages ?? [], maskedPhone: r.maskedPhone ?? "" } } : {};
 
-type ListingPage = { data: ServiceListingCard[]; meta: Meta };
+export const toServiceProperty = (card: ServiceListingCard): Property => ({ ...toProperty(toListingRecord(card)), ...realtorOf(card) });
+
+type ListingPage = { data: ServiceListingCard[]; meta: Meta; counts?: { sale: number; rent: number } };
 
 export async function serviceSearchListings(c: PropertySearchCriteria, projectNames: string[] = []): Promise<Paginated<Property>> {
   const { data } = await frontendService.get<ListingPage>("/v2/customers/listings", { params: listingSearchParams(c, projectNames) });
@@ -569,5 +575,14 @@ export async function serviceListingDetail(id: string): Promise<Property> {
   const d = data?.data;
   if (!d?.id) throw new ApiError("Couldn't load this listing.", 502);
   // The service builds the enquiry reference from the parts the owner shows only.
-  return { ...toProperty(toListingDetailRecord(d)), enquiryReference: d.enquiryReference ?? undefined };
+  return { ...toProperty(toListingDetailRecord(d)), ...realtorOf(d), enquiryReference: d.enquiryReference ?? undefined };
+}
+
+/** A realtor's page of listings from the service, in the shape of /api/brokers/listings (their profile's Sale / Rent tabs). */
+export async function serviceRealtorListings(brokerId: string, purpose: "sale" | "rent", page: number, perPage: number): Promise<Paginated<Property> & { sale: number; rent: number }> {
+  const { data } = await frontendService.get<ListingPage>("/v2/customers/listings", { params: { broker_id: brokerId, purpose, page, perPage } });
+  if (!Array.isArray(data?.data) || !data.meta || !data.counts) throw new ApiError("The listings service returned an invalid page.", 502);
+  const { sale, rent } = data.counts;
+  const total = purpose === "sale" ? sale : rent;
+  return { items: data.data.map(toServiceProperty), sale, rent, total, page, perPage, pageCount: Math.max(1, Math.ceil(total / perPage)) };
 }
