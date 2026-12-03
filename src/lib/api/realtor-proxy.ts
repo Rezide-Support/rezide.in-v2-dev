@@ -9,6 +9,7 @@ import { z } from "zod";
 import { count, record, text } from "@/features/realtors/directory-model";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
 import { serviceRealtorListings, usesFrontendService } from "@/services/frontend-service";
+import { toBackendCity } from "@/services/locations";
 import { realtorContactInput } from "@/features/realtors/contact-input";
 
 
@@ -33,9 +34,10 @@ export async function directoryRoute(request: Request) {
     const parsed = filtersSchema.parse(await json(request));
     const filters = Object.fromEntries(Object.entries(parsed).filter(([, values]) => values?.length));
     const page = positive(params.get("page"), 1, 10000), pageSize = positive(params.get("pageSize"), 6, 100);
-    // No city filter, as rezide.in's find-broker search: most firms have no address city on the
-    // backend, so filtering by city hid them (Mumbai showed 7 of the 34 active firms, others 0).
-    const upstreamParams = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    // The city's firms: their office is there, or they have live listings there (`cityMatch=listings`;
+    // most firms have no office city on record, so the office alone hid nearly all of them).
+    const city = z.string().trim().max(100).parse(params.get("city") || "");
+    const upstreamParams = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(city ? { city: toBackendCity(city), cityMatch: "listings" } : {}) });
     const raw = record(await upstream(`/brokers/filter/web?${upstreamParams}`, { status: "complete", active_status: "active", sortBy: [1], ...filters }, 60));
     const total = count(raw.broker_count);
     if (!Array.isArray(raw.data) || total === null || !Number.isInteger(total)) throw new ProxyError("The directory response is missing firms or its total.", 502);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { firmListingsRoute, personProfileRoute, resetPersonCache } = await import("./realtor-proxy");
+const { directoryRoute, firmListingsRoute, personProfileRoute, resetPersonCache } = await import("./realtor-proxy");
 const { frontendService } = await import("@/services/frontend-service");
 const { default: MockAdapter } = await import("axios-mock-adapter");
 const { resetUpstreamCache } = await import("./rezide-upstream");
@@ -100,5 +100,29 @@ describe("a realtor's listings (/api/brokers/listings?broker_id)", () => {
     expect((await listings(`broker_id=${BROKER}&purpose=sale`)).status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(service.history.get).toHaveLength(0);
+  });
+});
+
+describe("the realtor finder's firms (/api/brokers)", () => {
+  let fetch: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetUpstreamCache();
+    fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json({ data: [], broker_count: 0 }));
+  });
+  afterEach(() => fetch.mockRestore());
+  const firms = (query: string) => directoryRoute(new Request(`http://localhost/api/brokers?${query}`, { method: "POST", body: "{}" }));
+  const sentUrl = () => new URL(String(fetch.mock.calls[0][0]));
+
+  it("asks for the chosen city's firms (office there or live listings there), in the backend's spelling", async () => {
+    expect((await firms("page=1&pageSize=6&city=Bengaluru")).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sentUrl().pathname).toMatch(/\/brokers\/filter\/web$/);
+    expect(Object.fromEntries(sentUrl().searchParams)).toEqual({ page: "1", pageSize: "6", city: "Bangalore", cityMatch: "listings" });
+  });
+
+  it("is a different request for a different city", async () => {
+    await firms("page=1&pageSize=6&city=Gurugram");
+    await firms("page=1&pageSize=6&city=Mumbai");
+    expect(fetch.mock.calls.map((c) => new URL(String(c[0])).searchParams.get("city"))).toEqual(["Gurugram", "Mumbai"]);
   });
 });
