@@ -55,7 +55,7 @@ export type BackendListing = {
   apartmentAmenities?: unknown[];
   furnishingAmenities?: unknown[];
   broker_and_agent?: { broker_id?: string; firm_id?: string };
-  images?: { apartment?: MediaItem[]; plans?: MediaItem[]; ext_view_day?: MediaItem[] };
+  images?: { apartment?: MediaItem[]; amenities?: MediaItem[]; plans?: MediaItem[]; ext_view_day?: MediaItem[] };
   listing_address?: { city?: string; region?: string; sub_region?: string; subregion?: string; locality?: string; latitude?: number; longitude?: number };
   listing_details?: {
     listing_name?: string;
@@ -228,6 +228,9 @@ const gallerySlidesOf = (items: unknown): PropertyPhoto[] =>
   });
 
 /** The photos rezide.in shows for a listing: its own, else the project's sample flats, else project photos. */
+/** A listing's own photos that aren't property photos: its cover when there's nothing better. */
+const coverFallbackOf = (raw: BackendListing): string[] => [...gallerySlidesOf(raw.images?.amenities), ...gallerySlidesOf(raw.images?.plans)].map(photo => photo.url);
+
 function photosOf(raw: BackendListing): PropertyPhoto[] {
   const own = gallerySlidesOf(raw.images?.apartment);
   if (own.length) return own;
@@ -394,7 +397,8 @@ export function toProperty(raw: BackendListing): Property {
     specs,
     amenities: strings(raw.apartmentAmenities),
     description: "",
-    images: photos.length ? photos.map(photo => photo.url) : [PLACEHOLDER_IMAGE],
+    // With no property or project photo, the listing's own amenity photos, then its plans, before the placeholder.
+    images: photos.length ? photos.map(photo => photo.url) : coverFallbackOf(raw).length ? coverFallbackOf(raw) : [PLACEHOLDER_IMAGE],
     galleryPhotos: photos,
     propertyPhotos: propertyPhotosOf(raw.images?.apartment),
     photoSource: urls(raw.images?.apartment).length ? "listing" : urls(project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : "placeholder",
