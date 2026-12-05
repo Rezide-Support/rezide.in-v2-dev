@@ -35,7 +35,7 @@ const mobileSnapshot = () => window.matchMedia("(max-width: 1023px)").matches;
 const serverSnapshot = () => false;
 
 function InfoPanel({ stacked, value, title, className, headerContent, children }: { stacked: boolean; value: string; title: string; className?: string; headerContent?: ReactNode; children: ReactNode }) {
-  if (!stacked) return <TabsContent value={value} className={`${className ?? ""} data-[state=inactive]:hidden`}>{children}</TabsContent>;
+  if (!stacked) return <TabsContent value={value} className={`${className ?? ""} lg:flex-1 data-[state=inactive]:hidden`}>{children}</TabsContent>;
   return <section id={value === "locality" ? "neighborhood" : value} className="scroll-mt-32"><h2 className={`${headerContent ? "mb-1" : "mb-4"} px-2 text-sm font-semibold uppercase`}>{title}</h2>{headerContent}<div className={className}>{children}</div></section>;
 }
 

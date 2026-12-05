@@ -76,12 +76,15 @@ export function ProjectSearch() {
   // The filter the dialog shows. It outlives openKey, so the dialog keeps its options and count while it closes.
   const [dialogKey, setDialogKey] = useState<FilterKey>("status");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [q, setQ] = useState(criteria.q);
-  const [lastQ, setLastQ] = useState(criteria.q);
-  if (lastQ !== criteria.q) {
-    setLastQ(criteria.q);
-    setQ(criteria.q);
-  }
+  // What's being typed. An applied search shows as its chip below, so the box starts empty and
+  // empties again once a search is applied.
+  const [q, setQ] = useState("");
+  const search = (text: string) => {
+    const next = text.trim();
+    setQ("");
+    // An empty box keeps the applied search (its chip's × or "Clear all" removes it), and the same text sends nothing.
+    if (next && next !== criteria.q) update({ q: next });
+  };
   const inputId = useId();
 
   const openDrawer = () => setDrawerOpen(true);
@@ -105,7 +108,7 @@ export function ProjectSearch() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    update({ q: q.trim() });
+    search(q);
   };
 
   return (
@@ -162,7 +165,7 @@ export function ProjectSearch() {
             id={inputId}
             value={q}
             onChange={setQ}
-            onPick={(name) => update({ q: name })}
+            onPick={search}
             city={criteria.city}
             className="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-[#767a88] sm:h-[clamp(40px,2.75vw,48px)] short:h-9 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] [&::-webkit-search-cancel-button]:hidden"
           />
@@ -190,22 +193,21 @@ export function ProjectSearch() {
             </span>
           )}
         </button>
-        {/* Phones: rezide.in's funnel button picks the sort order (the sort select below is hidden there). */}
-        <label className="relative flex size-10 shrink-0 items-center justify-center rounded-md border border-rez-smoke bg-white focus-within:border-black sm:hidden">
-          <Funnel className="size-[18px]" aria-hidden />
-          <span className="sr-only">Sort projects</span>
-          <select
-            value={criteria.sort}
-            onChange={(e) => update({ sort: e.target.value as ProjectSortKey })}
-            className="absolute inset-0 cursor-pointer appearance-none opacity-0"
-          >
-            {PROJECT_SORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* Phones: rezide.in's funnel button picks the sort order (the sort select below is hidden there),
+            opening the same branded list as the desktop "Sort by". */}
+        <SearchSelect
+          icon={<Funnel className="size-[18px]" aria-hidden />}
+          value={criteria.sort}
+          onValueChange={(value) => update({ sort: value as ProjectSortKey })}
+          aria-label="Sort projects"
+          className="size-10 shrink-0 rounded-md border border-rez-smoke bg-white hover:border-black focus-visible:border-black data-[state=open]:border-rez-mocaccino sm:hidden"
+        >
+          {PROJECT_SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </SearchSelect>
         </div>
 
         {/* Phones: rezide.in's "Active Search:" line, its chips in one scrolling row. */}

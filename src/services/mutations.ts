@@ -38,6 +38,20 @@ export async function sendQuickListingOffer(input: ListingEnquiry) {
 /** A preferred visit enquiry uses the same public contact contract as an offer. */
 export const sendQuickListingVisit = sendQuickListingOffer;
 
+/** The form's fname holds the full name; the public contact API reads name. */
+export async function sendBrokerEnquiry(input: ListingEnquiry) {
+  const response = await api.post<{ message?: string }>(CONTACT_FORM_URL, {
+    name: input.name.trim(),
+    firm_id: input.firmId,
+    phone: input.phone,
+    brokerId: input.brokerId,
+    listing_id: input.listingId,
+    enquiryType: input.enquiryType,
+  });
+  if (response.status !== 200) throw new Error("Unable to submit your request. Please try again.");
+  return response.data;
+}
+
 export async function sendListingEnquiry({ name, phone, listingId, enquiryType, notes }: ListingEnquiry) {
   const { data } = await api.post<{ message?: string }>(`/api/properties/${encodeURIComponent(listingId)}/enquiry`, {
     name,

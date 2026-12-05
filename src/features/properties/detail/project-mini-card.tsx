@@ -3,15 +3,29 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { projectPath } from "@/lib/project-url";
-import type { Project } from "@/types/models";
+import type { Project, ProjectConfiguration } from "@/types/models";
 import { formatPriceRange } from "./format";
 import { SaveIconButton } from "./save-actions";
 import { PropertyCardImageCarousel } from "../property-card-image-carousel";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 /** v1 right-column project card on a property page. */
 export function ProjectMiniCard({ project: p, stock }: { project: Project; stock?: { sale: number; rent: number } }) {
   const [failedLogo, setFailedLogo] = useState<string>();
+  const [priceOpen, setPriceOpen] = useState(false);
+  const ranges = useQuery({
+    queryKey: ["building-price-range", p.id],
+    enabled: priceOpen,
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<ProjectConfiguration[]> => {
+      const response = await fetch(`/api/projects/price-range?id=${encodeURIComponent(p.id)}`, { signal });
+      if (!response.ok) throw new Error("Couldn't load price ranges.");
+      const result = await response.json();
+      return result.data.price_range;
+    },
+  });
   return (
     <article className="group relative overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-rez-sm">
       <div className="relative aspect-[4/3] bg-rez-cloud">
@@ -41,22 +55,40 @@ export function ProjectMiniCard({ project: p, stock }: { project: Project; stock
               .join("")}</span>}
           </span>
         </div>
-        <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-rez-graphite">
+        <dl className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-rez-graphite">
           <div className="flex gap-1">
             <dt>Available rent</dt>
-            <dd className="font-semibold text-black">{stock?.rent ?? 0}</dd>
+            <dd className="font-semibold text-[#0000ff]">{stock?.rent ?? 0}</dd>
           </div>
           <div className="flex gap-1">
             <dt>Available sale</dt>
-            <dd className="font-semibold text-black">{stock?.sale ?? 0}</dd>
-          </div>
-          <div className="flex w-full gap-1">
-            <dt>Price range</dt>
-            <dd className="font-semibold text-black">
-              {formatPriceRange(p.priceFrom, p.priceTo)}
-            </dd>
+            <dd className="font-semibold text-[#0000ff]">{stock?.sale ?? 0}</dd>
           </div>
         </dl>
+        <Dialog open={priceOpen} onOpenChange={setPriceOpen}>
+          <DialogTrigger asChild>
+            <button type="button" className="self-start text-left text-[13px] text-rez-graphite no-underline hover:text-[#0000ff] hover:no-underline">Price Range</button>
+          </DialogTrigger>
+          <DialogContent className="w-[calc(100%-32px)] rounded-[24px] bg-white p-6 sm:max-w-[760px]">
+            <DialogHeader>
+              <DialogTitle className="text-center text-xl font-semibold">Price Range</DialogTitle>
+              <DialogDescription className="sr-only">Configuration, area and rental and sale prices for {p.name}.</DialogDescription>
+            </DialogHeader>
+            {ranges.isPending ? <p role="status" className="py-4 text-center text-sm">Loading price ranges...</p> : ranges.isError ? <p role="alert" className="py-4 text-center text-sm">Couldn&apos;t load price ranges. <button className="underline" onClick={() => void ranges.refetch()}>Retry</button></p> : ranges.data?.length ? <div className="overflow-x-auto rounded-lg border border-rez-smoke">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="bg-[#f8f8fa] text-rez-graphite"><tr>
+                  {["Configuration", "Area (sqft)", "Rental Price", "Sale Price"].map(label => <th key={label} className="whitespace-nowrap px-3 py-3 font-semibold">{label}</th>)}
+                </tr></thead>
+                <tbody>{ranges.data.map((row, index) => <tr key={`${row.bhk}-${index}`} className="border-t border-rez-smoke">
+                  <td className="px-3 py-3">{row.bhk || "NA"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{row.areaMin != null && row.areaMax != null ? `${row.areaMin} - ${row.areaMax}` : "NA"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{row.rentMin && row.rentMax ? formatPriceRange(row.rentMin, row.rentMax) : "NA"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{row.saleMin && row.saleMax ? formatPriceRange(row.saleMin, row.saleMax) : "NA"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="py-4 text-center text-sm text-rez-graphite">Price range details are not available.</p>}
+          </DialogContent>
+        </Dialog>
       </div>
     </article>
   );

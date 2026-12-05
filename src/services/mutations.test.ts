@@ -1,7 +1,7 @@
 import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "@/lib/api/client";
-import { sendListingEnquiry, submitListing, toListingLead } from "@/services/mutations";
+import { sendBrokerEnquiry, sendListingEnquiry, submitListing, toListingLead } from "@/services/mutations";
 
 describe("submitListing", () => {
   let backend: MockAdapter;
@@ -78,5 +78,16 @@ describe("sendListingEnquiry", () => {
   it("fails when the backend refuses", async () => {
     backend.onPost(URL).reply(500, { message: "No" });
     await expect(sendListingEnquiry(enquiry)).rejects.toThrow();
+  });
+});
+
+describe("broker enquiry full name payload", () => {
+  it("maps the full name to the public contact API's name field without lname", async () => {
+    const backend = new MockAdapter(api);
+    backend.onPost(/\/v1\/contact\/form$/).reply(200, { message: "Thanks" });
+    try {
+      await expect(sendBrokerEnquiry({ name: " Asha Rao ", phone: "+919820012345", firmId: "f1", brokerId: "a1", listingId: "l1", enquiryType: "Please contact me" })).resolves.toEqual({ message: "Thanks" });
+      expect(JSON.parse(backend.history.post[0].data)).toEqual({ name: "Asha Rao", phone: "+919820012345", firm_id: "f1", brokerId: "a1", listing_id: "l1", enquiryType: "Please contact me" });
+    } finally { backend.restore(); }
   });
 });

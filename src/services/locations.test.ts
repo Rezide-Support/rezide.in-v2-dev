@@ -70,13 +70,13 @@ describe("backend reads", () => {
   });
 
   it("finds a city's id by the master's name", async () => {
-    backend.onGet("/master/city/search").reply(200, { data: [{ _id: "c1", label: "Mumbai" }, { _id: "c2", label: "Bangalore" }] });
+    backend.onGet("/api/cities").reply(200, { data: [{ _id: "c1", label: "Mumbai" }, { _id: "c2", label: "Bangalore" }] });
     await expect(fetchCityId("Bengaluru")).resolves.toBe("c2");
     await expect(fetchCityId("Nowhere")).resolves.toBeNull();
   });
 
   it("resolves alternate city labels but never returns a city label as its ID", async () => {
-    backend.onGet("/master/city/search").reply(200, { data: [{ _id: "c1", name: "Mumbai" }, { _id: "c2", value: "Pune" }, { value: "Unknown city" }] });
+    backend.onGet("/api/cities").reply(200, { data: [{ _id: "c1", name: "Mumbai" }, { _id: "c2", value: "Pune" }, { value: "Unknown city" }] });
     await expect(fetchCityId("Mumbai")).resolves.toBe("c1");
     await expect(fetchCityId("Pune")).resolves.toBe("c2");
     await expect(fetchCityId("Unknown city")).resolves.toBeNull();
@@ -115,6 +115,6 @@ describe("backend reads", () => {
 
 it("shares the city-master request between names and ID lookups",async()=>{
   const backend=new MockAdapter(api);getQueryClient().clear();
-  backend.onGet('/master/city/search').reply(200,{data:[{_id:'c1',label:'Mumbai'},{_id:'c2',label:'Bangalore'}]});
+  backend.onGet('/api/cities').reply(200,{data:[{_id:'c1',label:'Mumbai'},{_id:'c2',label:'Bangalore'}]});
   try {const[names,id]=await Promise.all([fetchCities(),fetchCityId('Bengaluru')]);expect(names).toContain('Bengaluru');expect(id).toBe('c2');expect(backend.history.get).toHaveLength(1)}finally{backend.restore();getQueryClient().clear()}
 });

@@ -106,6 +106,15 @@ describe("sample detail data", () => {
     expect(PROJECTS.every((p) => p.configurationPlans?.length === p.bhkOptions.length)).toBe(true);
   });
 
+  it("uses the listing area type for the label and retains zero values", () => {
+    const home = PROPERTIES.find((p) => p.id === "mum-worli-lodha-park-b1702")!;
+    for (const [areaType, label] of [["Total Usable Area", "Usable Area"], ["Rera Area", "Rera Area"], ["Built Up Area", "Build Up Area"], ["Carpet Area", "Carpet Area"]]) {
+      const rows = propertyFields({ ...home, areaType, areaSqft: 0, areaKnown: true, balconies: 0 });
+      expect(rows.at(-1)).toEqual({ label, value: "0 sq. ft." });
+      expect(rows.find(row => row.label === "No. of balconies")?.value).toBe("0");
+    }
+  });
+
 });
 
 describe("saved store (device only)", () => {

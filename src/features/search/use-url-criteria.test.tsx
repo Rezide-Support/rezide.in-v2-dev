@@ -36,7 +36,8 @@ describe("filter ↔ URL synchronisation", () => {
   it("writes filter changes to the URL and resets to page 1", () => {
     const { result } = setup("city=Mumbai&intent=buy&type=homes&page=4");
     act(() => result.current.update({ bhk: ["3 BHK"], localities: ["Worli"] }));
-    expect(pushed()).toEqual(["/properties?city=Mumbai&intent=buy&type=homes&loc=Worli&bhk=3+BHK"]);
+    // Home BHK filters are written as the backend master ids, as rezide.in's URLs carry them ("3 BHK").
+    expect(pushed()).toEqual(["/properties?city=Mumbai&intent=buy&type=homes&loc=Worli&bhk=64de06554f5f0ae6e6023292"]);
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
@@ -50,6 +51,6 @@ describe("filter ↔ URL synchronisation", () => {
   it("removes a filter value from the URL when it is cleared", () => {
     const { result } = setup("city=Mumbai&intent=buy&type=homes&bhk=2+BHK&bhk=3+BHK&min=5000000");
     act(() => result.current.update({ bhk: ["3 BHK"], budgetMin: undefined }));
-    expect(pushed()[0]).toBe("/properties?city=Mumbai&intent=buy&type=homes&bhk=3+BHK");
+    expect(pushed()[0]).toBe("/properties?city=Mumbai&intent=buy&type=homes&bhk=64de06554f5f0ae6e6023292");
   });
 });

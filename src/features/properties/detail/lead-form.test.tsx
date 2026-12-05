@@ -38,15 +38,15 @@ describe("LeadForm intent select", () => {
 });
 
 describe("Owner list-property enquiries", () => {
- const values = {first_name:"Apurva",last_name:"Mankas",mobile:"8169684577",email:"owner@example.com",locality:"Lalbaug",project_name:"Crescent Bay",flat_no:"1201",looking:"sell" as const};
+ const values = {first_name:"Apurva Mankas",mobile:"8169684577",email:"owner@example.com",locality:"Lalbaug",project_name:"Crescent Bay",flat_no:"1201",looking:"sell" as const};
  it("validates all required inputs and maps the exact sale/rent lead contract", () => {
   expect(ownerEnquirySchema.safeParse({}).success).toBe(false);
   expect(ownerEnquirySchema.safeParse({...values,mobile:"+918169684577"}).success).toBe(false);
   expect(ownerEnquirySchema.safeParse({...values,first_name:"A"}).success).toBe(false);
-  expect(ownerEnquirySchema.safeParse({...values,last_name:"a".repeat(51)}).success).toBe(false);
+  expect(ownerEnquirySchema.safeParse({...values,first_name:"a".repeat(51)}).success).toBe(false);
   expect(ownerEnquirySchema.safeParse({...values,email:"invalid"}).success).toBe(false);
   expect(ownerEnquirySchema.safeParse({...values,looking:""}).success).toBe(false);
-  expect(ownerEnquiryPayload(ownerEnquirySchema.parse({...values,first_name:" Apurva "}))).toEqual({type:"listProperty",fullName:"Apurva Mankas",mobile:values.mobile,email:values.email,locality:values.locality,projectName:values.project_name,flatNo:values.flat_no,lookingFor:"List property for sale",source:"Rezide.in property listing form"});
+  expect(ownerEnquiryPayload(ownerEnquirySchema.parse({...values,first_name:" Apurva Mankas "}))).toEqual({type:"listProperty",firstname:"Apurva Mankas",fullName:"Apurva Mankas",mobile:values.mobile,email:values.email,locality:values.locality,projectName:values.project_name,flatNo:values.flat_no,lookingFor:"List property for sale",source:"Rezide.in property listing form"});
   expect(ownerEnquiryPayload({...values,looking:"rent"}).lookingFor).toBe("List property for rent");
  });
  it("submits without login, shows success, and restores an empty form after 30 seconds", async () => {
@@ -56,7 +56,7 @@ describe("Owner list-property enquiries", () => {
   try {
    for(const [name,value] of Object.entries(values)) {
     if(name==="looking") fireEvent.change(screen.getByLabelText(/Purpose/),{target:{value}});
-    else { const labels:Record<string,string>={first_name:"First Name",last_name:"Last Name",mobile:"Mobile Number",email:"Email Address",locality:"Locality",project_name:"Project Name",flat_no:"Flat no."}; fireEvent.change(screen.getByPlaceholderText(labels[name]),{target:{value}}); }
+    else { const labels:Record<string,string>={first_name:"Full Name",mobile:"Mobile Number",email:"Email Address",locality:"Locality",project_name:"Project Name",flat_no:"Flat no."}; fireEvent.change(screen.getByPlaceholderText(labels[name]),{target:{value}}); }
    }
    vi.useFakeTimers();
    await act(async()=>{fireEvent.submit(screen.getByRole("button",{name:"Submit"}).closest("form")!);});
@@ -66,7 +66,7 @@ describe("Owner list-property enquiries", () => {
    expect(screen.queryByRole("button",{name:"Submit"})).not.toBeInTheDocument();
    expect(screen.getByText(/By submitting this form/)).toBeInTheDocument();
    await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});
-   expect(screen.getByPlaceholderText("First Name")).toHaveValue("");
+   expect(screen.getByPlaceholderText("Full Name")).toHaveValue("");
    expect(screen.getByLabelText(/Purpose/)).toHaveValue("");
   } finally {view.unmount();client.clear();vi.useRealTimers();request.mockRestore();}
  });
@@ -81,13 +81,13 @@ it("blocks invalid owner enquiries and retains values after a failed submission"
   await act(async()=>{fireEvent.submit(screen.getByRole("button",{name:"Submit"}).closest("form")!);});
   expect(request).not.toHaveBeenCalled();
   expect(screen.getByText("Enter a 10-digit mobile number.")).toBeInTheDocument();
-  for(const [label,value] of [["First Name","Owner"],["Last Name","Test"],["Mobile Number","1234567890"],["Email Address","owner@example.com"],["Locality","Parel"],["Project Name","Crescent Bay"],["Flat no.","123"]]) fireEvent.change(screen.getByPlaceholderText(label),{target:{value}});
+  for(const [label,value] of [["Full Name","Owner"],["Mobile Number","1234567890"],["Email Address","owner@example.com"],["Locality","Parel"],["Project Name","Crescent Bay"],["Flat no.","123"]]) fireEvent.change(screen.getByPlaceholderText(label),{target:{value}});
   fireEvent.change(screen.getByLabelText(/Purpose/),{target:{value:"rent"}});
   await act(async()=>{fireEvent.submit(screen.getByRole("button",{name:"Submit"}).closest("form")!);});
   expect(await screen.findByRole("button",{name:"Submitting..."})).toBeDisabled();
   await act(async()=>{complete({ok:false,json:async()=>({})} as Response);});
   expect(await screen.findByText("Unexpected error. Please try again.")).toBeInTheDocument();
-  expect(screen.getByPlaceholderText("First Name")).toHaveValue("Owner");
+  expect(screen.getByPlaceholderText("Full Name")).toHaveValue("Owner");
   expect(screen.getByRole("button",{name:"Submit"})).toBeEnabled();
  } finally {view.unmount();client.clear();request.mockRestore();}
 });

@@ -6,6 +6,24 @@ const ready = { viewUrl: "https://api.rezide.in/view?v=123", downloadUrl: "https
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("public listing files", () => {
+  it("validates project comparisons and opens their own website viewer", () => {
+    expect(validListingFileIds("project-comparison", ids)).toBe(true);
+    expect(validListingFileIds("project-comparison", [ids[0]])).toBe(false);
+    expect(validListingFileIds("project-comparison", [ids[0], ids[0]])).toBe(false);
+    expect(listingFileHref("project-comparison", ids)).toBe(`/compare/projects/${ids.join(",")}`);
+  });
+  it("requests project brochures without credentials and accepts download-only responses", async () => {
+    const file = { viewUrl: null, downloadUrl: "https://api.rezide.in/builder.pdf?v=42" };
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(file), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    expect(await getPublicListingFile("project-brochure", [ids[0]])).toEqual(file);
+    expect(fetcher).toHaveBeenCalledWith(`https://api.rezide.in/v1/pdf/public/project-brochure?ids=${ids[0]}`, expect.objectContaining({ credentials: "omit" }));
+    expect(fetcher.mock.calls[0][1]).not.toHaveProperty("headers");
+  });
+  it("preserves the missing brochure error code", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: "NO_BROCHURE", message: "No brochure for this project yet." }), { status: 404 })));
+    await expect(getPublicListingFile("project-brochure", [ids[0]])).rejects.toMatchObject({ code: "NO_BROCHURE", status: 404 });
+  });
   it("reads both encoded and literal commas in comparison route parameters", () => {
     expect(listingFileIdsFromSegment(ids.join(","))).toEqual(ids);
     expect(listingFileIdsFromSegment(encodeURIComponent(ids.join(",")))).toEqual(ids);

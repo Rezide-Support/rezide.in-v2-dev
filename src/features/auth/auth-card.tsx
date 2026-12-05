@@ -96,8 +96,8 @@ function DetailsStep({
 }) {
   // As the old site: India by default; the flag opens every country. The rule follows the country.
   const [country, setCountry] = useState<CountryIso2>("in");
+  // The resolver reads the country from a ref; the handler below keeps it in step with the state.
   const countryRef = useRef(country);
-  countryRef.current = country;
   const schemaFor = (iso2: CountryIso2) => {
     const phone = iso2 === "in" ? indianMobile : otherMobile;
     return mode === "signin" ? signinSchema(phone) : audience === "realtor" ? realtorSignupSchema(phone) : customerSignupSchema(phone);
@@ -179,6 +179,7 @@ function DetailsStep({
               name={field.name}
               country={country}
               onCountryChange={(iso2) => {
+                countryRef.current = iso2;
                 setCountry(iso2);
                 clearErrors("phone");
               }}

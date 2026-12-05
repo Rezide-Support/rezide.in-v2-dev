@@ -271,6 +271,7 @@ export interface Project {
   developerProfile?: DeveloperProfile;
   /** Brochure file, when the developer has shared one. */
   brochureUrl?: string;
+  projectBrochureId?: string | null;
   /** The real locality's photo, when the backend has one. */
   localityPhoto?: string;
   /** The locality's backend id: its page (/locality/{id}), as rezide.in's "Explore" photo links. */

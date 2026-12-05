@@ -57,8 +57,9 @@ export const api = axios.create({
 const mockReady = process.env.NODE_ENV !== "production" && API_MOCKING
   ? import("@/mocks/install").then(({ installMockApi }) => {
       installMockApi(api, { domains: MOCKING.mode === "domains" ? MOCKING.domains : API_DOMAINS });
+      return true;
     })
-  : Promise.resolve();
+  : Promise.resolve(false);
 /* ---------------- Auth seam ---------------- */
 
 /**
@@ -96,7 +97,10 @@ export function configureAuth(hooks: AuthHooks) {
 }
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
-  await mockReady;
+  // Axios picks the adapter before interceptors run, so a request sent while the mock was still
+  // loading would go to the real backend. Such a request still holds Axios's default adapter list
+  // (a per-request or installed adapter is a function), so switch it to the installed mock.
+  if ((await mockReady) && typeof config.adapter !== "function") config.adapter = api.defaults.adapter;
   // No request may ask the backend for more than MAX_PAGE_SIZE rows (pageSize / limit in the
   // URL, the params or a JSON body): big pages overloaded the database at launch.
   if (config.url) config.url = capPageSizeInUrl(config.url);

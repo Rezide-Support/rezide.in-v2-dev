@@ -48,7 +48,7 @@ export type BackendProjectRow = {
   /** The sale range as worded ("1.30 Cr. - 1.62 Cr."); empty when the backend has no sale price, which its budget filter leaves out. */
   sale_range?: string;
   rentRange?: { minimumPriceRange?: number; maximumPriceRange?: number };
-  projectBrochureId?: string;
+  projectBrochureId?: string | null;
 };
 
 /** The record of GET /Inventory/project/{id} (the fields read). */
@@ -181,6 +181,7 @@ export function toProject(row: BackendProjectRow, city: string, statusOverride?:
     coords: [0, 0],
     description: "",
     brochureUrl: row.projectBrochureId ? cdnBrochure(row.projectBrochureId) : undefined,
+    projectBrochureId: row.projectBrochureId ?? null,
   };
 }
 
@@ -199,6 +200,7 @@ export function toListingProject(value: unknown, city: string): Project {
   const configs = [...new Set(array(raw.configuration).map(item => text(record(item).bhk)).filter(Boolean))];
   const base = toProject({
     _id: text(raw._id), project_name: text(general.project_name), logo: text(general.logo),
+    projectBrochureId: text(raw.projectBrochureId) || text(general.projectBrochure_fileID) || null,
     developer_name: text(developer.developer_name) || text(general.developer_name),
     city: text(address.city) || city, locality: text(address.locality) || text(address.sub_region),
     status: text(raw.status), possession: text(raw.possession) || text(record(general.possession_data).possession_date), bhk: configs.join(", "), images: photos, amenities: amenities.join(", "),
@@ -342,6 +344,7 @@ export function withProjectDetail(base: Project, detail: BackendProjectDetail): 
     configurationPlans: toConfigurationPlans(p),
     reras: toReras(p),
     brochureUrl: brochure ? cdnBrochure(brochure) : base.brochureUrl,
+    projectBrochureId: brochure || base.projectBrochureId || null,
     developerProfile: toDeveloperProfile(p, base, city),
   };
 }

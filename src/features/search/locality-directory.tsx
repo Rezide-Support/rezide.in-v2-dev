@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Pagination } from "@/components/common/pagination";
+import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/common/search-select";
 import { RemovableChip } from "@/components/common/chip";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
@@ -37,8 +38,8 @@ export function LocalityDirectory() {
   const selected: BuildingGeography = { region: selectionValues(params, "region"), sub_region: selectionValues(params, "sub_region"), locality: [] };
   const filterCount = selected.region.length + selected.sub_region.length;
   const regions = useQuery({ ...locationQueries.regions(cityId.data ?? ""), enabled: !!cityId.data && filterCount > 0 });
-  const parentRegions = (regions.data ?? []).filter(region => !selected.region.length || selected.region.includes(region.id));
-  const subQueries = useQueries({ queries: selected.sub_region.length ? parentRegions.map(region => locationQueries.subRegions(region.id)) : [] });
+  // Sub-region chip names come from every region: a sub-region keeps its chip after its region's is removed.
+  const subQueries = useQueries({ queries: selected.sub_region.length ? (regions.data ?? []).map(region => locationQueries.subRegions(region.id)) : [] });
   const labels = new Map([...(regions.data ?? []), ...subQueries.flatMap(query => query.data ?? [])].map(place => [place.id, place.name]));
   const update = (patch: Record<string, string | string[] | number | undefined>) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -69,7 +70,7 @@ export function LocalityDirectory() {
   return <div className="property-page property-directory min-w-0 flex-1 bg-white px-4 pt-5 pb-24 md:px-8 short:pt-3">
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-[18px] sm:gap-[clamp(12px,0.8vw,18px)] short:gap-2.5">
       <DirectoryToolbar city={city} intent={intent} category={params.get("type") || "homes"} view="loc" search={search} setSearch={setSearch} searchFor={searchFor} filterCount={filterCount} openFilters={() => setDrawerOpen(true)} changeView={leaveLocalities} changeIntent={intent => update({ intent })} changeCategory={type => update({ type })} />
-      {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{(["region", "sub_region"] as const).flatMap(key => selected[key].map(id => <RemovableChip size="sm" key={`${key}:${id}`} label={labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")} onRemove={() => update({ [key]: selected[key].filter(value => value !== id), ...(key === "region" ? { sub_region: undefined } : {}) })}>{labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")}</RemovableChip>))}</div>}
+      {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{(["region", "sub_region"] as const).flatMap(key => selected[key].map(id => <RemovableChip size="sm" key={`${key}:${id}`} label={labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")} onRemove={() => update({ [key]: selected[key].filter(value => value !== id) })}>{labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")}</RemovableChip>))}<Button variant="link" className="text-[11px]" onClick={() => update({ region: undefined, sub_region: undefined })}>Clear all</Button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rez-smoke pt-3 text-sm text-rez-graphite">
         <p aria-live="polite">{failed ? "Couldn't load localities." : loading ? "Loading localities..." : total ? <>Showing <b className="text-black">{(filters.page - 1) * filters.pageSize + 1} – {Math.min(filters.page * filters.pageSize, total)}</b> of <b className="text-black">{total}</b> localities</> : "No localities found"}</p>
         <label className="flex items-center gap-3">Per page<SearchSelect aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })}>{[12, 24, 36, 48].map(size => <option key={size} value={size}>{size}</option>)}</SearchSelect></label>

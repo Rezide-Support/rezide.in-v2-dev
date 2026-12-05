@@ -13,7 +13,7 @@ import { Slider } from "./slider";
 /*
  * rezide.in/about, section for section: Who We Are, Our Core Principles, the Realtor / Home Seeker /
  * Home Owner solutions, and The Team. rezide.in shows each section as a full screen; here they scroll
- * normally inside the site's header and footer.
+ * normally with a fixed logo and no site header or footer.
  */
 
 const BLUE = "text-[#4561ec]";
@@ -33,6 +33,9 @@ export function AboutView() {
   }, []);
   return (
     <div className="flex flex-col">
+      <Link href="/" aria-label="Rezide home" className="fixed left-5 top-5 z-50 block h-9 w-6 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#999999] md:left-[6.25vw] md:top-6">
+        <span aria-hidden="true" className="block size-full bg-[#999999]" style={{ maskImage: 'url("/images/about-us-z.png")', maskSize: "100% 100%", maskRepeat: "no-repeat" }} />
+      </Link>
       <WhoWeAre sectionRef={register(0)} />
       <CorePrinciples sectionRef={register(1)} />
       <Solutions sectionRef={register(2)} />
@@ -45,8 +48,7 @@ export function AboutView() {
 function WhoWeAre({ sectionRef }: SectionRef) {
   return (
     <section ref={sectionRef} aria-labelledby="who-we-are" className="bg-black">
-      {/* Fills the window below the site header (64 px), so the first "slide" is the whole first screen. */}
-      <div className="mx-auto flex min-h-[calc(100dvh-80px)] max-w-[1440px] items-center gap-5 py-10 min-[992px]:min-h-[calc(100dvh-65px)] lg:py-0">
+      <div className="mx-auto flex min-h-dvh max-w-[1440px] items-center gap-5 py-16 lg:py-0">
         {/* As on rezide.in: the company video slot ("coming soon"), desktop only. */}
         <div className="hidden grow basis-0 md:block">
           <div className="px-0 md:px-10 lg:px-20">

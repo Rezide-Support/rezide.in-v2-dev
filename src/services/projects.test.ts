@@ -100,6 +100,7 @@ describe("mapping", () => {
       reraId: "P519",
       images: ["https://cdn.rezide.in/images/photo1.jpeg"],
       brochureUrl: "https://cdn.rezide.in/images/doc1",
+      projectBrochureId: "doc1",
     });
   });
 
@@ -375,7 +376,8 @@ describe("backend reads", () => {
   it("filters possession years itself, across every page", async () => {
     backend.onPost("/Inventory/project/filter/new").reply((config) => {
       const page = JSON.parse(config.data).page;
-      return [200, { result_count: 300, data: page === 1 ? [row({ _id: "a" }), row({ _id: "b", possession: "2029-01-07T05:30:00.000Z" })] : [row({ _id: "c" })] }];
+      // Two pages of 100 (the most the backend is asked for at once).
+      return [200, { result_count: 200, data: page === 1 ? [row({ _id: "a" }), row({ _id: "b", possession: "2029-01-07T05:30:00.000Z" })] : [row({ _id: "c" })] }];
     });
     const result = await searchProjects(defaultProjectCriteria({ years: [2027], perPage: 9 }));
     expect(result.items.map((p) => p.id)).toEqual(["a", "c"]);
@@ -407,8 +409,8 @@ describe("backend reads", () => {
         resolve([200, { result_count: 1, data: [row()] }]);
       }, 5));
     });
-    // Four different possession-year searches, plus a repeat of the first.
-    await Promise.all([2026, 2027, 2028, 2029, 2026].map((year) => searchProjects(defaultProjectCriteria({ years: [year] }))));
+    // Four different backend searches (years alone aren't sent, so they'd share one download), plus a repeat of the first.
+    await Promise.all([2026, 2027, 2028, 2029, 2026].map((year) => searchProjects(defaultProjectCriteria({ years: [year], q: `Tower ${year}` }))));
     expect(peak).toBeLessThanOrEqual(2);
     expect(downloads).toBe(4);
   });
@@ -550,6 +552,8 @@ describe("backend reads", () => {
     backend.onPost("/Inventory/project/ids").reply(200, { data: [row({ _id: "p1" })] });
     backend.onPost("/inventory/Listing/mobile/filter/count").reply(200, { result_sale: 4, result_rent: 2 });
     await expect(findListingProject("p1", "Mumbai")).resolves.toMatchObject({ project: { id: "p1", city: "Mumbai" }, projectStock: { sale: 4, rent: 2 } });
+    // A fresh process (the project is otherwise reused for a few minutes) with a failing backend.
+    resetProjectCache();
     backend.reset();
     backend.onAny().reply(500);
     await expect(findListingProject("p1", "Mumbai")).resolves.toEqual({ project: null, projectStock: undefined });

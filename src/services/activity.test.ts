@@ -120,13 +120,14 @@ describe("activity endpoints", () => {
   });
 
   it("loads a tab's listings a few at a time, not all at once (FE-10)", async () => {
-    const ids = Array.from({ length: 20 }, (_, i) => `l${i}`);
+    // Real 24-character backend ids: the lookup skips anything else.
+    const ids = Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(24, "a"));
     backend.onGet("/share/listing/user/shared").reply(200, {
       data: ids.map((id, i) => ({ listing_id: { _id: id }, createdAt: `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00Z` })),
     });
     let inFlight = 0;
     let peak = 0;
-    backend.onGet(/\/inventory\/Listing\/l\d+$/).reply((config) => {
+    backend.onGet(/\/inventory\/Listing\/[a-f\d]{24}$/).reply((config) => {
       inFlight++;
       peak = Math.max(peak, inFlight);
       const id = String(config.url).split("/").pop()!;
@@ -141,17 +142,19 @@ describe("activity endpoints", () => {
   });
 
   it("reads shared and rejected rows by phone, and skips a listing that can't be loaded", async () => {
+    const A = "a".repeat(24);
+    const GONE = "b".repeat(24);
     backend.onGet("/share/listing/user/shared", { params: { mobile_no: "919820012345" } }).reply(200, {
       data: [
-        { listing_id: { _id: "a" }, createdAt: "2026-11-01T10:00:00Z" },
-        { listing_id: { _id: "gone" }, createdAt: "2026-11-02T10:00:00Z" },
+        { listing_id: { _id: A }, createdAt: "2026-11-01T10:00:00Z" },
+        { listing_id: { _id: GONE }, createdAt: "2026-11-02T10:00:00Z" },
       ],
     });
     backend.onGet("/share/listing/user/shared", { params: { mobile_no: "919820012345", status: "reject" } }).reply(200, { data: [] });
-    backend.onGet("/inventory/Listing/a").reply(200, listing("a"));
-    backend.onGet("/inventory/Listing/gone").reply(404);
+    backend.onGet(`/inventory/Listing/${A}`).reply(200, listing(A));
+    backend.onGet(`/inventory/Listing/${GONE}`).reply(404);
 
-    await expect(getActivity("shared", USER)).resolves.toMatchObject([{ propertyId: "a", date: "2026-11-01" }]);
+    await expect(getActivity("shared", USER)).resolves.toMatchObject([{ propertyId: A, date: "2026-11-01" }]);
     await expect(getActivity("rejected", USER)).resolves.toEqual([]);
     await expect(getActivity("shared", { id: "u1" })).resolves.toEqual([]);
   });

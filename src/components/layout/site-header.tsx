@@ -19,7 +19,7 @@ import { useSession } from "@/stores/session";
 import { useRealtorCornerUrl } from "@/lib/realtor-corner";
 
 /** City control. On results pages it also updates the URL so the list follows the city. */
-function HeaderCity({ variant, fullWidth = false }: { variant?: "compact" | "bar"; fullWidth?: boolean }) {
+function HeaderCity({ variant, fullWidth = false, phoneFullWidth = false }: { variant?: "compact" | "bar"; fullWidth?: boolean; phoneFullWidth?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -45,7 +45,13 @@ function HeaderCity({ variant, fullWidth = false }: { variant?: "compact" | "bar
       city={city}
       onSelect={onSelect}
       variant={variant}
-      triggerClassName={fullWidth ? "h-11 w-full rounded-none text-left text-sm font-semibold [&>span]:flex-1" : "md:text-[13px]"}
+      triggerClassName={
+        fullWidth
+          ? "h-11 w-full rounded-none text-left text-sm font-semibold [&>span]:flex-1"
+          : phoneFullWidth
+            ? "max-sm:h-11 max-sm:w-full max-sm:rounded-none max-sm:text-left max-sm:text-sm max-sm:font-semibold max-sm:[&>span]:flex-1 md:text-[13px]"
+            : "md:text-[13px]"
+      }
     />
   );
 }
@@ -70,7 +76,7 @@ function AccountButton({ textOnly = false }: { textOnly?: boolean }) {
         className="flex items-center rounded-full transition-opacity hover:opacity-85 md:order-last"
         aria-label={`Your account: ${session.user.firstName} ${session.user.lastName}`}
       >
-        <span className="flex size-10 items-center justify-center rounded-full bg-black text-[13px] font-bold text-rez-full-white md:size-9 md:text-xs">
+        <span className="flex size-9 items-center justify-center rounded-full bg-black text-[13px] font-bold text-rez-full-white md:text-xs">
           {initials(`${session.user.firstName} ${session.user.lastName}`)}
         </span>
       </Link>
@@ -170,8 +176,12 @@ function RealtorMobileHeader({ openMenu }: { openMenu: () => void }) {
   if (usePathname() !== "/realtors") return null;
   return <div className="realtor-mobile-header sm:hidden">
     <div className="flex min-h-16 items-center justify-between gap-3 border-b border-[#eaeaea] px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]"><Link href="/" aria-label="Rezide home" className="flex h-11 min-w-0 max-w-[119px] flex-1 items-center"><Image src="/images/realtors/logo-mobile.png" alt="Rezide" width={119} height={44} priority /></Link><div className="flex shrink-0 items-center gap-2"><AccountButton textOnly /><Button className="size-9 rounded-full p-0" aria-label="Open menu" aria-haspopup="dialog" onClick={openMenu}><Image src="/images/realtors/menu-mobile.svg" alt="" width={18} height={18} /></Button></div></div>
-    <div className="px-4"><HeaderCity variant="bar" fullWidth /></div>
   </div>;
+}
+
+/** The phone city bar's picker; /realtors on phones keeps its own full-width style. */
+function PhoneCity() {
+  return <HeaderCity variant="bar" phoneFullWidth={usePathname() === "/realtors"} />;
 }
 
 export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
@@ -179,8 +189,9 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
   const close = () => setMenuOpen(false);
 
   return (
-    <header data-dashboard-compact={compact || undefined} className="group/realtor-header sticky top-0 z-50 border-b border-rez-smoke bg-white max-md:rounded-b-[20px] max-md:border-b-0 max-md:shadow-rez-sm max-sm:has-[.realtor-mobile-header]:rounded-b-3xl max-sm:has-[.realtor-mobile-header]:border-0">
-      {/* /realtors on phones has its own header (logo, sign in, menu, city); it hides the standard bar below. */}
+    <>
+    <header data-dashboard-compact={compact || undefined} className="group/realtor-header sticky top-0 z-50 border-b border-rez-smoke bg-white max-sm:has-[.realtor-mobile-header]:border-0">
+      {/* /realtors on phones has its own logo row (logo, sign in, menu); it hides the standard bar below. */}
       <Suspense fallback={null}>
         <RealtorMobileHeader openMenu={() => setMenuOpen(true)} />
       </Suspense>
@@ -244,12 +255,14 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
           </Sheet>
         </div>
       </div>
-      {/* Phone city bar; /realtors shows its own in the realtor header above. */}
-      <div className="border-t border-rez-smoke px-4 max-sm:group-has-[.realtor-mobile-header]/realtor-header:hidden md:hidden">
-        <Suspense fallback={<CityFallback />}>
-          <HeaderCity variant="bar" />
-        </Suspense>
-      </div>
     </header>
+    {/* Phone city bar, outside the sticky header so it scrolls away while the logo row stays pinned.
+        On /realtors phones it sits under the realtor logo row, with that header's rounder corners. */}
+    <div className="relative z-40 rounded-b-[20px] bg-white px-4 shadow-rez-sm max-sm:[body:has(.realtor-mobile-header)_&]:rounded-b-3xl md:hidden">
+      <Suspense fallback={<CityFallback />}>
+        <PhoneCity />
+      </Suspense>
+    </div>
+    </>
   );
 }

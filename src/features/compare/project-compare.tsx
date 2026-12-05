@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { COMPARE_LIMIT, useCompareItems, useSavedStore, type SavedItem } from "@/stores/saved";
 import type { Project } from "@/types/models";
 import { useCompareEntries, type CompareEntry } from "./compare-data";
+import { ListingComparisonPdfButton } from "@/features/properties/detail/listing-file-viewer";
 import { usePageCompare } from "./page-compare";
 
 /*
@@ -30,7 +31,7 @@ import { usePageCompare } from "./page-compare";
 
 /** rezide.in shows five amenities per project until "View More". */
 const AMENITIES_SHOWN = 5;
-const PDF_URL = "/v1/admin/Inventory/project/download-comparison-report-pdf";
+
 
 /** "Dec 31, 2032", as rezide.in's compare table. */
 export const compareDate = (iso: string) =>
@@ -223,7 +224,7 @@ export function ProjectCompare({ pinned, listed }: { pinned?: ProjectRef; listed
         <thead>
           <tr className={tr}>
             <th scope="col" className={cn(cellBorder, "w-1/4 p-4 text-center align-middle font-medium")}>
-              <ComparePdfButton url={PDF_URL} body={{ projectIds: items.map((i) => i.id) }} />
+              <ListingComparisonPdfButton kind="project-comparison" ids={items.map(i => i.id)} className="rounded-md" />
             </th>
             {slots.map((e, i) => (
               <th key={e?.item.id ?? `empty-${i}`} scope="col" className={cn(cellBorder, "w-1/4 p-4 text-left align-middle font-medium")}>
@@ -345,37 +346,6 @@ function CompareHeader({ entry: e, onRemove }: { entry: CompareEntry; onRemove?:
         <h4 className="text-sm font-semibold text-[#242424]">{name.substring(0, 30)}</h4>
       </div>
     </div>
-  );
-}
-
-/** rezide.in's "Compare in PDF": the backend builds the report for the compared items. */
-export function ComparePdfButton({ url, body }: { url: string; body: { projectIds: string[] } | { listingIds: string[]; showImages: boolean } }) {
-  const [downloading, setDownloading] = useState(false);
-  const ids = "projectIds" in body ? body.projectIds : body.listingIds;
-  const download = async () => {
-    if (ids.length === 0) return;
-    setDownloading(true);
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error(String(res.status));
-      const href = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = "Rezide Comparison Report.pdf";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(href);
-    } catch {
-      toast.error("The comparison report couldn't be downloaded. Please try again.");
-    } finally {
-      setDownloading(false);
-    }
-  };
-  return (
-    <Button onClick={download} disabled={downloading} className="rounded-md">
-      {downloading ? "Downloading..." : "Compare in PDF"}
-    </Button>
   );
 }
 

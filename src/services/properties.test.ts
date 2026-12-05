@@ -298,7 +298,8 @@ describe("toListingFilters", () => {
       property_purpose: ["rent"],
       project_names_localities: ["lodha", "Powai"],
       project_type: ["Pent House", "Villa"],
-      bhk: ["64de06554f5f0ae6e6023292", "64de06664f5f0ae6e60232a2", "656730d08eb9d2295cb750ed"],
+      // Rentals map "5+ BHK" to its own master id only (RENT_BHK_IDS).
+      bhk: ["64de06554f5f0ae6e6023292", "656730d08eb9d2295cb750ed"],
       furnishing: ["650eb6b2a1a78c56b3fac96e"],
       no_of_bathrooms: ["2", "5", ">"],
       no_of_parkings: ["4", ">"],
@@ -375,9 +376,9 @@ describe("listing search", () => {
     expect(d.property).toMatchObject({ id: "67f0e8445817e6ef8d80f822", title: "C - 601, Lodha Bellagio", price: 80000000 });
     expect(d.similar.map((s) => s.id)).toEqual(["l2", "l3"]);
     expect(d).toMatchObject({ realtor: null, project: null });
-    // The brochure exists on the CDN, where rezide.in links it.
-    expect(d.property.brochureUrl).toBe("https://cdn.rezide.in/images/67f0e8445817e6ef8d80f822_brochure.pdf");
-    expect(head).toHaveBeenCalledWith("https://cdn.rezide.in/images/67f0e8445817e6ef8d80f822_brochure.pdf", expect.objectContaining({ method: "HEAD" }));
+    // The brochure comes from the public PDF service when asked for (/brochure/listing/{id}):
+    // the detail page no longer checks the CDN on every view.
+    expect(head).not.toHaveBeenCalledWith(expect.stringContaining("_brochure.pdf"), expect.anything());
   });
 
   it("still shows the listing when similar listings fail, and without a brochure when there's none", async () => {
@@ -552,7 +553,7 @@ describe("filter counts and groups (from the city's listings)", () => {
     backend.reset();
     backend.onPost("/inventory/Listing/mobile/all").reply((config) => {
       const { page } = JSON.parse(config.data);
-      return [200, { data: [listing({ _id: `p${page}` })], result_sale: 600 }];
+      return [200, { data: [listing({ _id: `p${page}` })], result_sale: 300 }];
     });
     const f = await listingFacets(defaultPropertyCriteria());
     expect(backend.history.post.map((r) => JSON.parse(r.data).page).sort()).toEqual([1, 2, 3]);

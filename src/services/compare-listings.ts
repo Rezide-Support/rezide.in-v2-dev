@@ -191,12 +191,10 @@ export async function getCompareListings(ids: string[]): Promise<{ roomLabels: s
     if (!wanted.length) return [];
     try {
       return await fetchRecords(wanted);
-    } catch (error) {
-      if (wanted.length === 1) throw error;
-      // One unavailable listing must not prevent other selected columns from loading.
-      const results = await Promise.allSettled(wanted.map(id => fetchRecords([id])));
-      if (results.every(result => result.status === "rejected")) throw error;
-      return results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    } catch {
+      // Sale and rental share the detail fallback below. Do not retry the broken
+      // bulk endpoint once per ID before asking the working detail endpoint.
+      return [];
     }
   };
   const [records, labels] = await Promise.all([
@@ -216,6 +214,9 @@ export async function getCompareListings(ids: string[]): Promise<{ roomLabels: s
     const { data } = await api.get<BackendCompareListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
     return data && String(data._id) === id ? data : null;
   }));
+  if (!records.length && recovered.length && recovered.every(result => result.status === "rejected")) {
+    throw (recovered[0] as PromiseRejectedResult).reason;
+  }
   for (const result of recovered) {
     if (result.status === "fulfilled" && result.value) records.push(result.value);
   }

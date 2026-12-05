@@ -8,6 +8,11 @@ vi.mock("@/stores/session", () => ({ useSession: () => ({ status: mocks.status }
 vi.mock("@/features/auth/sign-in-modal", () => ({ useOpenSignIn: () => mocks.openSignIn, SignInModal: () => null }));
 vi.mock("@/services/public-listing-files", async importOriginal => ({ ...await importOriginal<typeof import("@/services/public-listing-files")>(), getPublicListingFile: mocks.getFile }));
 const ids = ["6b0913fae4a76dcd824d2185", "6b06dda4020601f5a2e9bffb"];
+it("opens project comparisons in their own same-site tab", () => {
+  render(<ListingComparisonPdfButton kind="project-comparison" ids={ids} />);
+  expect(screen.getByRole("link")).toHaveAttribute("href", `/compare/projects/${ids.join(",")}`);
+  expect(screen.getByRole("link")).toHaveAttribute("target", "_blank");
+});
 beforeEach(() => { mocks.status = "authenticated"; mocks.openSignIn.mockReset(); mocks.getFile.mockReset(); });
 
 it("opens the login popup for guests rather than a file tab", async () => {

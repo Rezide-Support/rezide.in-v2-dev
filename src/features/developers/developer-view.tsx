@@ -163,7 +163,8 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
             {title}
           </h2>
           <div className="w-full max-w-4xl overflow-x-auto scrollbar-none">
-            <TabsList className="grid h-10 w-full min-w-[600px] grid-cols-4 gap-1 rounded-full border border-rez-smoke bg-transparent px-1 lg:min-w-0">
+            {/* The height goes on the same variant as the base TabsList's h-8, or that one wins and the pill overflows the outline. */}
+            <TabsList className="grid h-10 group-data-horizontal/tabs:h-10 w-full min-w-[600px] grid-cols-4 gap-1 rounded-full border border-rez-smoke bg-transparent px-1 lg:min-w-0">
               {tabs.map((t) => (
                 <TabsTrigger
                   key={t.value}

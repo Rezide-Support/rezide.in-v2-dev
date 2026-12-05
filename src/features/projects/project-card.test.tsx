@@ -21,6 +21,31 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
+// jsdom has no layout, so Embla can't measure slides: a stand-in that steps one slide at a time (as media-gallery.test.tsx).
+vi.mock("embla-carousel-react", async () => {
+  const { useState, useCallback } = await import("react");
+  return { default: function useMockEmbla() {
+    const [api] = useState(() => {
+      const events = new Map<string, Set<() => void>>();
+      let selected = 0;
+      const self = {
+        count: 0,
+        selectedScrollSnap: () => selected,
+        canScrollPrev: () => selected > 0,
+        canScrollNext: () => selected < self.count - 1,
+        on: (event: string, callback: () => void) => { if (!events.has(event)) events.set(event, new Set()); events.get(event)!.add(callback); return self; },
+        off: (event: string, callback: () => void) => { events.get(event)?.delete(callback); return self; },
+        scrollTo: (index: number) => { selected = Math.max(0, Math.min(index, self.count - 1)); events.get("select")?.forEach(callback => callback()); },
+        scrollPrev: () => self.scrollTo(selected - 1),
+        scrollNext: () => self.scrollTo(selected + 1),
+      };
+      return self;
+    });
+    const ref = useCallback((node: HTMLElement | null) => { if (node) api.count = node.firstElementChild?.children.length ?? 0; }, [api]);
+    return [ref, api];
+  } };
+});
+
 const arbor = (over: Partial<Project> = {}): Project => ({
   ...PROJECTS[0],
   id: "6afbde57bc7b706a1f32495b",
@@ -74,34 +99,32 @@ describe("project card: configurations Details (as rezide.in)", () => {
     const user = userEvent.setup();
     const images = ["/a.jpg", "/b.jpg", "/c.jpg", "/d.jpg", "/e.jpg", "/f.jpg"];
     renderCard(<ProjectCard project={arbor({ images })} />);
-    expect(screen.getAllByRole("button", { name: /^Show photo/ })).toHaveLength(5);
+    const carousel = screen.getByRole("region", { name: "Arbor Vista" });
+    const shown = () => within(carousel).getAllByRole("group", { hidden: true }).findIndex((slide) => slide.getAttribute("aria-hidden") === "false");
+    expect(within(carousel).getAllByRole("group", { hidden: true })).toHaveLength(5);
     expect(screen.getByAltText("Arbor Vista, photo 1 of 5")).toBeInTheDocument();
-    // As the old site: the first photo shows only the next arrow.
-    expect(screen.queryByRole("button", { name: "Previous photo of Arbor Vista" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next photo of Arbor Vista" }));
-    expect(screen.getByAltText("Arbor Vista, photo 2 of 5")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Previous photo of Arbor Vista" }));
-    expect(screen.queryByRole("button", { name: "Previous photo of Arbor Vista" })).not.toBeInTheDocument();
+    // As the old site: no going back from the first photo.
+    expect(within(carousel).getByRole("button", { name: "Previous slide" })).toBeDisabled();
+    await user.click(within(carousel).getByRole("button", { name: "Next slide" }));
+    expect(shown()).toBe(1);
+    await user.click(within(carousel).getByRole("button", { name: "Previous slide" }));
+    expect(shown()).toBe(0);
     // On the last photo the next arrow opens the project instead of looping round.
-    for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "Next photo of Arbor Vista" }));
-    expect(screen.queryByRole("button", { name: "Next photo of Arbor Vista" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View Arbor Vista" })).toBeInTheDocument();
+    for (let i = 0; i < 4; i++) await user.click(within(carousel).getByRole("button", { name: "Next slide" }));
+    expect(shown()).toBe(4);
+    expect(within(carousel).queryByRole("button", { name: "Next slide" })).not.toBeInTheDocument();
+    expect(within(carousel).getByRole("button", { name: "View Arbor Vista" })).toBeEnabled();
   });
 
-  it("slides the photos (as rezide.in's carousel) instead of swapping them", async () => {
-    const user = userEvent.setup();
+  it("links every photo to the project", () => {
     renderCard(<ProjectCard project={arbor({ images: ["/a.jpg", "/b.jpg", "/c.jpg"] })} />);
-    // photo → its slide → the strip of slides
-    const track = screen.getByAltText("Arbor Vista, photo 1 of 3").parentElement!.parentElement!;
-    expect(track).toHaveClass("transition-transform");
-    expect(track.getAttribute("style")).toContain("translateX(calc(0% + 0px))");
-    await user.click(screen.getByRole("button", { name: "Next photo of Arbor Vista" }));
-    expect(track.getAttribute("style")).toContain("translateX(calc(-100% + 0px))");
+    const carousel = screen.getByRole("region", { name: "Arbor Vista" });
+    for (const link of within(carousel).getAllByRole("link", { hidden: true })) expect(link).toHaveAttribute("href", "/projects/6afbde57bc7b706a1f32495b");
   });
 
   it("shows rezide.in's footer: status, possession date, RERA tooltip, Brochure and Contact", async () => {
     const user = userEvent.setup();
-    renderCard(<ProjectCard project={arbor({ status: "uc", possessionLabel: "Possession Dec 2027", reraIds: ["P51800012345", "P51800067890"] })} />);
+    renderCard(<ProjectCard project={arbor({ status: "uc", possessionLabel: "Possession Dec 2027", reraIds: ["P51800012345", "P51800067890"], projectBrochureId: "6afbde57bc7b706a1f32495c" })} />);
     // Twice: the footer badge, and the phone-only line under the name (CSS shows one of them).
     expect(screen.getAllByText("Under Construction")).toHaveLength(2);
     expect(screen.getByText("Dec 2027")).toBeInTheDocument();

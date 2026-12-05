@@ -29,8 +29,8 @@ export function FirmListings({ firmId = "", brokerId = "", heading = "Firm Listi
     <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <h2 id={headingId} className="text-2xl font-semibold">{heading}</h2>
       <Segmented label="Listing purpose" value={criteria.purpose} onChange={purpose => update({ purpose, page: 1 })} appearance="solid" options={[
-        { value: "sale", label: `Available Sale${data ? ` (${data.sale})` : ""}` },
-        { value: "rent", label: `Available Rental${data ? ` (${data.rent})` : ""}` },
+        { value: "sale", label: `Sale${data ? ` (${data.sale})` : ""}` },
+        { value: "rent", label: `Rental${data ? ` (${data.rent})` : ""}` },
       ]} className="w-full sm:w-fit" itemClassName="min-w-0 flex-1 px-3 text-xs sm:px-4 sm:text-sm" />
     </div>
     {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !data ? <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <div key={i} className="h-96 animate-pulse rounded-xl bg-rez-cloud" />)}</div> : !data.items.length ? <EmptyState title={`No ${criteria.purpose === "rent" ? "rental" : "sale"} listings available.`}>Choose the other listing tab or check back later.</EmptyState> : <>

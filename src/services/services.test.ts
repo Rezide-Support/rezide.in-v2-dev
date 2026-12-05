@@ -1,21 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { offerRow, ownerListingCard, ownerTotals, visitRow } from "@/features/account/presenters";
 import { fetchOffers, fetchOwnerListings, fetchVisits } from "@/services/account";
-import { fetchPropertyStats } from "@/services/catalog";
 import { createContact, fetchAssociableProjects, fetchAssociableUnits } from "@/services/dashboard";
 import { requestCallback, requestTrial } from "@/services/mutations";
 
 /* Listing search, detail, filter counts and groups are live: see src/services/properties.test.ts. */
-describe("catalogue service contract (mock)", () => {
-  it("reads the stats category from `type`, like the search", async () => {
-    const homes = await fetchPropertyStats({ city: "Mumbai", intent: "buy", category: "homes" });
-    const offices = await fetchPropertyStats({ city: "Mumbai", intent: "buy", category: "offices" });
-    expect(homes.total).toBeGreaterThan(0);
-    expect(homes.total).not.toBe(offices.total);
-  });
-
-});
-
 describe("account service contract (mock)", () => {
   it("returns raw records that the presenters format", async () => {
     const [visits, offers, listings] = await Promise.all([fetchVisits("seeker"), fetchOffers("owner"), fetchOwnerListings()]);

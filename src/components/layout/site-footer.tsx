@@ -7,18 +7,21 @@ import { cn } from "@/lib/utils";
 export function SiteFooter() {
   return (
     <footer className="bg-black px-5 py-10 text-white sm:px-8 lg:px-[60px] lg:py-20">
-      <div className="mx-auto grid max-w-[1320px] gap-10 lg:grid-cols-[minmax(260px,317px)_minmax(0,756px)] lg:justify-between lg:gap-12">
+      {/* Phones: one column. Tablets: brand | links, copyright below. Laptops up: brand | links, copyright under the brand. */}
+      <div className="mx-auto grid max-w-[1320px] gap-10 md:grid-cols-[minmax(0,317px)_minmax(0,1fr)] md:gap-x-12 lg:grid-cols-[minmax(260px,317px)_minmax(0,756px)] lg:justify-between lg:gap-12">
         <div className="flex max-w-[317px] flex-col gap-3 text-sm font-medium text-[#afafaf] sm:text-base">
           <Link href="/" aria-label="Rezide home" className="block w-fit">
             {/* Eager: on short pages the logo is the largest thing on screen (Next.js warns when it loads lazily). */}
             <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" className="w-[251px] max-w-full" style={{ height: "auto" }} />
           </Link>
           <p className="leading-normal">The only place for you to browse 100% trusted and authentic properties.</p>
-          <p className="leading-normal">© 2026 Rezide. All rights reserved.</p>
+          {/* Phones and tablets show it centred below the links instead (Figma). */}
+          <p className="leading-normal max-lg:hidden">© 2026 Rezide. All rights reserved.</p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:gap-x-20">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-3 lg:gap-x-20">
           {FOOTER_COLUMNS.map((column, index) => (
-            <ul key={index} className={cn("flex min-w-0 flex-col gap-2.5 text-sm font-medium sm:text-base lg:p-2.5", index === 0 && "lg:pl-8")}>
+            // An empty group keeps its place in the laptop layout, but below that it would leave a hole in the two columns.
+            <ul key={index} className={cn("flex min-w-0 flex-col gap-2.5 text-sm font-medium sm:text-base lg:p-2.5", index === 0 && "lg:pl-8", column.length === 0 && "max-lg:hidden")}>
               {column.map(link => (
                 <li key={link.label} className="leading-normal">
                   {link.href ? (
@@ -31,6 +34,7 @@ export function SiteFooter() {
             </ul>
           ))}
         </nav>
+        <p className="text-center text-sm leading-normal font-medium text-[#afafaf] sm:text-base md:col-span-2 lg:hidden">© 2026 Rezide. All rights reserved.</p>
       </div>
     </footer>
   );

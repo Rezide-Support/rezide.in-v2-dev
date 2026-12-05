@@ -85,6 +85,7 @@ export const resetProjectCache = () => {
   listingExtras.clear();
   pickerSearches.clear();
   countPools.clear();
+  cardExtrasCache.clear();
 };
 
 /**
@@ -313,6 +314,29 @@ export async function findProjectsByNames(names: string[]): Promise<{ id: string
   return pickerSearches.get(`by-names|${JSON.stringify(terms)}`, PICKER_SEARCH_TTL_MS, async () => {
     const { data } = await api.post<ProjectPage>(FILTER_URL, { project_names_localities_subRegions: terms });
     return (data.data ?? []).flatMap((r) => (r._id && r.project_name ? [{ id: String(r._id), name: r.project_name.trim() }] : []));
+  });
+}
+
+/**
+ * A project's developer id, for the search card's developer link. The frontend service's cards
+ * don't carry it, so it's read only when the link is clicked, from the backend's search row
+ * (which does), and shared by every visitor for a few minutes. Undefined when the row has none
+ * (also kept, so an unknown project isn't asked for again); a failure isn't kept and rejects.
+ */
+const PROJECT_DEVELOPER_TTL_MS = 10 * 60_000;
+/** A click waits on this lookup; past this the link falls back rather than hang. */
+const PROJECT_DEVELOPER_TIMEOUT_MS = 5_000;
+const projectDevelopers = sharedCache("projectDevelopers.v1", 2000);
+export function findProjectDeveloperId(projectId: string): Promise<string | undefined> {
+  return projectDevelopers.get(`developer|${projectId}`, PROJECT_DEVELOPER_TTL_MS, async () => {
+    const { data } = await api.post<{ data?: { _id?: string; developer_id?: string | { _id?: string } }[] }>(
+      FILTER_URL,
+      { page: 1, pageSize: 1, ids: [projectId] },
+      { timeout: PROJECT_DEVELOPER_TIMEOUT_MS },
+    );
+    const row = (data.data ?? []).find((r) => String(r._id) === projectId);
+    const id = typeof row?.developer_id === "object" ? row.developer_id?._id : row?.developer_id;
+    return id && BACKEND_ID_PATTERN.test(String(id)) ? String(id) : undefined;
   });
 }
 

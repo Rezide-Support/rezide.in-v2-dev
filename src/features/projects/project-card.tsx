@@ -7,7 +7,7 @@ import { Building, ChevronDown, ChevronUp, Download, House, Info, LayoutGrid, Ph
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { BrochureButton, projectBrochureFileName } from "@/features/properties/detail/brochure-button";
+import { ProjectBrochureButton } from "./project-file-buttons";
 import { LeadDialog } from "@/features/properties/detail/lead-dialog";
 import { PROJECT_INTENTS } from "@/features/properties/detail/lead-form";
 import { Viewer } from "@/features/properties/detail/media-gallery";
@@ -77,6 +77,11 @@ export function logoSrc(url: string): string {
   return key ? `/api/files/${key}` : url;
 }
 
+/** A detail row (Project Size, Configurations, Amenities): from tablets, a round icon beside its label and value. */
+const ROW = "grid grid-cols-1 gap-y-1 border-t border-rez-smoke py-3 md:grid-cols-[2.25rem_minmax(0,1fr)] md:gap-x-5";
+/** The row's round icon (36px, with a 20px glyph), shown from tablets, centred on its label and value. */
+const ROW_ICON = "hidden size-9 items-center justify-center self-center rounded-full bg-rez-cloud md:row-span-2 md:flex";
+
 /** Sizes for a card whose sizes follow the screen width (the project search): full size on big monitors, a bit smaller on laptops. */
 const FLUID = {
   grid: "xl:grid-cols-[clamp(236px,15.6vw,300px)_minmax(0,1fr)_clamp(228px,14.9vw,260px)] sm:gap-[clamp(18px,1.37vw,24px)] sm:p-[clamp(16px,1.15vw,20px)] short:py-3",
@@ -89,7 +94,8 @@ const FLUID = {
   label: "sm:text-[13px]",
   button: "sm:px-[clamp(28px,2.29vw,40px)] sm:text-[clamp(14px,0.86vw,15px)] short:h-9",
   /** Tighter rows on laptops (tighter still on short windows), so the whole first card fits on the first screen. */
-  row: "sm:gap-1 sm:py-[clamp(7px,0.62vw,12px)] short:gap-0.5 short:py-1.5",
+  // Vertical gaps only: the space beside the round icon (ROW's gap-x) stays as it is.
+  row: "sm:gap-y-1 sm:py-[clamp(7px,0.62vw,12px)] short:gap-y-0.5 short:py-1.5",
   body: "sm:gap-[clamp(10px,0.83vw,16px)] short:gap-2",
   footer: "sm:py-[clamp(10px,0.83vw,16px)] short:py-2",
   photo: "short:aspect-[16/10]",
@@ -169,12 +175,25 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
               <h3 className={cn("text-2xl leading-tight font-semibold tracking-[-0.01em] max-sm:text-lg", fluid && FLUID.title)}>
-                <Link href={projectHref(p)} className="after:absolute after:inset-0">
+                {/* Only the name opens the project; the rest of the card isn't a link. */}
+                <Link href={projectHref(p)} className="hover:underline underline-offset-4">
                   {p.name}
                 </Link>
               </h3>
               <span className={cn("text-sm text-rez-graphite max-sm:text-xs max-sm:font-medium", fluid && FLUID.meta)}>
-                {p.developer} · {p.locality}, {p.city}
+                {p.developer ? (
+                  // Opens the developer's page (found from the project when clicked), as on rezide.in.
+                  // A plain <a>, not <Link>: nothing is prefetched, the lookup runs only on a click.
+                  // nofollow: crawlers don't spend a backend lookup per card (developer pages list theirs).
+                  <a
+                    href={`/api/projects/${encodeURIComponent(p.id)}/developer?${new URLSearchParams({ name: p.developer, city: p.city })}`}
+                    rel="nofollow"
+                    className="hover:text-black hover:underline underline-offset-4"
+                  >
+                    {p.developer}
+                  </a>
+                ) : null}{" "}
+                · {p.locality}, {p.city}
               </span>
               <MobileStatusLine project={p} />
             </div>
@@ -200,9 +219,9 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
           </div>
           {/* Rows with a round icon (laptop and up). Phones, as rezide.in: a grey label over a bold value underlined by a hairline. */}
           <dl className="flex flex-col max-sm:gap-4 max-sm:pb-4">
-            <div className={cn("grid grid-cols-1 gap-y-1 border-t border-rez-smoke py-3 max-sm:border-t-0 max-sm:py-0 md:grid-cols-[2.75rem_minmax(0,1fr)] md:gap-x-4", fluid && FLUID.row)}>
-              <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
-                <Building className="size-6" strokeWidth={2} />
+            <div className={cn(ROW, "max-sm:border-t-0 max-sm:py-0", fluid && FLUID.row)}>
+              <span aria-hidden className={ROW_ICON}>
+                <Building className="size-5" strokeWidth={2} />
               </span>
               <dt className={cn("text-sm text-rez-graphite", fluid && FLUID.label)}>Project Size</dt>
               <dd className={cn("flex flex-wrap items-center gap-x-4 text-base leading-snug text-black max-sm:border-b max-sm:border-rez-smoke max-sm:pb-1 max-sm:text-sm max-sm:font-semibold", fluid && FLUID.value)}>
@@ -220,9 +239,9 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                   : "Not provided"}
               </dd>
             </div>
-            <div className={cn("grid grid-cols-1 gap-y-1 border-t border-rez-smoke py-3 max-sm:border-t-0 max-sm:py-0 md:grid-cols-[2.75rem_minmax(0,1fr)] md:gap-x-4", fluid && FLUID.row)}>
-              <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
-                <LayoutGrid className="size-6" strokeWidth={2} />
+            <div className={cn(ROW, "max-sm:border-t-0 max-sm:py-0", fluid && FLUID.row)}>
+              <span aria-hidden className={ROW_ICON}>
+                <LayoutGrid className="size-5" strokeWidth={2} />
               </span>
               <dt className={cn("flex items-center gap-4 text-sm text-rez-graphite", fluid && FLUID.label)}>
                 Configurations
@@ -251,9 +270,9 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                 )}
               </dd>
             </div>
-            <div className={cn("grid grid-cols-1 gap-y-1 border-t border-rez-smoke py-3 max-sm:hidden md:grid-cols-[2.75rem_minmax(0,1fr)] md:gap-x-4", fluid && FLUID.row)}>
-              <span aria-hidden className="hidden size-11 items-center justify-center self-start rounded-full bg-rez-cloud md:row-span-2 md:flex">
-                <House className="size-6" strokeWidth={2} />
+            <div className={cn(ROW, "max-sm:hidden", fluid && FLUID.row)}>
+              <span aria-hidden className={ROW_ICON}>
+                <House className="size-5" strokeWidth={2} />
               </span>
               <dt className={cn("text-sm text-rez-graphite", fluid && FLUID.label)}>Amenities</dt>
               <dd className={cn("text-base leading-snug text-black", fluid && FLUID.value)}>{p.amenities.slice(0, 2).join(" · ") + (p.amenities.length > 2 ? ` +${p.amenities.length - 2}` : "")}</dd>
@@ -389,12 +408,11 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
       )}
     </div>
     <div className="flex items-center gap-4 max-sm:w-full max-sm:gap-2 max-sm:[&>*]:flex-1">
-      <BrochureButton
+      <ProjectBrochureButton
         variant="outline"
         className={cn("h-10 rounded-md border-black bg-white px-10 text-black hover:bg-white max-sm:w-full max-sm:px-3", fluid && FLUID.button)}
-        url={p.brochureUrl}
-        fileName={projectBrochureFileName(p.name)}
-        path={projectHref(p)}
+        projectId={p.id}
+        brochureId={p.projectBrochureId}
         icon={<Download className="size-4" aria-hidden />}
       />
       <LeadDialog

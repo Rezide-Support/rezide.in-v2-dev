@@ -80,9 +80,13 @@ export function CityPicker({ city, onSelect, variant = "compact", triggerClassNa
     </ul>
   );
 
-  /** `small`: search results, where long names ("Puducherry") need a smaller size to fit a cell. */
+  /**
+   * Cells draw only the lines between them (none on the right of the last column); the outer frame
+   * comes from the caller. `small`: search results, where long names ("Puducherry") need a smaller
+   * size to fit a cell.
+   */
   const grid = (names: readonly string[], className?: string, small = false) => (
-    <ul className={cn("grid grid-cols-3 overflow-hidden rounded-lg border-t border-l border-rez-smoke", className)}>
+    <ul className={cn("grid grid-cols-3 [&>li:nth-child(3n)>button]:border-r-0", className)}>
       {names.map((c) => {
         const on = c === city;
         return (
@@ -186,10 +190,13 @@ export function CityPicker({ city, onSelect, variant = "compact", triggerClassNa
           {search}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {/* The icon grid, for the popular cities and for search results alike. */}
-            {!q ? grid(PICKER_CITIES) : matches.length ? (
+            {!q ? (
+              // One continuous rounded frame (Figma); the full last row draws no line of its own against it.
+              grid(PICKER_CITIES, "overflow-hidden rounded-lg border border-rez-smoke [&>li:nth-last-child(-n+3)>button]:border-b-0")
+            ) : matches.length ? (
               // 3 rows show (9 cities); the rest scroll inside the same framed box, with a thin scrollbar.
               <div className="max-h-[158px] overflow-y-auto overscroll-contain rounded-lg border border-rez-smoke [scrollbar-width:thin]">
-                {grid(matches, "rounded-none border-0 [&>li:nth-child(3n)>button]:border-r-0", true)}
+                {grid(matches, undefined, true)}
               </div>
             ) : results}
           </div>

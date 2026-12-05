@@ -139,7 +139,7 @@ describe("home rails", () => {
         { key: "Bandra West", count: 9, projectCount: 1, minPrice: 1, maxPrice: 2, image: null },
       ] });
       backend.onGet("/api/properties/facets").reply(200, { total: 11, facets: { unitTypes: { Shop: 2, Showroom: 9 } } });
-      backend.onGet("/api/properties").reply((config) => [200, { items: [], total: Number(config.params.areaMin ?? 0) === 10000 ? 3 : 1, page: 1, perPage: 1, pageCount: 1 }]);
+      backend.onGet("/api/properties").reply((config) => [200, { items: [], total: Number(config.params.minArea ?? 0) === 10000 ? 3 : 1, page: 1, perPage: 1, pageCount: 1 }]);
     });
 
     it("gets budgets by type, and counts locations, types and sizes from real listings", async () => {

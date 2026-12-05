@@ -1,15 +1,16 @@
-/** Indian-number formatting helpers (lakh / crore). */
+﻿/** Indian-number formatting helpers (lakh / crore). */
 
 const trim = (s: string) => s.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
 
 /** ₹ 1.45 Cr · ₹ 68 L · ₹ 45k. Appends " / mo" for rents. */
-export function formatPrice(value: number, opts: { monthly?: boolean; compact?: boolean } = {}): string {
+export function formatPrice(value: number, opts: { monthly?: boolean; compact?: boolean; decimals?: number } = {}): string {
+  const amount = (n: number, digits: number) => opts.decimals === undefined ? trim(n.toFixed(digits)) : n.toFixed(opts.decimals);
   const sep = opts.compact ? "" : " ";
   let out: string;
-  if (value >= 1_00_00_000) out = `₹${sep}${trim((value / 1_00_00_000).toFixed(2))} Cr`;
-  else if (value >= 1_00_000) out = `₹${sep}${trim((value / 1_00_000).toFixed(2))} L`;
-  else if (value >= 1_000) out = `₹${sep}${trim((value / 1_000).toFixed(1))}k`;
-  else out = `₹${sep}${value.toLocaleString("en-IN")}`;
+  if (value >= 1_00_00_000) out = `₹${sep}${amount(value / 1_00_00_000, 2)} Cr`;
+  else if (value >= 1_00_000) out = `₹${sep}${amount(value / 1_00_000, 2)} L`;
+  else if (value >= 1_000) out = `₹${sep}${amount(value / 1_000, 1)}k`;
+  else out = `₹${sep}${value.toLocaleString("en-IN", { minimumFractionDigits: opts.decimals, maximumFractionDigits: opts.decimals })}`;
   return opts.monthly ? `${out} / mo` : out;
 }
 

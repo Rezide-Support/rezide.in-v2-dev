@@ -9,7 +9,6 @@ import { ErrorState } from "@/components/common/feedback";
 import { formatDate, formatPrice } from "@/lib/format";
 import { projectPath } from "@/lib/project-url";
 import { propertyQueries } from "@/lib/queries";
-import { useSession } from "@/stores/session";
 import { AgentCard } from "./detail/agent-card";
 import { CardTitle, Chip, DashList, DetailCard, SectionHeading, UnderlinedField } from "./detail/detail-ui";
 import { formatRupees } from "./detail/format";
@@ -33,7 +32,6 @@ import { useRequestVisit, VisitDialogs } from "./detail/request-visit";
 
 /** Property detail page body, laid out like the v1 listing page. */
 export function PropertyDetailView({ id }: { id: string }) {
-  const { status } = useSession();
   const { data, isError, refetch } = useQuery(propertyQueries.detail(id));
   const offerAction = useMakeOffer(data?.property);
   const visitAction = useRequestVisit(data?.property);
@@ -45,7 +43,7 @@ export function PropertyDetailView({ id }: { id: string }) {
   const headerLocation = [...new Set([p.localityName, p.locality].filter(Boolean))].join(", ") || p.city;
   const headerPrice = !rent && !p.priceHidden && p.price >= 10_000_000 ? `\u20B9 ${(p.price / 10_000_000).toFixed(2)} Cr.` : priceLabel(p);
   const path = propertyHref(p);
-  const leadListing = { id: p.id, firmId: p.realtorFirmId ?? "", brokerId: p.realtorId, name: p.title, path };
+  const leadListing = { id: p.id, firmId: p.realtorFirmId ?? "", brokerId: p.contactPersonId ?? "", name: p.title, path };
 
   return (
     <div data-listing-detail className="property-page min-w-0 px-2 pt-3 pb-[calc(140px+env(safe-area-inset-bottom))] sm:px-4 md:px-8 lg:pt-5 lg:pb-20">
@@ -73,7 +71,7 @@ export function PropertyDetailView({ id }: { id: string }) {
               </p>
 
               <Chip className="h-7 rounded-[4px] bg-[#5c8d87] px-2 text-xs font-medium">{rent ? "Rental" : "Sale"}</Chip>
-              <Chip tone="mint" className="h-7 rounded-[4px] bg-[#effff4] px-2 text-xs font-medium text-[#717171]">{p.availability?.trim() || "Available"}</Chip>
+              <Chip tone="mint" className="h-7 rounded-[4px] bg-[#effff4] px-2 text-xs font-medium text-[#717171]">{p.availableFrom && (!p.availability?.trim() || p.availability.trim().toLowerCase() === "available") ? `Available from ${formatDate(p.availableFrom)}` : p.availability?.trim() || "Available"}</Chip>
             </div>
           </div>
 
@@ -106,7 +104,7 @@ export function PropertyDetailView({ id }: { id: string }) {
         </header>
 
         {/* Desktop columns stack independently; mobile sections retain their existing order. */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(264px,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(264px,1fr)] lg:items-stretch">
           <div className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
           <div className="max-lg:order-0">
           <MediaGallery
@@ -137,7 +135,7 @@ export function PropertyDetailView({ id }: { id: string }) {
           />
           <MobileListingOverview visitAction={visitAction} offerAction={offerAction} property={p} withoutPhotoDivider={!p.galleryPhotos?.length && (p.photoSource === "placeholder" || !p.images.length)} />
           </div>
-          <div className="min-w-0 max-lg:order-5"><PropertyInfoTabs property={p} project={project} configurations={configurations} /></div>
+          <div className="min-w-0 max-lg:order-5 lg:flex lg:flex-1 lg:flex-col"><PropertyInfoTabs property={p} project={project} configurations={configurations} /></div>
           </div>
 
           {/* Independent sidebar stack. */}
@@ -196,7 +194,7 @@ export function PropertyDetailView({ id }: { id: string }) {
           <Transactions title={p.projectName ?? p.locality} path={path} projectId={p.projectId} initial={rent ? "rent" : "sale"} centered />
         </div>}
 
-        {status === "authenticated" && similar.length > 0 && (
+        {similar.length > 0 && (
           <section id="similar" aria-labelledby="similar-heading" className="mt-6 flex scroll-mt-32 flex-col gap-5">
             <SectionHeading id="similar-heading" className="text-center lg:text-[max(12px,calc(26px*var(--property-type-scale,1)))]">
               Other {rent ? "Rental" : "Sale"} units in {p.projectName ?? project?.name ?? p.locality}

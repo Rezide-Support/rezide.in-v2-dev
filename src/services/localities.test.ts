@@ -14,7 +14,9 @@ describe("toLandmark", () => {
   it("keeps locality region IDs and sub-region IDs separate, with null absent filters", () => {
     expect(localityFilters(new URLSearchParams())).toEqual({ page: 1, pageSize: 12, body: { regions: null, sub_regions: null, searchQuery: null } });
     const query = new URLSearchParams("region=region-one,region-two&sub_region=sub-one&searchQuery=Parel,Worli&page=3&pageSize=24");
-    expect(localityFilters(query, "city-id")).toEqual({ page: 3, pageSize: 24, body: { regions: ["region-one", "region-two"], sub_regions: ["sub-one"], searchQuery: ["Parel", "Worli"], city: "city-id" } });
+    // With a sub-region chosen, only sub-regions are sent (the narrower level).
+    expect(localityFilters(query, "city-id")).toEqual({ page: 3, pageSize: 24, body: { regions: null, sub_regions: ["sub-one"], searchQuery: ["Parel", "Worli"], city: "city-id" } });
+    expect(localityFilters(new URLSearchParams("region=region-one,region-two"), "city-id").body).toEqual({ regions: ["region-one", "region-two"], sub_regions: null, searchQuery: null, city: "city-id" });
     query.set("page", "4");
     expect(localityFilters(query, "city-id").body).toEqual(localityFilters(new URLSearchParams("region=region-one,region-two&sub_region=sub-one&searchQuery=Parel,Worli"), "city-id").body);
   });

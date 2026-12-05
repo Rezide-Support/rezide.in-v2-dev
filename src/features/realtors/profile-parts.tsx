@@ -101,8 +101,8 @@ export function ListingsSection({ heading, listings, emptyWho }: { heading: stri
   };
 
   const tabs: { intent: ListingIntent; label: string; count: number }[] = [
-    { intent: "buy", label: "Available Sale", count: view.saleCount },
-    { intent: "rent", label: "Available Rental", count: view.rentCount },
+    { intent: "buy", label: "Sale", count: view.saleCount },
+    { intent: "rent", label: "Rental", count: view.rentCount },
   ];
 
   return (

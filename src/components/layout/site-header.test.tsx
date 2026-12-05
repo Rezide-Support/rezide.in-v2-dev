@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NAV_ITEMS, isNavItemActive } from "@/lib/navigation";
+import { getRealtorCornerUrl } from "@/lib/realtor-corner";
 import { SiteHeader } from "./site-header";
 
 vi.mock("next/navigation", () => ({
@@ -24,7 +25,8 @@ const hrefs = (root: HTMLElement) => within(root).getAllByRole("link").map((a) =
 describe("primary navigation", () => {
   it("opens the same routes from the desktop bar and the mobile menu", async () => {
     renderHeader();
-    const expected = NAV_ITEMS.map((i) => i.href);
+    // Realtor Corner opens the broker site for this host (jsdom runs on localhost: the test link).
+    const expected = NAV_ITEMS.map((i) => (i.id === "corner" ? getRealtorCornerUrl(window.location.hostname) : i.href));
     // Read the desktop bar first: the open menu is modal and hides the rest of the page.
     expect(hrefs(screen.getByRole("navigation", { name: "Primary" }))).toEqual(expected);
     await userEvent.click(screen.getAllByRole("button", { name: "Open menu" })[0]);

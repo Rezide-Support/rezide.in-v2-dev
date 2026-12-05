@@ -11,7 +11,13 @@ export async function GET(request: Request) {
     // Shared by every visitor for 10 minutes (it was read from the backend on every popup open).
     const priceRange = await pickerSearches.get(`price-range|${id}`, 10 * 60_000, async () => {
       const response = await api.get<{ data?: { price_range?: NonNullable<BackendProjectDetail["project"]>["price_range"] } }>("/inventory/project/price-range", { params: { id } });
-      return toConfigurationPlans({ price_range: response.data.data?.price_range ?? [] });
+      const rows = response.data.data?.price_range ?? [];
+      const area = (value: string | number | undefined) => value == null || String(value).trim() === "" || !Number.isFinite(Number(value)) ? undefined : Number(value);
+      return rows.flatMap(row => toConfigurationPlans({ price_range: [row] }).map(plan => ({
+        ...plan,
+        areaMin: area(row.minArea_search),
+        areaMax: area(row.maxArea_search),
+      })));
     });
     return Response.json({ data: { price_range: priceRange } }, { headers: publicCache(600) });
   } catch {

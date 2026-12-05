@@ -18,8 +18,9 @@ describe("project city index", () => {
     builds = 0;
     projectId = "p1";
     backend = new MockAdapter(api);
-    backend.onPost(LOCALITIES).reply(() => (builds++, [200, { data: [{ general_information: { city: { name: "Mumbai" } } }], result_count: 1 }]));
-    backend.onPost(PROJECTS).reply(() => [200, { data: [{ _id: projectId }], result_count: 1 }]);
+    backend.onPost(LOCALITIES).reply(200, { data: [{ general_information: { city: { name: "Mumbai" } } }], result_count: 1 });
+    // One project download per build (the city list itself is kept for a day).
+    backend.onPost(PROJECTS).reply(() => (builds++, [200, { data: [{ _id: projectId }], result_count: 1 }]));
   });
   afterEach(() => backend.restore());
 
@@ -42,29 +43,30 @@ describe("project city index", () => {
   it("serves the expired index while one refresh runs, then the new one", async () => {
     await projectCityLookup({ wait: true, now: 0 });
     projectId = "p2";
-    const stale = await projectCityLookup({ now: 61 * MIN });
+    const stale = await projectCityLookup({ now: 181 * MIN });
     expect(stale("p1")).toBe("Mumbai");
-    await projectCityLookup({ now: 61 * MIN });
+    await projectCityLookup({ now: 181 * MIN });
     await settle();
     await settle();
     expect(builds).toBe(2);
-    expect((await projectCityLookup({ now: 62 * MIN }))("p2")).toBe("Mumbai");
+    expect((await projectCityLookup({ now: 182 * MIN }))("p2")).toBe("Mumbai");
   });
 
   it("keeps the last good index when a refresh fails, and waits before trying again", async () => {
     await projectCityLookup({ wait: true, now: 0 });
     backend.reset();
-    backend.onPost(LOCALITIES).reply(() => (builds++, [500]));
-    await projectCityLookup({ now: 61 * MIN });
+    backend.onPost(LOCALITIES).reply(200, { data: [{ general_information: { city: { name: "Mumbai" } } }], result_count: 1 });
+    backend.onPost(PROJECTS).reply(() => (builds++, [500]));
+    await projectCityLookup({ now: 181 * MIN });
     await settle();
     await settle();
     expect(builds).toBe(2);
     // Within the back-off: the old index, and no new build.
-    expect((await projectCityLookup({ now: 61 * MIN + 30_000 }))("p1")).toBe("Mumbai");
+    expect((await projectCityLookup({ now: 181 * MIN + 30_000 }))("p1")).toBe("Mumbai");
     await settle();
     expect(builds).toBe(2);
     // After the back-off: one new attempt.
-    await projectCityLookup({ now: 63 * MIN });
+    await projectCityLookup({ now: 183 * MIN });
     await settle();
     expect(builds).toBe(3);
   });

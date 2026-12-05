@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 // import { realtorHref } from "@/features/realtors/realtor-cards";
 import type { Realtor } from "@/types/models";
-import { LeadForm, PROPERTY_INTENTS, type LeadListing } from "./lead-form";
+import { type LeadListing } from "./lead-form";
+import { BrokerEnquiryForm } from "./broker-enquiry-form";
 
 /** Resolve only the selected listing's public broker phone when WhatsApp is clicked. */
 export function ListingWhatsAppButton({ listingId, brokerId, title, className }: { listingId: string; brokerId: string; title: string; className?: string }) {
@@ -30,7 +31,7 @@ export function ListingWhatsAppButton({ listingId, brokerId, title, className }:
 }
 
 /** v1 agent contact card: photo, name, firm, then the short lead form. */
-export function AgentCard({ realtor, propertyId, listing, defaultIntent }: { realtor: Realtor | null; propertyId: string; listing?: LeadListing; defaultIntent?: string }) {
+export function AgentCard({ realtor, listing, defaultIntent }: { realtor: Realtor | null; propertyId: string; listing?: LeadListing; defaultIntent?: string }) {
   return (
     <section id="enquire" aria-labelledby="agent-name" className="scroll-mt-24 rounded-[12px] border border-rez-smoke bg-[#fafafa] p-3 shadow-rez-sm">
       {realtor ? (
@@ -53,13 +54,7 @@ export function AgentCard({ realtor, propertyId, listing, defaultIntent }: { rea
           Contact about this property
         </h2>
       )}
-      <LeadForm
-        agentCard
-        compact
-        mode="contact"
-        intents={PROPERTY_INTENTS}
-        target={{ propertyId, realtorId: realtor?.id }}
-        recipient={realtor?.name ?? "the realtor"}
+      <BrokerEnquiryForm
         listing={listing}
         defaultIntent={defaultIntent}
       />

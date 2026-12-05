@@ -76,13 +76,13 @@ const groups: Group[] = [
   { name: "Project amenities", rows: [] },
 ];
 
-function ConfigurationCell({ property, row }: { property: Property; row: ComparisonRow }) {
-  const value = row.value(property);
+function ConfigurationCell({ property, row }: { property?: Property; row: ComparisonRow }) {
+  const value = property ? row.value(property) : row.display === "area-type" ? "Rera" : row.display === "area" ? 0 : undefined;
   const badge = "inline-flex h-9 min-w-16 shrink-0 items-center justify-center bg-[#f4f4f5] px-3 text-[13px] font-semibold text-[#171717]";
 
   if (row.display === "area-type" || row.display === "area") {
     return (
-      <div className="flex items-center gap-2 whitespace-nowrap">
+      <div className="flex flex-wrap items-center gap-2">
         <span>Area</span>
         <span className={badge}>{dash(value)}</span>
       </div>
@@ -90,9 +90,9 @@ function ConfigurationCell({ property, row }: { property: Property; row: Compari
   }
 
   if (row.display === "room") {
-    const room = property.rooms?.find((item) => item.name === row.roomName);
+    const room = property?.rooms?.find((item) => item.name === row.roomName);
     return (
-      <div className="flex items-center gap-2 whitespace-nowrap text-[13px]">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span>L</span>
         <span className={badge}>{dimensionLabel(room?.length)}</span>
         <span>B</span>
@@ -391,8 +391,8 @@ export function ListingComparison({ property }: { property: Property }) {
     : group.name === "Property configuration"
       ? { ...group, expandable: configurationRows.length > 15, rows: configurationRows }
       : group);
-  const cell = "border border-[#dfe1e3] bg-white px-2 py-2.5 align-top text-base text-[#1f1f1f]";
-  const headerCell = "border border-[#dfe1e3] bg-[#f8f8fa] px-5 py-5 align-top text-left";
+  const cell = "border border-[#dfe1e3] bg-white px-2 py-2.5 align-top text-base text-[#1f1f1f] [overflow-wrap:anywhere]";
+  const headerCell = "border border-[#dfe1e3] bg-[#f8f8fa] px-2 py-5 align-top text-left [overflow-wrap:anywhere] xl:px-5";
   const sectionCell = "border border-[#dfe1e3] bg-[#ebebeb] px-2 py-2.5 text-base font-semibold uppercase text-[#2f2f2f]";
   const photoLabels = [...new Set(columns.flatMap((item) => item?.propertyPhotos?.map((photo) => photo.label) ?? []))];
   const visiblePhotoLabels = photoLabels.filter(label => columns.some(item =>
@@ -400,7 +400,7 @@ export function ListingComparison({ property }: { property: Property }) {
   ));
 
   return (
-    <section id="compare" className="listing-comparison mt-8 flex scroll-mt-32 flex-col gap-4" aria-label="Property comparison table">
+    <section id="compare" className="listing-comparison mt-8 flex min-w-0 scroll-mt-32 flex-col gap-4" aria-label="Property comparison table">
       <SectionHeading className="text-center lg:text-[max(12px,calc(26px*var(--property-type-scale,1)))]">{compareTitle}</SectionHeading>
 
       {records.isError && (
@@ -409,8 +409,8 @@ export function ListingComparison({ property }: { property: Property }) {
         </p>
       )}
 
-      <div className="overflow-x-auto border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table, scroll horizontally">
-        <table className="w-full min-w-[1280px] table-fixed border-collapse text-left text-xs">
+      <div className="min-w-0 overflow-x-auto border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table">
+        <table className="w-full min-w-[768px] table-fixed border-collapse text-left text-xs md:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal">
           <caption className="sr-only">Compare up to three {property.intent === "rent" ? "rental" : "sale"} properties.</caption>
           <thead>
             <tr>
@@ -424,7 +424,7 @@ export function ListingComparison({ property }: { property: Property }) {
               </th>
 
               {columns.map((p, index) => (
-                <th key={p?.id ?? index} className={`${headerCell} min-w-[240px] align-top`}>
+                <th key={p?.id ?? index} className={`${headerCell} w-[25%] align-top`}>
                   {p ? (
                     <div className="flex flex-col gap-2 py-1">
                       <div className="relative overflow-hidden rounded-lg border border-[#e4e4e4] bg-[#f9f9f9]">
@@ -475,11 +475,9 @@ export function ListingComparison({ property }: { property: Property }) {
                     <th scope="row" className={`${cell} font-medium text-[#4a4a4a]`}>{row.label}</th>
                     {columns.map((p, index) => (
                       <td key={p?.id ?? index} className={cell}>
-                        {p
-                          ? group.name === "Property configuration"
-                            ? <ConfigurationCell property={p} row={row} />
-                            : dash(row.value(p))
-                          : "-"}
+                        {group.name === "Property configuration"
+                          ? <ConfigurationCell property={p} row={row} />
+                          : p ? dash(row.value(p)) : "-"}
                       </td>
                     ))}
                   </tr>
@@ -503,9 +501,25 @@ export function ListingComparison({ property }: { property: Property }) {
               </Fragment>
             ))}
 
-            {visiblePhotoLabels.length > 0 && <tr>
+            {(visiblePhotoLabels.length > 0 || ids.length === 0) && <tr>
               <th colSpan={columns.length + 1} className={sectionCell}>Property photos</th>
             </tr>}
+
+            {ids.length === 0 && <>
+              <tr className="print:hidden">
+                <td colSpan={columns.length + 1} className={`${cell} text-center`}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded.includes("Property photos")}
+                    className="inline-flex items-center gap-3 rounded-full border border-[#dfe1e3] bg-white px-4 py-1.5 text-[13px] font-medium text-[#2f2f2f] shadow-sm"
+                    onClick={() => setExpanded(value => value.includes("Property photos") ? value.filter(name => name !== "Property photos") : [...value, "Property photos"])}
+                  >
+                    {expanded.includes("Property photos") ? "View Less" : "View More"}
+                    <ChevronDown aria-hidden className={`size-4 text-rez-graphite ${expanded.includes("Property photos") ? "rotate-180" : ""}`} />
+                  </button>
+                </td>
+              </tr>
+            </>}
 
             {visiblePhotoLabels.map((label) => (
               <tr key={label}>

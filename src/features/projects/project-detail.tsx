@@ -13,7 +13,7 @@ import { ErrorState } from "@/components/common/feedback";
 import { HERO_IMAGES } from "@/content/media";
 import { PropertyCard } from "@/features/properties/property-card";
 import { Connectivity } from "@/features/properties/detail/connectivity";
-import { BrochureButton, projectBrochureFileName } from "@/features/properties/detail/brochure-button";
+import { ProjectBrochureButton } from "./project-file-buttons";
 import { DetailCard, SectionHeading } from "@/features/properties/detail/detail-ui";
 import { MediaGallery } from "@/features/properties/detail/media-gallery";
 import { Rail } from "@/features/properties/detail/rail";
@@ -204,7 +204,7 @@ export function ProjectDetailView({ id }: { id: string }) {
               ))}
             </ul>
             <div className="mt-auto border-t border-rez-smoke pt-4">
-              <BrochureButton variant="outline" className="w-full rounded-md" url={p.brochureUrl} fileName={projectBrochureFileName(p.name)} path={path} />
+              <ProjectBrochureButton variant="outline" className="w-full rounded-md" projectId={p.id} brochureId={p.projectBrochureId} />
             </div>
           </DetailCard>
         </div>

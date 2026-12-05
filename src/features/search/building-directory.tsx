@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RemovableChip } from "@/components/common/chip";
 import { SearchSelect } from "@/components/common/search-select";
 import { Pagination } from "@/components/common/pagination";
+import { Button } from "@/components/ui/button";
 import { ErrorState, EmptyState } from "@/components/common/feedback";
 import { DEFAULT_CITY } from "@/lib/constants";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -60,7 +61,7 @@ export function BuildingDirectory() {
   return <div className="property-page property-directory min-w-0 flex-1 bg-white px-4 pt-5 pb-24 md:px-8 short:pt-3">
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-[18px] sm:gap-[clamp(12px,0.8vw,18px)] short:gap-2.5">
       <DirectoryToolbar city={city} intent={intent} category={params.get("type") || "homes"} view="proj" search={search} setSearch={setSearch} searchFor={searchFor} filterCount={filterCount} openFilters={() => setDrawerOpen(true)} changeView={leaveProjects} changeIntent={intent => update({ intent })} changeCategory={type => update({ type, view: "list" })} />
-      {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{Object.entries(geography).flatMap(([key, names]) => names.map(name => <RemovableChip size="sm" key={`${key}:${name}`} label={name} onRemove={() => update({ [key]: names.filter(value => value !== name), ...(key === "region" ? { sub_region: undefined, locality: undefined } : key === "sub_region" ? { locality: undefined } : {}) })}>{name}</RemovableChip>))}</div>}
+      {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{Object.entries(geography).flatMap(([key, names]) => names.map(name => <RemovableChip size="sm" key={`${key}:${name}`} label={name} onRemove={() => update({ [key]: names.filter(value => value !== name) })}>{name}</RemovableChip>))}<Button variant="link" className="text-[11px]" onClick={() => update({ region: undefined, sub_region: undefined, locality: undefined })}>Clear all</Button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rez-smoke pt-3 text-sm text-rez-graphite">
         <p aria-live="polite">{loading ? "Loading projects..." : total ? <>Showing <b className="text-black">{first} – {last}</b> of <b className="text-black">{total}</b> projects</> : "No projects found"}</p>
         <label className="flex items-center gap-3">Per page<SearchSelect aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })}>{[9, 18, 27, 36].map(size => <option key={size} value={size}>{size}</option>)}</SearchSelect></label>

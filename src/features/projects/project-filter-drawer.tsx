@@ -37,7 +37,9 @@ const GROUPS: { key: ArrayKey; label: string; options: { value: string; label: s
   { key: "unitTypes", label: "Unit type", options: PROJECT_UNIT_TYPES.map((v) => ({ value: v, label: v })) },
   { key: "bhk", label: "BHK", options: PROJECT_BHK_OPTIONS.map((v) => ({ value: v, label: v })) },
 ];
-const MEDIA_GROUP = { key: "media" as const, label: "Project with Video / VR", options: PROJECT_MEDIA_OPTIONS.map((v) => ({ value: v, label: v })) };
+/** The area dropdowns, the size and shape of the drawer's chips (ToggleChip size "sm": h-9, px-3.5, 13px). */
+const AREA_TRIGGER = "h-9 min-h-9 rounded-full py-0 text-[13px]";
+const MEDIA_GROUP ={ key: "media" as const, label: "Project with Video / VR", options: PROJECT_MEDIA_OPTIONS.map((v) => ({ value: v, label: v })) };
 
 export const RESET_DRAWER: Partial<ProjectSearchCriteria> = { projectTypes: [], unitTypes: [], bhk: [], media: [], areaMin: undefined, areaMax: undefined };
 
@@ -136,14 +138,14 @@ export function ProjectFilterDrawer({
           {GROUPS.map(renderGroup)}
           <fieldset className="border-b border-rez-smoke py-4">
             <legend className="eyebrow float-left mb-2.5 w-full text-black">Area range (250 - 10,000 sq. ft)</legend>
-            <div className="clear-both grid grid-cols-2 gap-2">
+            <div className="clear-both grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-1.5">
                 <span className="sr-only">Minimum area</span>
-                <FilterOptionsDropdown label="Minimum area" single options={[{ value: "", label: "Min." }, ...PROJECT_AREA_MIN.map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMin === undefined ? "" : String(criteria.areaMin)]} onToggle={value => { const min = value ? Number(value) : undefined; update({ areaMin: min, ...(min !== undefined && criteria.areaMax !== undefined && criteria.areaMax <= min ? { areaMax: undefined } : {}) }); }} />
+                <FilterOptionsDropdown label="Minimum area" single triggerClassName={AREA_TRIGGER} options={[{ value: "", label: "Min." }, ...PROJECT_AREA_MIN.map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMin === undefined ? "" : String(criteria.areaMin)]} onToggle={value => { const min = value ? Number(value) : undefined; update({ areaMin: min, ...(min !== undefined && criteria.areaMax !== undefined && criteria.areaMax <= min ? { areaMax: undefined } : {}) }); }} />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="sr-only">Maximum area</span>
-                <FilterOptionsDropdown label="Maximum area" single options={[{ value: "", label: "Max." }, ...PROJECT_AREA_MAX.filter(n => criteria.areaMin === undefined || n > criteria.areaMin).map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMax === undefined ? "" : String(criteria.areaMax)]} onToggle={value => update({ areaMax: value ? Number(value) : undefined })} />
+                <FilterOptionsDropdown label="Maximum area" single triggerClassName={AREA_TRIGGER} options={[{ value: "", label: "Max." }, ...PROJECT_AREA_MAX.filter(n => criteria.areaMin === undefined || n > criteria.areaMin).map(n => ({ value: String(n), label: formatSqft(n) }))]} selected={[criteria.areaMax === undefined ? "" : String(criteria.areaMax)]} onToggle={value => update({ areaMax: value ? Number(value) : undefined })} />
               </label>
             </div>
           </fieldset>

@@ -132,12 +132,12 @@ describe("FilterDrawer dropdowns", () => {
 
     await user.click(screen.getByRole("button", { name: "Minimum budget" }));
 
-    await user.click(screen.getByRole("checkbox", { name: "₹1 Cr" }));
+    await user.click(screen.getByRole("radio", { name: "₹1 Cr" }));
     expect(update).toHaveBeenLastCalledWith({ budgetMin: 10_000_000, budgetMax: undefined });
 
     await user.click(screen.getByRole("button", { name: "Minimum area" }));
 
-    await user.click(screen.getByRole("checkbox", { name: "100 sq ft" }));
+    await user.click(screen.getByRole("radio", { name: "100 sq ft" }));
     expect(update).toHaveBeenLastCalledWith({ areaMin: 100, areaMax: undefined });
   });
 });

@@ -5,19 +5,26 @@ export type FieldRow = { label: string; value: string };
 
 const na = (v: string | number | undefined | null) => (v === undefined || v === null || v === "" ? "-" : String(v));
 
+const AREA_LABELS: Record<string, string> = {
+  total_usable_area: "Usable Area",
+  rera_area: "Rera Area",
+  built_up_area: "Build Up Area",
+  carpet_area: "Carpet Area",
+};
+
 /**
  * Rows for the v1 "Property" info tab. Fields that don't apply to the
- * category are left out; applicable fields with no data show "N/A" (as v1 does).
+ * category are left out; applicable fields with no data show "-".
  */
 export function propertyFields(p: Property): FieldRow[] {
   const homes = p.category === "homes";
   const rows: FieldRow[] = [
-    { label: "City", value: p.city },
+    { label: "City", value: na(p.city) },
     { label: "Region", value: na(p.region) },
     { label: "Sub region", value: na(p.subRegion ?? p.locality) },
     { label: "Locality", value: na(p.localityName ?? p.locality) },
     { label: "Project type", value: na(p.projectType) },
-    { label: "Unit type", value: p.unitType },
+    { label: "Unit type", value: na(p.unitType) },
   ];
   if (homes) {
     rows.push(
@@ -30,7 +37,6 @@ export function propertyFields(p: Property): FieldRow[] {
       { label: "No. of bathrooms", value: na(p.bathrooms) },
       { label: "No. of parkings", value: na(p.parking) },
       { label: "No. of lifts", value: na(p.lifts) },
-      { label: "Furnishing", value: na(p.furnishing) },
     );
   } else {
     if (p.facing) rows.push({ label: "Facing", value: p.facing });
@@ -39,6 +45,10 @@ export function propertyFields(p: Property): FieldRow[] {
     for (const s of p.specs) if (s.label !== "Facing") rows.push({ label: s.label, value: s.value });
     if (p.lifts !== undefined) rows.push({ label: "No. of lifts", value: String(p.lifts) });
   }
-  rows.push({ label: `${p.areaBasis} area`, value: p.areaKnown === false ? "-" : formatArea(p.areaSqft) });
+  const areaKey = p.areaType?.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  rows.push({
+    label: (areaKey && AREA_LABELS[areaKey]) || p.areaType || `${p.areaBasis} area`,
+    value: p.areaKnown === false ? "-" : formatArea(p.areaSqft).replace(/ sq ft$/, " sq. ft."),
+  });
   return rows;
 }

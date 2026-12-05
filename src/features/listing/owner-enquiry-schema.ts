@@ -1,7 +1,7 @@
 import { z } from "zod";
 const name = (label: string) => z.string().trim().min(2, label + " must have at least 2 characters.").max(50, label + " must have at most 50 characters.");
 export const ownerEnquirySchema = z.object({
-  first_name: name("First name"), last_name: name("Last name"),
+  first_name: name("Full name"),
   mobile: z.string().regex(/^[0-9]{10}$/, "Enter a 10-digit mobile number."),
   email: z.string().trim().email("Enter a valid email address."),
   locality: z.string().trim().min(2, "Enter a locality with at least 2 characters."),
@@ -11,7 +11,7 @@ export const ownerEnquirySchema = z.object({
 });
 export type OwnerEnquiryValues = z.infer<typeof ownerEnquirySchema>;
 export const ownerEnquiryPayload = (values: OwnerEnquiryValues) => ({
-  type: "listProperty", fullName: (values.first_name + " " + values.last_name).trim(), mobile: values.mobile, email: values.email, locality: values.locality, projectName: values.project_name, flatNo: values.flat_no,
+  type: "listProperty", firstname: values.first_name.trim(), fullName: values.first_name.trim(), mobile: values.mobile, email: values.email, locality: values.locality, projectName: values.project_name, flatNo: values.flat_no,
   lookingFor: values.looking === "sell" ? "List property for sale" : "List property for rent",
   source: "Rezide.in property listing form",
 });

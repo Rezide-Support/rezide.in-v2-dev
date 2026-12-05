@@ -1,5 +1,7 @@
 "use client";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
+import { useSession } from "@/stores/session";
+import { useOpenSignIn } from "@/features/auth/sign-in-modal";
 
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
@@ -198,15 +200,20 @@ function PopupProfile({ lookupId, purpose, known }: { lookupId: string; purpose:
  * Queries mount only after opening; listing mode is passed from the card, not inferred from a URL.
  * With `known` (the listing came with its realtor) the realtor isn't looked up at all.
  */
-export function RealtorProfilePopup({ lookupId, purpose, label, known }: { lookupId: string; purpose: "sale" | "rent"; label: string; known?: KnownRealtor }) {
+export function RealtorProfilePopup({ lookupId, purpose, label, known, requireSignIn = false }: { lookupId: string; purpose: "sale" | "rent"; label: string; known?: KnownRealtor; requireSignIn?: boolean }) {
   const [open, setOpen] = useState(false);
+  const { session } = useSession();
+  const openSignIn = useOpenSignIn();
   if (!BACKEND_ID_PATTERN.test(lookupId)) return <span>{label || "Not provided"}</span>;
-  return <Dialog open={open} onOpenChange={setOpen}>
+  return <Dialog open={open && (!requireSignIn || !!session)} onOpenChange={next => {
+    if (next && requireSignIn && !session) { openSignIn(); return; }
+    setOpen(next);
+  }}>
     <DialogTrigger asChild><button type="button" className="text-left font-semibold underline-offset-2 hover:underline" aria-label={`View realtor profile: ${label}`}>{label}</button></DialogTrigger>
     <DialogContent showCloseButton={false} className="block w-full max-w-[calc(100%-2rem)] gap-0 rounded-[8px] bg-white px-6 pt-10 pb-14 sm:max-w-[400px]">
       <DialogClose className="absolute top-4 right-4 flex size-6 items-center justify-center rounded-full text-black hover:bg-rez-cloud" aria-label="Close"><X className="size-4" /></DialogClose>
       <DialogHeader className="sr-only"><DialogTitle>Realtor profile</DialogTitle><DialogDescription>Realtor information and {purpose === "rent" ? "rental" : "sale"} listings.</DialogDescription></DialogHeader>
-      {open && <PopupProfile lookupId={lookupId} purpose={purpose} known={known} />}
+      {open && (!requireSignIn || !!session) && <PopupProfile lookupId={lookupId} purpose={purpose} known={known} />}
     </DialogContent>
   </Dialog>;
 }

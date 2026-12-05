@@ -495,4 +495,4 @@ What changes against a real API:
 
 ### Owner enquiry (List Property)
 
-`POST /api/list-property/enquiry` validates first_name, last_name, mobile, email, locality, project_name, flat_no, and looking (sell/rent), then forwards the mapped owner lead to `/v1/admin/lead/developer-contact`. The proxy fixes type to `listProperty` and source to `Rezide.in property listing form`; it never sends a page URL. This public form does not create a listing or require authentication/OTP.
+`POST /api/list-property/enquiry` validates first_name (Full Name), mobile, email, locality, project_name, flat_no, and looking (sell/rent), then forwards the mapped owner lead to `/v1/admin/lead/developer-contact`. The complete name is sent in `firstname` and retained in `fullName` for compatibility with the existing endpoint. No last name is sent. The proxy fixes type to `listProperty` and source to `Rezide.in property listing form`; it never sends a page URL. This public form does not create a listing or require authentication/OTP.

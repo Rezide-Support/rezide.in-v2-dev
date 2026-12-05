@@ -42,10 +42,12 @@ export function FirmConnectForm({ firmId }: { firmId: string }) {
 
   // Signed-in visitors start with their own details, as on rezide.in.
   const userKey = user ? `${user.firstName}|${user.lastName}|${user.phone}|${user.email ?? ""}` : "";
-  useEffect(() => {
+  // Adjusted during render (not in an effect) when the signed-in user changes, e.g. once the session loads.
+  const [prevUserKey, setPrevUserKey] = useState(userKey);
+  if (prevUserKey !== userKey) {
+    setPrevUserKey(userKey);
     if (userKey) setValues((v) => (v.firstName || v.phone || v.email ? v : empty));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userKey]);
+  }
   useEffect(() => {
     if (!done) return;
     const t = window.setTimeout(() => setDone(null), 30_000);

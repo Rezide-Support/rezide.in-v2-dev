@@ -6,7 +6,7 @@ vi.mock("@/services/activity", () => ({ getActivity }));
 import { GET } from "./route";
 
 describe("GET /api/account/activity", () => {
-  beforeEach(() => getActivity.mockReset());
+  beforeEach(() => { getActivity.mockReset(); });
 
   it("maps a valid activity request for the supplied session user", async () => {
     const items = [{ kind: "property", propertyId: "listing-1" }];

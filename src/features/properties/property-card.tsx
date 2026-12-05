@@ -31,7 +31,7 @@ function propertyCardLocation(p: Pick<Property, "localityName" | "locality" | "c
   const parts = [p.localityName, p.locality]
     .map((value) => value?.trim())
     .filter((value): value is string => !!value);
-  return [...new Set(parts)].join(", ") || p.city || "Location not provided";
+  return [...new Set(parts)].join(", ") || p.city || "NA";
 }
 
 export function availabilityLabel(p: Pick<Property, "availability" | "availableFrom">, now = Date.now()) {
@@ -78,15 +78,15 @@ function PropertyCardRealtorFooter({ property: p, path, realListing, canContact 
   const person = directoryQueries.person(p.realtorId);
   const query = useQuery({ ...person, enabled: !known && near && person.enabled !== false });
   const realtorName = known?.profile.name || query.data?.name || (query.isError ? "Realtor details unavailable" : "Listing Realtor");
-  const firmName = (known ? p.realtorFirm : query.data?.firmName || p.realtorFirm) || "Firm not provided";
+  const firmName = (known ? p.realtorFirm : query.data?.firmName || p.realtorFirm) || "NA";
   const photo = known ? known.profile.photo : query.data?.photo;
 
   return <div ref={footer} className="mt-auto flex items-center justify-between gap-3 border-t border-rez-smoke bg-white px-3 py-3">
     <div className="flex min-w-0 items-center gap-2.5">
       <RealtorAvatar name={realtorName} photo={photo} />
       <div className="min-w-0">
-        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} known={known} /></p>
-        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} /></p>
+        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} known={known} /></p>
+        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} /></p>
       </div>
     </div>
     {/* Signed-out visitors sign in first, then come back here with this card's form open. */}
@@ -105,10 +105,10 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
   const office = p.category === "offices" || /office/i.test(p.unitType || p.specs[0]?.value || "");
   const retail = p.category === "retail" || /shop|showroom/i.test(p.unitType || p.specs[0]?.value || "");
   const features = [
-    { Icon: retail ? Store : office ? Building2 : BedDouble, label: retail ? "Retail type" : office ? "Office type" : "Bedrooms", value: office || retail ? p.specs[0]?.value || p.unitType || "Not provided" : p.bhk ? `${p.bhk} BHK` : p.specs[0]?.value || p.unitType || "Not provided" },
-    { Icon: Bath, label: "Bathrooms", value: p.bathrooms !== undefined ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "Not provided" },
-    { Icon: Car, label: "Parking", value: p.parking !== undefined ? `${p.parking} ${p.parking === 1 ? "Parking" : "Parks"}` : "Not provided" },
-    { Icon: Sofa, label: "Furnishing", value: p.furnishing || p.specs.find(spec => spec.label === "Furnishing")?.value || "Not provided" },
+    { Icon: retail ? Store : office ? Building2 : BedDouble, label: retail ? "Retail type" : office ? "Office type" : "Bedrooms", value: office || retail ? p.specs[0]?.value || p.unitType || "NA" : p.bhk ? `${p.bhk} BHK` : p.specs[0]?.value || p.unitType || "NA" },
+    { Icon: Bath, label: "Bathrooms", value: p.bathrooms !== undefined ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "NA" },
+    { Icon: Car, label: "Parking", value: p.parking !== undefined ? `${p.parking} ${p.parking === 1 ? "Parking" : "Parks"}` : "NA" },
+    { Icon: Sofa, label: "Furnishing", value: p.furnishing || p.specs.find(spec => spec.label === "Furnishing")?.value || "NA" },
   ];
   return <article className={cn("group relative flex h-full w-full max-w-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-[0_1px_3px_#0000001f]", row && "md:grid md:max-w-none md:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] md:rounded-lg")}>
     <div className={cn("relative h-[calc(240px*var(--property-space-scale,1))] shrink-0 bg-rez-cloud", row && "md:h-auto md:min-h-[calc(208px*var(--property-space-scale,1))] xl:min-h-[calc(250px*var(--property-space-scale,1))] 2xl:min-h-[calc(280px*var(--property-space-scale,1))]")}>
@@ -128,16 +128,16 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
       <div className={cn("flex flex-1 flex-col gap-3 px-4 py-3", row && "md:gap-2 md:px-3 md:py-2")}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1"><h3 title={p.title || "Property listing"} className="truncate text-base leading-6 font-semibold"><Link href={path} className="no-underline">{p.title || "Property listing"}</Link></h3>{!row && <p className="text-xs leading-4 font-medium break-words text-rez-graphite">{propertyCardLocation(p)}</p>}</div>
-          <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite"><p>Updated</p><p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "Not provided"}</p></div>
+          <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite"><p>Updated</p><p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "NA"}</p></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><p className="text-lg leading-7 font-semibold">{priceLabel(p)}</p>{!p.priceHidden && p.price > 0 && (rent ? (p.securityDeposit ? <p className="text-xs leading-4 font-medium text-rez-graphite">Deposit: {depositLabel(p.securityDeposit)}</p> : null) : <p className="text-xs leading-4 font-medium text-rez-graphite">{p.ratePerSqft ? `₹ ${formatNumber(p.ratePerSqft)} per sqft` : formatRate(p.price, p.areaSqft, rent)}</p>)}</div>
-          <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatNumber(p.areaSqft)} sqft` : "Not provided"}</span>
+          <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatNumber(p.areaSqft)} sqft` : "NA"}</span>
         </div>
         <dl className="grid grid-cols-4 rounded-md bg-[#F3F4F6] py-2">
           {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{feature.value}</dd></div>)}
         </dl>
-        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
+        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
       </div>
       {!row && <PropertyCardRealtorFooter property={p} path={path} realListing={realListing} canContact={canContact} />}
     </div>

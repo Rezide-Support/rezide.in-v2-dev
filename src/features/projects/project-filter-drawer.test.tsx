@@ -21,7 +21,7 @@ describe("project Filters drawer (rezide.in's Project Filters)", () => {
     await user.click(screen.getByRole("button", { name: "Standalone" }));
     expect(update).toHaveBeenLastCalledWith({ projectTypes: ["650c6732a3021fab1835c045"] });
     await user.click(screen.getByRole("button", { name: "Minimum area" }));
-    await user.click(screen.getByRole("checkbox", { name: "1,000 sq. ft" }));
+    await user.click(screen.getByRole("radio", { name: "1,000 sq. ft" }));
     expect(update).toHaveBeenLastCalledWith({ areaMin: 1000 });
     expect(onApply).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Show 12 projects" }));

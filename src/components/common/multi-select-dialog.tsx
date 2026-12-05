@@ -82,25 +82,34 @@ export function MultiSelectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         instantClose={applied}
+        // Touch screens: don't focus the search box on open, or the keyboard pops up and squeezes the
+        // popup. Focus stays inside the popup (on the popup itself) for screen readers.
+        onOpenAutoFocus={(event) => {
+          if (!window.matchMedia("(pointer: coarse)").matches) return;
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
         className={cn(
           "flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]",
           // With tabs (e.g. Views), one fixed height as the Location popup, so it doesn't grow and shrink per tab.
           groups.length > 1 && "h-[min(720px,calc(100dvh-48px))]",
         )}
       >
-        <DialogHeader className="border-b border-rez-smoke px-7 pt-6 pb-[18px]">
-          <DialogTitle className="text-[26px]">{title}</DialogTitle>
+        {/* Phones: tighter spacing and smaller type, so the popup fits the small screen. */}
+        <DialogHeader className="border-b border-rez-smoke px-7 pt-6 pb-[18px] max-sm:px-5 max-sm:pt-5 max-sm:pb-4">
+          <DialogTitle className="text-[26px] max-sm:text-xl">{title}</DialogTitle>
           <DialogDescription className="sr-only">Select one or more options, then apply.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3.5 px-7 pt-5">
-          <label className="flex h-12 items-center gap-2.5 rounded-full border border-rez-smoke px-[18px] focus-within:border-rez-mocaccino">
+        <div className="flex flex-col gap-3.5 px-7 pt-5 max-sm:gap-3 max-sm:px-5 max-sm:pt-4">
+          <label className="flex h-12 items-center gap-2.5 rounded-full border border-rez-smoke px-[18px] focus-within:border-rez-mocaccino max-sm:h-11 max-sm:px-4">
             <Icon name="search" size={18} />
             <span className="sr-only">Search {title.toLowerCase()}</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search"
-              className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+              // 16px on phones: iOS Safari zooms the page into any smaller text field on focus.
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none max-sm:text-base"
             />
           </label>
           {!q && groups.length > 1 && (
@@ -116,13 +125,13 @@ export function MultiSelectDialog({
             />
           )}
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-2" aria-label={`${title} options`}>
+        <ul className="min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-2 max-sm:px-5" aria-label={`${title} options`}>
           {visible.length === 0 && <li className="py-6 text-sm text-rez-graphite">No options match “{query}”.</li>}
           {visible.map((o) => {
             const on = draft.includes(o.value);
             return (
               <li key={o.value}>
-                <label className="flex h-14 cursor-pointer items-center justify-between gap-3 border-b border-rez-smoke text-base font-medium">
+                <label className="flex h-14 cursor-pointer items-center justify-between gap-3 border-b border-rez-smoke text-base font-medium max-sm:h-12 max-sm:text-sm">
                   <span>{o.label}</span>
                   <Checkbox checked={on} onCheckedChange={() => toggle(o.value)} className="size-[22px] rounded-[4px]" />
                 </label>
@@ -130,7 +139,7 @@ export function MultiSelectDialog({
             );
           })}
         </ul>
-        <DialogFooter className="flex-row items-center gap-3 border-t border-rez-smoke px-7 pt-4 pb-6">
+        <DialogFooter className="flex-row items-center gap-3 border-t border-rez-smoke px-7 pt-4 pb-6 max-sm:px-5 max-sm:pt-3 max-sm:pb-5">
           {draft.length > 0 && (
             <Button variant="secondary" size="xl" onClick={() => commit([])} className="px-5">
               Clear
