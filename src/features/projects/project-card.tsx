@@ -10,12 +10,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ProjectBrochureButton } from "./project-file-buttons";
 import { ConfigurationRangeSheet } from "./configuration-range-sheet";
 import { projectPlace } from "./project-place";
-import { LeadDialog } from "@/features/properties/detail/lead-dialog";
-import { PROJECT_INTENTS } from "@/features/properties/detail/lead-form";
+import { ContactBuilderDialog } from "./detail/contact-builder";
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { projectPath, type ProjectLinkable } from "@/lib/project-url";
-import { formatNumber, formatPrice, initials, possessive } from "@/lib/format";
+import { formatNumber, formatPrice, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ProjectMediaButtons } from "./project-media";
 import { ShareProjectButton } from "./share-project";
@@ -133,7 +132,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
     <article className="relative flex flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white transition-shadow hover:shadow-rez-md">
       <div
         className={cn(
-          "grid grid-cols-1 gap-6 p-5 max-sm:gap-0 max-sm:p-0 md:grid-cols-[calc(240px*var(--property-space-scale,1))_minmax(0,1fr)] xl:grid-cols-[calc(300px*var(--property-space-scale,1))_minmax(0,1fr)_calc(260px*var(--property-space-scale,1))]",
+          "grid grid-cols-1 gap-6 p-5 max-sm:gap-0 max-sm:p-0 md:grid-cols-[calc(240px*var(--property-space-scale,1))_minmax(0,1fr)] lg:grid-cols-[calc(220px*var(--property-space-scale,1))_minmax(0,1fr)_calc(220px*var(--property-space-scale,1))] xl:grid-cols-[calc(300px*var(--property-space-scale,1))_minmax(0,1fr)_calc(260px*var(--property-space-scale,1))]",
           fluid && FLUID.grid,
         )}
       >
@@ -195,7 +194,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
             <div className="flex min-w-0 flex-col gap-1">
               <h3 className={cn("text-2xl leading-tight font-semibold tracking-[-0.01em] max-sm:text-lg", fluid && FLUID.title)}>
                 {/* Only the name opens the project; the rest of the card isn't a link. */}
-                <Link href={projectHref(p)} className="hover:underline underline-offset-4">
+                <Link href={projectHref(p)}>
                   {p.name}
                 </Link>
               </h3>
@@ -256,7 +255,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                         <span>{part}</span>
                       </Fragment>
                     ))
-                  : "Not provided"}
+                  : "NA"}
               </dd>
             </div>
             <div className={cn(ROW, "max-sm:border-t-0 max-sm:py-0", fluid && FLUID.row)}>
@@ -308,12 +307,13 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
             </div>
           </dl>
         </div>
-        {/* Phones show the sale range on the photo and the area under Configurations, as rezide.in does. */}
-        <div className={cn("flex flex-col justify-center gap-4 rounded-lg bg-rez-cloud p-5 text-center max-sm:hidden md:col-span-2 xl:col-span-1", fluid && "p-[clamp(16px,1.15vw,20px)]")}>
+        {/* Phones show the sale range on the photo and the area under Configurations, as rezide.in does.
+            Hidden below 1024px (tablets too), where it would sit below as a full-width row; the per-BHK table still opens from Configurations. */}
+        <div className={cn("flex flex-col justify-center gap-4 rounded-lg bg-rez-cloud p-5 text-center max-lg:hidden lg:col-span-1 lg:max-xl:p-4", fluid && "p-[clamp(16px,1.15vw,20px)]")}>
           <div className="flex flex-col gap-1.5">
             <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Area range</span>
             <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
-              {p.areaMin ? `${formatNumber(p.areaMin)} – ${formatNumber(p.areaMax)} sq ft` : "Not provided"}
+              {p.areaMin ? `${formatNumber(p.areaMin)} – ${formatNumber(p.areaMax)} sq ft` : "NA"}
             </span>
           </div>
           {/* Price range is hidden when the project has no price (was: "Price on request"). */}
@@ -453,21 +453,27 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
         brochureId={p.projectBrochureId}
         icon={<Download className="size-4" aria-hidden />}
       />
-      <LeadDialog
-        mode="contact"
-        title={`Enquire about ${p.name}`}
-        description={`${p.developer} · ${p.locality}, ${p.city}`}
-        target={{ projectId: p.id }}
-        project={{ developerName: p.developer, projectName: p.name, location: `${p.locality}, ${p.city}`, budgetMin: p.priceFrom, budgetMax: p.priceTo }}
-        recipient={`${possessive(p.developer)} sales team`}
-        intents={PROJECT_INTENTS}
-        submitLabel="Send request"
-      >
-        <Button className={cn("h-10 rounded-md px-10 max-sm:w-full max-sm:px-3", fluid && FLUID.button)}>
-          <Phone className="size-4" aria-hidden /> Contact
-        </Button>
-      </LeadDialog>
+      <ProjectContactButton project={p} className={cn("h-10 rounded-md px-10 max-sm:w-full max-sm:px-3", fluid && FLUID.button)} />
     </div>
   </div>
+  );
+}
+
+/** The card's "Contact": rezide.in's Contact Builder form, as the project page's "About developer" opens it. */
+function ProjectContactButton({ project: p, className }: { project: Project; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button className={className} onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <Phone className="size-4" aria-hidden /> Contact
+      </Button>
+      <ContactBuilderDialog
+        open={open}
+        onOpenChange={setOpen}
+        project={p}
+        developerName={p.developerProfile?.name || p.developer}
+        developerId={p.developerProfile?.id}
+      />
+    </>
   );
 }

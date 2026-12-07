@@ -356,6 +356,9 @@ export function toProperty(raw: BackendListing): Property {
   const projectAddress = project?.locality_and_address?.address;
   // Few listings have their own coordinates; the rest are where their project is.
   const projectSpot = project?.locality_and_address?.coordinates;
+  const projectCoords: Property["projectCoords"] = validCoordinates(projectSpot?.latitude, projectSpot?.longitude)
+    ? [Number(projectSpot?.latitude), Number(projectSpot?.longitude)]
+    : undefined;
   const lat = num(address.latitude) || num(projectSpot?.latitude);
   const lng = num(address.longitude) || num(projectSpot?.longitude);
 
@@ -380,7 +383,8 @@ export function toProperty(raw: BackendListing): Property {
     unitType,
     city: cityLabel((address.city || projectAddress?.city || d.listing_city || detail(details?.city)).trim()),
     locality: (address.sub_region || address.subregion || projectAddress?.sub_region || d.subregion || d.sub_region || address.locality || d.locality || detail(details?.sub_region) || detail(details?.locality) || (d.listing_location ?? "").split(",")[0]).trim(),
-    projectLocality: projectAddress?.locality?.trim() && validCoordinates(projectSpot?.latitude, projectSpot?.longitude) ? { name: projectAddress.locality.trim(), coords: [Number(projectSpot?.latitude), Number(projectSpot?.longitude)] } : undefined,
+    projectLocality: projectAddress?.locality?.trim() && projectCoords ? { name: projectAddress.locality.trim(), coords: projectCoords } : undefined,
+    projectCoords,
     projectId: project?._id ?? (isObjectId(d.project) ? d.project : undefined),
     projectName: project?.general_information?.project_name ?? raw.property_details?.project_name,
     // A withheld price is never read, so it can't reach the browser.

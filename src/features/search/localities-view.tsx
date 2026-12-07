@@ -116,7 +116,9 @@ export function LocalitiesView({ city }: { city: string }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setQ(text.trim());
+    const query = text.trim();
+    setText("");
+    setQ(query);
     setPage(1);
   };
 

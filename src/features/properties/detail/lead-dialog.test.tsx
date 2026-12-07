@@ -23,14 +23,14 @@ const signIn = () =>
 function ConnectButton({ id }: { id: string }) {
   return (
     <QueryClientProvider client={new QueryClient()}>
-      <LeadDialog requireSignIn pendingFor={id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={`Listing ${id}`} target={{ propertyId: id }} recipient="the realtor">
+      <LeadDialog pendingFor={id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={`Listing ${id}`} target={{ propertyId: id }} recipient="the realtor">
         <Button>Connect {id}</Button>
       </LeadDialog>
     </QueryClientProvider>
   );
 }
 
-describe("Connect on a property card (sign-in required)", () => {
+describe("Connect on a property card", () => {
   beforeEach(() => {
     useSessionStore.setState({ session: null });
     push.mockReset();
@@ -39,15 +39,13 @@ describe("Connect on a property card (sign-in required)", () => {
   });
   afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("sends a signed-out visitor to sign in, marked to come back to this card's form", async () => {
+  it("opens the contact form for a guest without redirecting to sign in", async () => {
     const user = userEvent.setup();
     render(<ConnectButton id="L1" />);
     await user.click(screen.getByRole("button", { name: "Connect L1" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(push).toHaveBeenCalledTimes(1);
-    const next = new URLSearchParams(push.mock.calls[0][0].split("?")[1]).get("next");
-    expect(push.mock.calls[0][0]).toMatch(/^\/login\?next=/);
-    expect(next).toBe("/properties?city=Mumbai&loc=Lower+Parel&enquiry=contact&enquiryFor=L1");
+    expect(await screen.findByRole("dialog", { name: "Contact the realtor" })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("");
   });
 
   it("opens the form straight away when signed in, with their details filled in", async () => {

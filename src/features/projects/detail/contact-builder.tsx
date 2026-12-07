@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { fetchDeveloperContact, type DeveloperContact } from "@/services/developers";
+import { ApiError } from "@/lib/api/client";
+import { fetchDeveloperContact, fetchProjectDeveloperContact, type DeveloperContact } from "@/services/developers";
 import { sendDeveloperContactLead, type DeveloperContactLead } from "@/services/mutations";
 import { useSession } from "@/stores/session";
 import type { Project } from "@/types/models";
@@ -179,13 +180,14 @@ function ContactForm({ project: p, developerName, developerId, onContact }: { pr
         budgetMax: p.priceTo,
         pageUrl: window.location.href,
       }).catch(() => undefined);
-      if (!developerId) {
-        setSubmitError("Developer details are not available for this project.");
-        return;
-      }
-      onContact(await fetchDeveloperContact(developerId));
-    } catch {
-      setSubmitError("Unable to fetch contact details. Please try again.");
+      // Project cards know no developer id: the server finds the developer from the project.
+      onContact(await (developerId ? fetchDeveloperContact(developerId) : fetchProjectDeveloperContact(p.id)));
+    } catch (error) {
+      setSubmitError(
+        !developerId && error instanceof ApiError && error.status === 404
+          ? "Developer details are not available for this project."
+          : "Unable to fetch contact details. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }

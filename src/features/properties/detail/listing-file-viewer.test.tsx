@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { ListingComparisonPdfButton, ListingFileViewer } from "./listing-file-viewer";
+import { ListingBrochureLink, ListingComparisonPdfButton, ListingFileViewer } from "./listing-file-viewer";
 
 const mocks = vi.hoisted(() => ({ status: "authenticated", openSignIn: vi.fn(), getFile: vi.fn() }));
 vi.mock("@/stores/session", () => ({ useSession: () => ({ status: mocks.status }) }));
@@ -23,10 +23,53 @@ it("opens the login popup for guests rather than a file tab", async () => {
   expect(screen.queryByRole("link")).toBeNull();
 });
 
-it("opens a same-site comparison viewer in a new tab", () => {
+it("downloads listing comparisons directly without opening a viewer", async () => {
+  mocks.getFile.mockResolvedValue({ viewUrl: "https://api.rezide.in/view", downloadUrl: "https://api.rezide.in/download", fileName: "comparison.pdf" });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.href).toBe("https://api.rezide.in/download");
+    expect(this.target).toBe("");
+  });
   render(<ListingComparisonPdfButton ids={ids} />);
-  expect(screen.getByRole("link")).toHaveAttribute("href", `/compare/listings/${ids.join(",")}`);
-  expect(screen.getByRole("link")).toHaveAttribute("target", "_blank");
+  await userEvent.click(screen.getByRole("button", { name: "Compare in PDF" }));
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  expect(mocks.getFile).toHaveBeenCalledWith("listing-comparison", ids, expect.any(AbortSignal));
+  expect(screen.queryByRole("link")).toBeNull();
+  click.mockRestore();
+});
+
+it("downloads listing brochures directly from the returned download URL", async () => {
+  mocks.getFile.mockResolvedValue({ viewUrl: "https://api.rezide.in/view", downloadUrl: "https://api.rezide.in/brochure-download", fileName: "brochure.pdf" });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.href).toBe("https://api.rezide.in/brochure-download");
+    expect(this.download).toBe("brochure.pdf");
+  });
+  render(<ListingBrochureLink listingId={ids[0]}>Brochure</ListingBrochureLink>);
+  await userEvent.click(screen.getByRole("button", { name: "Brochure" }));
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  expect(mocks.getFile).toHaveBeenCalledWith("listing-brochure", [ids[0]], expect.any(AbortSignal));
+  click.mockRestore();
+});
+
+it("keeps an icon-only brochure button enabled and shows a faded icon while preparing", async () => {
+  let resolveFile!: (file: { viewUrl: null; downloadUrl: string; fileName: string }) => void;
+  mocks.getFile.mockReturnValue(new Promise(resolve => { resolveFile = resolve; }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  render(
+    <ListingBrochureLink listingId={ids[0]} iconOnly aria-label="Download brochure">
+      <span data-testid="pdf-icon">PDF</span>
+    </ListingBrochureLink>,
+  );
+  const button = screen.getByRole("button", { name: "Download brochure" });
+  await userEvent.click(button);
+
+  expect(button).toBeEnabled();
+  expect(screen.queryByText("Preparing…")).not.toBeInTheDocument();
+  expect(screen.getByTestId("pdf-icon").parentElement).toHaveClass("opacity-40");
+  await act(async () => {
+    resolveFile({ viewUrl: null, downloadUrl: "https://api.rezide.in/brochure-download", fileName: "brochure.pdf" });
+  });
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  click.mockRestore();
 });
 
 it("does not request a public file before frontend login", () => {

@@ -26,9 +26,9 @@ export function LocalityDirectory() {
   const city = params.get("city") || DEFAULT_CITY;
   const intent = params.get("intent") === "rent" ? "rent" : "buy";
   const appliedSearch = params.get("searchQuery") ?? params.get("q") ?? "";
-  const [search, setSearch] = useState(appliedSearch);
+  const [search, setSearch] = useState("");
   const [previousSearch, setPreviousSearch] = useState(appliedSearch);
-  if (previousSearch !== appliedSearch) { setPreviousSearch(appliedSearch); setSearch(appliedSearch); }
+  if (previousSearch !== appliedSearch) { setPreviousSearch(appliedSearch); setSearch(""); }
   const [drawerOpen, setDrawerOpen] = useState(false);
   const setCity = usePreferencesStore(state => state.setCity);
   useEffect(() => { setCity(city); }, [city, setCity]);
@@ -66,14 +66,25 @@ export function LocalityDirectory() {
     // Locality filters are IDs; the Projects view uses names instead.
     update({ view, region: undefined, sub_region: undefined, locality: undefined, pageSize: undefined, searchQuery: undefined, q: appliedSearch });
   };
-  const searchFor = (value: string) => update({ searchQuery: value, q: undefined });
+  const searchFor = (value: string) => {
+    const query = value.trim();
+    setSearch("");
+    update({ searchQuery: query, q: undefined });
+  };
   return <div className="property-page property-directory min-w-0 flex-1 bg-white px-4 pt-5 pb-24 md:px-8 short:pt-3">
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-[18px] sm:gap-[clamp(12px,0.8vw,18px)] short:gap-2.5">
       <DirectoryToolbar city={city} intent={intent} category={params.get("type") || "homes"} view="loc" search={search} setSearch={setSearch} searchFor={searchFor} filterCount={filterCount} openFilters={() => setDrawerOpen(true)} changeView={leaveLocalities} changeIntent={intent => update({ intent })} changeCategory={type => update({ type })} />
       {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{(["region", "sub_region"] as const).flatMap(key => selected[key].map(id => <RemovableChip size="sm" key={`${key}:${id}`} label={labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")} onRemove={() => update({ [key]: selected[key].filter(value => value !== id) })}>{labels.get(id) ?? (key === "region" ? "Region" : "Sub-region")}</RemovableChip>))}<Button variant="link" className="text-[11px]" onClick={() => update({ region: undefined, sub_region: undefined })}>Clear all</Button></div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rez-smoke pt-3 text-sm text-rez-graphite">
+      <div className="flex min-w-0 flex-col gap-3 border-t border-rez-smoke pt-3 lg:flex-row lg:items-center lg:justify-between [&>p]:text-sm">
         <p aria-live="polite">{failed ? "Couldn't load localities." : loading ? "Loading localities..." : total ? <>Showing <b className="text-black">{(filters.page - 1) * filters.pageSize + 1} – {Math.min(filters.page * filters.pageSize, total)}</b> of <b className="text-black">{total}</b> localities</> : "No localities found"}</p>
-        <label className="flex items-center gap-3">Per page<SearchSelect aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })}>{[12, 24, 36, 48].map(size => <option key={size} value={size}>{size}</option>)}</SearchSelect></label>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-3 sm:flex sm:items-center sm:gap-4">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-sm">
+            Per page
+            <SearchSelect size="sm" aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })} className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20">
+              {[12, 24, 36, 48].map(size => <option key={size} value={size}>{size}</option>)}
+            </SearchSelect>
+          </label>
+        </div>
       </div>
       {failed ? <ErrorState message="Couldn't load localities. Please try again." onRetry={() => { if (cityId.isError) void cityId.refetch(); else void results.refetch(); }} /> : loading ? <div className={grid} aria-label="Loading localities">{Array.from({ length: 12 }, (_, index) => <div key={index} className="h-[220px] animate-pulse rounded-xl bg-rez-cloud" />)}</div> : results.data?.data.length ? <ul className={grid}>{results.data.data.map((locality, index) => <li key={locality.id} className="min-w-0"><LocalityDirectoryCard locality={locality} city={city} priority={index < 4} /></li>)}</ul> : <EmptyState title="No localities match your search." />}
       {!failed && !loading && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}

@@ -65,6 +65,12 @@ export async function fetchDeveloperContact(id: string): Promise<DeveloperContac
   return data;
 }
 
+/** Browser only: the contact details of a project's developer, found from the project (project cards know no developer id). */
+export async function fetchProjectDeveloperContact(projectId: string): Promise<DeveloperContact> {
+  const { data } = await api.get<DeveloperContact>(`/api/projects/${encodeURIComponent(projectId)}/developer-contact`, { baseURL: "" });
+  return data;
+}
+
 /* ---------------- The developer page (rezide.in's /developers/{id}) ---------------- */
 
 type Labelled = { label?: string } | undefined;

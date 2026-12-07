@@ -147,6 +147,15 @@ describe("backend reads", () => {
     await expect(getFirmDetail("nobody")).rejects.toMatchObject({ status: 404 });
   });
 
+  it("lists only the agent's own firm as other agents, with no stand-in photo", async () => {
+    const otherFirm = { ...firm, _id: "f2", general_information: { ...firm.general_information, firm_name: "Elsewhere Realty" }, managers: [{ _id: "x1", fname: "Neha", lname: "Kale" }], agents: [] } as BackendFirm;
+    backend.onPost("/brokers/filter/web").reply(200, { data: [firm, otherFirm], broker_count: 2 });
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [] });
+    const detail = await getFirmAgentDetail("f1", "a1");
+    // Gautam (m1) has no photo of his own: the firm's logo isn't sent as his; Asha (m2) keeps hers.
+    expect(detail.others?.map((o) => [o.realtor.id, o.realtor.photo])).toEqual([["m1", ""], ["m2", "https://cdn.rezide.in/images/asha.jpeg"]]);
+  });
+
   it("finds a listing's realtor, and never fails the listing", async () => {
     await expect(findRealtor("a1")).resolves.toMatchObject({ name: "Ravi Shah" });
     await expect(findRealtor("nobody")).resolves.toBeNull();

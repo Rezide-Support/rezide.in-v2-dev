@@ -33,9 +33,9 @@ export function Pagination({
 }) {
   if (pageCount <= 1) return null;
   const btn =
-    "flex size-10 items-center justify-center rounded-full border text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35";
+    "flex size-8 items-center justify-center rounded-full border text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 max-[359px]:size-7 sm:size-10";
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center justify-center gap-1.5 pt-9 pb-2">
+    <nav aria-label={label} className="flex flex-nowrap items-center justify-center gap-1 pt-9 pb-2 max-[359px]:gap-0.5 sm:gap-1.5">
       <button
         type="button"
         className={cn(btn, "border-rez-smoke bg-white hover:border-black")}
@@ -59,7 +59,7 @@ export function Pagination({
             aria-current={p === page ? "page" : undefined}
             className={cn(
               btn,
-              "min-w-10 px-1.5",
+              "min-w-8 px-1 max-[359px]:min-w-7 max-[359px]:px-0.5 sm:min-w-10 sm:px-1.5",
               p === page ? "border-black bg-black text-rez-full-white" : "border-rez-smoke bg-white hover:border-black",
             )}
           >

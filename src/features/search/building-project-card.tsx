@@ -11,6 +11,7 @@ import { PropertyCardImageCarousel } from "@/features/properties/property-card-i
 import { SaveIconButton } from "@/features/properties/detail/save-actions";
 import { initials } from "@/lib/format";
 import { propertySearchHref } from "./criteria";
+import { AVAILABLE_LISTING_STATUS_ID } from "./sale-filter-options";
 import type { BuildingProject } from "@/services/building-projects";
 import type { ProjectConfiguration } from "@/types/models";
 
@@ -63,7 +64,7 @@ export function BuildingProjectCard({ item, priority }: { item: BuildingProject;
   const availability = (intent: "buy" | "rent", count: number) => {
     const content = <><span>Available {intent === "rent" ? "Rent" : "Sale"}</span><span className="text-[#0000ff]">{count}</span></>;
     const className = "inline-flex items-center gap-2 whitespace-nowrap text-sm text-rez-graphite";
-    return count > 0 ? <Link className={className + " hover:underline"} href={propertySearchHref({ city: p.city, category: "homes", intent, q: p.name })} target="_blank" rel="noopener noreferrer">{content}</Link> : <span className={className}>{content}</span>;
+    return count > 0 ? <Link className={className + " hover:underline"} href={propertySearchHref({ city: p.city, category: "homes", intent, q: p.name, availability: [AVAILABLE_LISTING_STATUS_ID] })} target="_blank" rel="noopener noreferrer">{content}</Link> : <span className={className}>{content}</span>;
   };
   return <article className="min-w-0 overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-rez-sm">
     <div className="relative aspect-[16/9]">

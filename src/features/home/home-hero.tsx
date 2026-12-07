@@ -183,8 +183,9 @@ function SearchRow({
   const showList = open && suggestions.length > 0;
 
   const pick = (s: SearchSuggestion) => {
-    setQ(s.name);
+    setQ("");
     setOpen(false);
+    setActive(-1);
     onSearch(s.name);
   };
   const submit = (e: FormEvent) => {
@@ -192,7 +193,10 @@ function SearchRow({
     if (showList && active >= 0 && suggestions[active])
       return pick(suggestions[active]);
     setOpen(false);
-    onSearch(q.trim());
+    setActive(-1);
+    const query = q.trim();
+    setQ("");
+    onSearch(query);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") return setOpen(false);

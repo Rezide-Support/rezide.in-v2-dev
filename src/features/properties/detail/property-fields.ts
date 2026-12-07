@@ -5,6 +5,11 @@ export type FieldRow = { label: string; value: string };
 
 const na = (v: string | number | undefined | null) => (v === undefined || v === null || v === "" ? "-" : String(v));
 
+const directionCode = (value?: string) => {
+  const codes: Record<string, string> = { north: "N", south: "S", east: "E", west: "W", northeast: "NE", northwest: "NW", southeast: "SE", southwest: "SW" };
+  return value ? codes[value.trim().toLowerCase().replace(/[\s-]+/g, "")] ?? value : "-";
+};
+
 const AREA_LABELS: Record<string, string> = {
   total_usable_area: "Usable Area",
   rera_area: "Rera Area",
@@ -28,8 +33,8 @@ export function propertyFields(p: Property): FieldRow[] {
   ];
   if (homes) {
     rows.push(
-      { label: "Vastu: entry", value: na(p.vastuEntry) },
-      { label: "Vastu: exit", value: na(p.vastuExit) },
+      { label: "Vastu: entry", value: directionCode(p.vastuEntry) },
+      { label: "Vastu: exit", value: directionCode(p.vastuExit) },
       { label: "View", value: na(p.view) },
       { label: "Flooring", value: na(p.flooring) },
       { label: "BHK", value: p.unitType === "Studio" ? "Studio" : na(p.bhk === undefined ? undefined : `${p.bhk} BHK`) },

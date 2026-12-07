@@ -69,7 +69,7 @@ export function BrochureButton({
       </NotYetButton>
     );
   }
-  if (listingId) return <ListingBrochureLink {...props} listingId={listingId} aria-label="View listing brochure">{label}</ListingBrochureLink>;
+  if (listingId) return <ListingBrochureLink {...props} listingId={listingId} iconOnly={iconOnly} aria-label="Download listing brochure">{label}</ListingBrochureLink>;
   const named = url && fileName ? brochureDownloadPath(url) : null;
   if (named && fileName) {
     return (

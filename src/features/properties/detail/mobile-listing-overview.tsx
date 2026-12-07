@@ -16,12 +16,22 @@ import type { RequestVisitAction } from "./request-visit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function MobileListingOverview({ property: p, withoutPhotoDivider = false, offerAction, visitAction }: { visitAction: RequestVisitAction; offerAction: MakeOfferAction; property: Property; withoutPhotoDivider?: boolean }) {
+export function MobileListingOverview({ property: p, locationDisplay, withoutPhotoDivider = false, offerAction, visitAction }: { visitAction: RequestVisitAction; offerAction: MakeOfferAction; property: Property; locationDisplay: string; withoutPhotoDivider?: boolean }) {
   const path = propertyHref(p);
   const round = "size-9 shrink-0 rounded-full border border-rez-smoke bg-white p-0 text-rez-graphite shadow-sm";
+  const locationClassName = "mt-1 truncate text-xs font-medium text-[#0077B6]";
   return <section id="overview" aria-label="Listing overview" className={cn("border border-rez-smoke bg-white p-4 lg:hidden", withoutPhotoDivider && "border-t-0")}>
     <div className="flex items-start gap-2">
-      <div className="min-w-0 flex-1"><h1 className="truncate text-base font-semibold" title={p.title}>{p.title}</h1><p className="mt-1 truncate text-xs text-rez-graphite">{[p.locality, p.city].filter(Boolean).join(", ")}</p></div>
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-base font-semibold" title={p.title}>{p.title}</h1>
+        {locationDisplay && (p.projectCoords ? (
+          <a href={`https://www.google.com/maps?q=${p.projectCoords.join(",")}`} target="_blank" rel="noopener noreferrer" className={cn("block", locationClassName)}>
+            {locationDisplay}
+          </a>
+        ) : (
+          <p className={locationClassName}>{locationDisplay}</p>
+        ))}
+      </div>
       <ShareButton property={p} title={p.title} path={path} iconOnly className={round} />
       <SaveIconButton list="compare" kind="property" id={p.id} title={p.title} intent={p.intent} className={round} />
       <BrochureButton url={p.brochureUrl} listingId={p.id} path={path} iconOnly className={round} />

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Images, Info, LayoutGrid, MapPin, Mountain, Share, Share2, Video } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
+import { validCoordinates } from "@/lib/listing-locality";
 import { localityPath } from "@/lib/locality-url";
 import { projectPath } from "@/lib/project-url";
 import { cn } from "@/lib/utils";
@@ -40,10 +41,9 @@ const SQUARE = "size-8 rounded-[8px] border border-gray-200 bg-white p-2 text-[#
  * Phones only, as rezide.in's project page: grey status chips (status, possession, RERA on tap),
  * then the address with a Google Maps link.
  */
-function PhoneFacts({ project: p }: { project: Project }) {
+function PhoneFacts({ project: p, mapsHref }: { project: Project; mapsHref?: string }) {
   const reraIds = p.reraIds ?? (p.reraId && !/^na$/i.test(p.reraId) ? [p.reraId] : []);
   const chip = "rounded-sm bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600";
-  const [lat, lng] = p.coords;
   return (
     <div className="flex flex-col gap-4 md:hidden">
       <ul className="flex flex-wrap gap-2">
@@ -65,10 +65,10 @@ function PhoneFacts({ project: p }: { project: Project }) {
         <div className="flex flex-col gap-2">
           <p className="text-xs font-bold text-black uppercase">Address</p>
           <p className="text-xs">{p.address}</p>
-          <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noopener noreferrer" className="self-start text-xs text-[#0077B6] hover:underline">
+          {mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="self-start text-xs text-[#0077B6] hover:underline">
             <MapPin className="mr-1 inline-block size-4" aria-hidden />
             On Google Maps
-          </a>
+          </a>}
         </div>
       )}
     </div>
@@ -83,6 +83,11 @@ export function ProjectDetailView({ id }: { id: string }) {
   if (!data) return null;
   const { project: p, listings, similar = [], nearby = [], developer } = data;
   const path = projectPath(p);
+  const [latitude, longitude] = p.coords;
+  const mapsHref = (latitude || longitude) && validCoordinates(latitude, longitude)
+    ? `https://www.google.com/maps?q=${latitude},${longitude}`
+    : undefined;
+  const locationDisplay = projectPlace(p);
 
   return (
     // On tablets and laptops the whole page is drawn a little smaller, so it fits the screen like on a big
@@ -116,9 +121,16 @@ export function ProjectDetailView({ id }: { id: string }) {
                   •
                 </span>
               )}
-              {projectPlace(p)}
+              {mapsHref ? (
+                <>
+                  <span className="hidden md:inline">{locationDisplay}</span>
+                  <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="font-medium text-[#0077B6] md:hidden">
+                    {locationDisplay}
+                  </a>
+                </>
+              ) : <span className="max-md:text-[#0077B6]">{locationDisplay}</span>}
             </p>
-            <PhoneFacts project={p} />
+            <PhoneFacts project={p} mapsHref={mapsHref} />
           </header>
           <SaveActions
             kind="project"
@@ -189,14 +201,14 @@ export function ProjectDetailView({ id }: { id: string }) {
               {/* Phones show the address in the header instead (PhoneFacts), as rezide.in does. */}
               <p className="text-[13px] text-rez-arsenic max-md:hidden">{p.address ?? `${p.locality}, ${p.city}`}</p>
               {/* As rezide.in: Google Maps at the project's coordinates, in a new tab. */}
-              <a
-                href={`https://www.google.com/maps?q=${p.coords[0]},${p.coords[1]}`}
+              {mapsHref && <a
+                href={mapsHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="self-start text-[15px] font-semibold text-[#2a5bd7] hover:underline max-md:hidden"
               >
                 View on Map
-              </a>
+              </a>}
             </div>
             <ul className="flex flex-col gap-2.5">
               {(p.highlights ?? [p.configurations, p.possessionLabel]).map((h) => (

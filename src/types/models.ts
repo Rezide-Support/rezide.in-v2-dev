@@ -133,6 +133,7 @@ export interface Property {
   /** The backend's locality for this listing; `locality` prefers the wider sub-region. */
   localityName?: string;
   projectLocality?: { name: string; coords: LatLng };
+  projectCoords?: LatLng;
   /** Unit number and floor, unless the owner hides them. */
   unitNo?: string;
   tower?: string;
@@ -231,6 +232,8 @@ export interface Project {
   areaMin: number;
   areaMax: number;
   acres: number;
+  /** Exact statistics from the populated project-by-IDs response, including missing values. */
+  listingStatistics?: { towers?: number; units?: number; area?: number; areaUnit?: string };
   towers: number;
   units: number;
   amenities: string[];

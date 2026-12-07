@@ -89,8 +89,8 @@ function PropertyCardRealtorFooter({ property: p, path, realListing, canContact 
         <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} /></p>
       </div>
     </div>
-    {/* Signed-out visitors sign in first, then come back here with this card's form open. */}
-    <LeadDialog requireSignIn pendingFor={p.id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={p.title} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} intents={PROPERTY_INTENTS} listing={realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined} mobileSheet>
+    {/* Contact enquiries are available to guests as well as signed-in visitors. */}
+    <LeadDialog pendingFor={p.id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={p.title} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} intents={PROPERTY_INTENTS} listing={realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined} mobileSheet>
       <Button variant="outline" className="h-9 min-w-[100px] shrink-0 rounded-full border-[#D1D5DB] bg-white px-5 text-xs font-semibold text-[#18181B] shadow-none hover:bg-[#F3F4F6]" disabled={realListing && !canContact} title={realListing && !canContact ? "Broker details are unavailable" : undefined}>Connect</Button>
     </LeadDialog>
   </div>;
@@ -113,15 +113,15 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
   return <article className={cn("group relative flex h-full w-full max-w-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-[0_1px_3px_#0000001f]", row && "md:grid md:max-w-none md:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] md:rounded-lg")}>
     <div className={cn("relative h-[calc(240px*var(--property-space-scale,1))] shrink-0 bg-rez-cloud", row && "md:h-auto md:min-h-[calc(208px*var(--property-space-scale,1))] xl:min-h-[calc(250px*var(--property-space-scale,1))] 2xl:min-h-[calc(280px*var(--property-space-scale,1))]")}>
       <PropertyCardImageCarousel key={p.id} images={p.images} label={p.title || "Property listing"} href={path} priority={priority} />
-      <div className="pointer-events-none absolute top-5 left-3 flex max-w-[calc(100%-184px)] items-center gap-2">
-        {availabilityLabel(p) && <span className="rounded-[4px] bg-black px-3 py-1 text-[11px] font-semibold text-white sm:text-xs">{availabilityLabel(p)}</span>}
+      <div className="pointer-events-none absolute inset-x-3 top-5 flex min-w-0 items-center gap-2 sm:right-5">
+        {availabilityLabel(p) && <span className="min-w-0 max-w-full flex-1 truncate whitespace-nowrap rounded-[4px] bg-black px-3 py-1 text-[11px] font-semibold text-white sm:max-w-[calc(100%-184px)] sm:flex-none sm:text-xs">{availabilityLabel(p)}</span>}
         <ViewedEye listingId={p.id} className="size-[18px] text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
-      </div>
-      <div className="absolute top-5 right-5 flex gap-3">
-        <BrochureButton url={p.brochureUrl} listingId={realListing ? p.id : undefined} path={path} iconOnly variant="outline" size="icon" className="size-6 shrink-0 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite shadow-none hover:bg-white hover:text-black [&_svg]:size-[14px] [&_img]:size-[14px]" />
-        <SaveIconButton list="shortlist" kind="property" id={p.id} title={p.title} intent={p.intent} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
-        <SaveIconButton list="compare" kind="property" id={p.id} title={p.title} intent={p.intent} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
-        <ShareButton property={p} title={p.title} path={path} iconOnly className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg:not([class*='size-'])]:size-[14px]" />
+        <div className="pointer-events-auto ml-auto flex shrink-0 gap-3">
+          <BrochureButton url={p.brochureUrl} listingId={realListing ? p.id : undefined} path={path} iconOnly variant="outline" size="icon" className="size-6 shrink-0 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite shadow-none hover:bg-white hover:text-black [&_svg]:size-[14px] [&_img]:size-[14px]" />
+          <SaveIconButton list="shortlist" kind="property" id={p.id} title={p.title} intent={p.intent} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
+          <SaveIconButton list="compare" kind="property" id={p.id} title={p.title} intent={p.intent} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
+          <ShareButton property={p} title={p.title} path={path} iconOnly className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg:not([class*='size-'])]:size-[14px]" />
+        </div>
       </div>
     </div>
     <div className="flex min-w-0 flex-1 flex-col">
@@ -130,10 +130,10 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
           <div className="min-w-0 flex-1"><h3 title={p.title || "Property listing"} className="truncate text-base leading-6 font-semibold"><Link href={path} className="no-underline">{p.title || "Property listing"}</Link></h3>{!row && <p className="text-xs leading-4 font-medium break-words text-rez-graphite">{propertyCardLocation(p)}</p>}</div>
           <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite"><p>Updated</p><p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "NA"}</p></div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href={path} className="flex flex-wrap items-center justify-between gap-2 cursor-pointer no-underline">
           <div><p className="text-lg leading-7 font-semibold">{priceLabel(p)}</p>{!p.priceHidden && p.price > 0 && (rent ? (p.securityDeposit ? <p className="text-xs leading-4 font-medium text-rez-graphite">Deposit: {depositLabel(p.securityDeposit)}</p> : null) : <p className="text-xs leading-4 font-medium text-rez-graphite">{p.ratePerSqft ? `₹ ${formatNumber(p.ratePerSqft)} per sqft` : formatRate(p.price, p.areaSqft, rent)}</p>)}</div>
           <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatNumber(p.areaSqft)} sqft` : "NA"}</span>
-        </div>
+        </Link>
         <dl className="grid grid-cols-4 rounded-md bg-[#F3F4F6] py-2">
           {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{feature.value}</dd></div>)}
         </dl>

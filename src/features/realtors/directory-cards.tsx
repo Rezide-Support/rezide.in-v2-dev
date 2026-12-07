@@ -301,14 +301,15 @@ function ListPreview({ items, href, name, noun, oneLine = false }: { items: stri
   if (items.length === 0) return <>NA</>;
   const rest = items.slice(LIST_PREVIEW);
   return (
-    <span className={cn("items-center gap-x-1.5 gap-y-1", oneLine ? "flex min-w-0 flex-nowrap [&>a]:shrink-0" : "inline-flex flex-wrap")}>
+    // Wrapping lists flow as text, so the "+N" sits right after the last word rather than on a line of its own.
+    <span className={cn(oneLine && "flex min-w-0 flex-nowrap items-center gap-x-1.5 [&>a]:shrink-0")}>
       <span className={cn(oneLine && "min-w-0 truncate")} title={oneLine ? items.slice(0, LIST_PREVIEW).join(", ") : undefined}>{items.slice(0, LIST_PREVIEW).join(", ")}</span>
       {rest.length > 0 && (
         <Link
           href={href}
           title={rest.join(", ")}
           aria-label={`${rest.length} more ${noun}. View ${name}'s profile`}
-          className="inline-flex h-5 min-w-7 items-center justify-center rounded-full border border-rez-smoke bg-rez-cloud px-2 text-[11px] leading-none font-bold text-black transition-colors hover:border-black hover:bg-black hover:text-white focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-1 focus-visible:outline-none sm:h-6 sm:text-xs"
+          className={cn("inline-flex h-5 min-w-7 items-center justify-center rounded-full border border-rez-smoke bg-rez-cloud px-2 text-[11px] leading-none font-bold text-black transition-colors hover:border-black hover:bg-black hover:text-white focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-1 focus-visible:outline-none sm:h-6 sm:text-xs", !oneLine && "ml-1.5 align-middle")}
         >
           +{rest.length}
         </Link>

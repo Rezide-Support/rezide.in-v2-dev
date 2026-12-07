@@ -1,6 +1,7 @@
 import { CDN_ORIGIN, uploadUrl } from "@/lib/api/origins";
 import { BUDGET_TIERS } from "@/lib/constants";
 import { developerRecordSlug } from "@/lib/developer-url";
+import { validCoordinates } from "@/lib/listing-locality";
 import { projectRowSlug } from "@/lib/project-url";
 import type { DeveloperProfile, Project, ProjectConfiguration, ProjectRera, ProjectSearchCriteria, ProjectSortKey, ProjectStatus } from "@/types/models";
 import { cityLabel, toBackendCity } from "./locations";
@@ -196,6 +197,7 @@ export function toListingProject(value: unknown, city: string): Project {
   const configurationPlans = toConfigurationPlans(raw as Pick<NonNullable<BackendProjectDetail["project"]>, "price_range" | "configuration">);
   if (!raw.general_information) return { ...toProject(raw as BackendProjectRow, city), configurationPlans };
   const general = record(raw.general_information);
+  const statistic = (value: unknown) => value == null || String(value).trim() === "" || !Number.isFinite(Number(value)) ? undefined : Number(value);
   const address = record(record(raw.locality_and_address).address);
   const coordinates = record(record(raw.locality_and_address).coordinates);
   const media = record(raw.media);
@@ -214,6 +216,13 @@ export function toListingProject(value: unknown, city: string): Project {
   }, city);
   const lat = Number(coordinates.latitude), lng = Number(coordinates.longitude);
   return { ...base,
+    acres: statistic(general.acres) ?? 0,
+    listingStatistics: {
+      towers: statistic(raw.towerCount),
+      units: statistic(raw.no_units),
+      area: statistic(general.acres),
+      areaUnit: text(record(general.plot_area).name),
+    },
     configurationPlans,
     description: text(record(raw.project_description).description),
     highlights: array(record(raw.project_description).highlights).filter((item): item is string => typeof item === "string"),
@@ -330,7 +339,7 @@ export function withProjectDetail(base: Project, detail: BackendProjectDetail): 
     possessionDate: base.possessionDate || p.possession?.trim() || p.general_information?.possession_data?.possession_date?.trim() || undefined,
     logo: projectLogoUrl(p.general_information?.logo) ?? base.logo,
     address: address?.line_1?.trim() || undefined,
-    coords: Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? [lat, lng] : base.coords,
+    coords: validCoordinates(coords?.latitude, coords?.longitude) ? [lat, lng] : base.coords,
     description: p.project_description?.description?.trim() ?? "",
     highlights: p.project_description?.highlights?.map((h) => h.trim()).filter(Boolean),
     images: photos.length ? photos : base.images,

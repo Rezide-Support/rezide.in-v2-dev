@@ -19,8 +19,10 @@ export const SALE_FURNISHING_OPTIONS = [
   { value: "64df3f8e97c2b999c22290d6", label: "Bare Shell" },
 ] as const;
 
+export const AVAILABLE_LISTING_STATUS_ID = "659302fcd10433fa2dbb7c8a";
+
 export const SALE_AVAILABILITY_OPTIONS = [
-  { value: "659302fcd10433fa2dbb7c8a", label: "Available" },
+  { value: AVAILABLE_LISTING_STATUS_ID, label: "Available" },
   { value: "65f1e1a12eea64cbff9e7042", label: "Ready to move" },
   { value: "659ab5eed24fe157c663fbb6", label: "Under construction" },
   { value: "65930323d10433fa2dbb7c96", label: "Sold" },
@@ -28,6 +30,7 @@ export const SALE_AVAILABILITY_OPTIONS = [
 ] as const;
 
 export const RENT_AVAILABILITY_OPTIONS = [
+  { value: AVAILABLE_LISTING_STATUS_ID, label: "Available" },
   { value: "0", label: "Immediately" },
   { value: "15", label: "Within 15 days" },
   { value: "30", label: "Within 30 days" },

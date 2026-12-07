@@ -23,9 +23,9 @@ export function BuildingDirectory() {
   const city = params.get("city") || DEFAULT_CITY;
   const intent = params.get("intent") === "rent" ? "rent" : "buy";
   const appliedSearch = (params.get("searchQuery") ?? params.get("q")) || "";
-  const [search, setSearch] = useState(appliedSearch);
+  const [search, setSearch] = useState("");
   const [lastSearch, setLastSearch] = useState(appliedSearch);
-  if (lastSearch !== appliedSearch) { setLastSearch(appliedSearch); setSearch(appliedSearch); }
+  if (lastSearch !== appliedSearch) { setLastSearch(appliedSearch); setSearch(""); }
   const [drawerOpen, setDrawerOpen] = useState(false);
   const setCity = usePreferencesStore(state => state.setCity);
   useEffect(() => { setCity(city); }, [city, setCity]);
@@ -40,7 +40,11 @@ export function BuildingDirectory() {
     if (!("page" in patch)) next.set("page", "1");
     window.history.pushState(null, "", `/properties?${next}`);
   };
-  const searchFor = (name: string) => update({ searchQuery: name, q: undefined });
+  const searchFor = (name: string) => {
+    const query = name.trim();
+    setSearch("");
+    update({ searchQuery: query, q: undefined });
+  };
   const results = useQuery({
     queryKey: ["building-projects", filters],
     queryFn: async ({ signal }): Promise<BuildingPage> => {
@@ -62,9 +66,16 @@ export function BuildingDirectory() {
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-[18px] sm:gap-[clamp(12px,0.8vw,18px)] short:gap-2.5">
       <DirectoryToolbar city={city} intent={intent} category={params.get("type") || "homes"} view="proj" search={search} setSearch={setSearch} searchFor={searchFor} filterCount={filterCount} openFilters={() => setDrawerOpen(true)} changeView={leaveProjects} changeIntent={intent => update({ intent })} changeCategory={type => update({ type, view: "list" })} />
       {filterCount > 0 && <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">{Object.entries(geography).flatMap(([key, names]) => names.map(name => <RemovableChip size="sm" key={`${key}:${name}`} label={name} onRemove={() => update({ [key]: names.filter(value => value !== name) })}>{name}</RemovableChip>))}<Button variant="link" className="text-[11px]" onClick={() => update({ region: undefined, sub_region: undefined, locality: undefined })}>Clear all</Button></div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rez-smoke pt-3 text-sm text-rez-graphite">
+      <div className="flex min-w-0 flex-col gap-3 border-t border-rez-smoke pt-3 lg:flex-row lg:items-center lg:justify-between [&>p]:text-sm">
         <p aria-live="polite">{loading ? "Loading projects..." : total ? <>Showing <b className="text-black">{first} – {last}</b> of <b className="text-black">{total}</b> projects</> : "No projects found"}</p>
-        <label className="flex items-center gap-3">Per page<SearchSelect aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })}>{[9, 18, 27, 36].map(size => <option key={size} value={size}>{size}</option>)}</SearchSelect></label>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-3 sm:flex sm:items-center sm:gap-4">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-sm">
+            Per page
+            <SearchSelect size="sm" aria-label="Results per page" value={filters.pageSize} onValueChange={value => update({ pageSize: Number(value) })} className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20">
+              {[9, 18, 27, 36].map(size => <option key={size} value={size}>{size}</option>)}
+            </SearchSelect>
+          </label>
+        </div>
       </div>
       {results.isError ? <ErrorState message="Couldn't load projects. Please try again." onRetry={() => void results.refetch()} /> : loading ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading projects">{Array.from({ length: 9 }, (_, index) => <div key={index} className="h-[300px] animate-pulse rounded-xl bg-rez-cloud" />)}</div> : results.data.data.length ? <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{results.data.data.map((item, index) => <li key={item.project.id} className="min-w-0"><BuildingProjectCard item={item} priority={index < 3} /></li>)}</ul> : <EmptyState title="No projects match your search." />}
       {results.isSuccess && !loading && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}

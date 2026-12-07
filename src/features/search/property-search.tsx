@@ -183,7 +183,7 @@ function PropertyListingSearch() {
   const drawerCriteria = drawerOpen && draftCriteria ? draftCriteria : criteria;
   const updateDraft = (patch: Partial<PropertySearchCriteria>) => setDraftCriteria(current => ({ ...(current ?? criteria), ...patch, page: 1 }));
   const [highlighted, setHighlighted] = useState<string | null>(null);
-  const [q, setQ] = useState(criteria.q);
+  const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchActive, setSearchActive] = useState(-1);
   const inputId = useId();
@@ -192,11 +192,11 @@ function PropertyListingSearch() {
     useSearchSuggestions(q, { city: criteria.city, kinds: PROPERTY_SUGGESTION_KINDS });
   const setPreferredCity = usePreferencesStore((s) => s.setCity);
 
-  // Keep the box in sync when the query changes through navigation (back/forward, chips).
+  // The URL holds the applied search; the input is only a draft for the next search.
   const [lastQ, setLastQ] = useState(criteria.q);
   if (lastQ !== criteria.q) {
     setLastQ(criteria.q);
-    setQ(criteria.q);
+    setQ("");
   }
 
   useEffect(() => {
@@ -287,10 +287,13 @@ function PropertyListingSearch() {
       return;
     }
     setSearchOpen(false);
-    update({ q: q.trim() });
+    setSearchActive(-1);
+    const query = q.trim();
+    setQ("");
+    update({ q: query });
   };
   const pickSuggestion = (suggestion: SearchSuggestion) => {
-    setQ(suggestion.name);
+    setQ("");
     setSearchOpen(false);
     setSearchActive(-1);
     update({ q: suggestion.name });

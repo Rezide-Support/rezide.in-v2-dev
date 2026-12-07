@@ -2,19 +2,18 @@
 import { propertyHref } from "@/lib/property-url";
 
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Images, LayoutGrid, Video, View } from "lucide-react";
 import { ErrorState } from "@/components/common/feedback";
 import { formatDate, formatPrice } from "@/lib/format";
-import { projectPath } from "@/lib/project-url";
 import { propertyQueries } from "@/lib/queries";
 import { AgentCard } from "./detail/agent-card";
-import { CardTitle, Chip, DashList, DetailCard, SectionHeading, UnderlinedField } from "./detail/detail-ui";
+import { CardTitle, Chip, DetailCard, SectionHeading, UnderlinedField } from "./detail/detail-ui";
 import { formatRupees } from "./detail/format";
 import { MediaGallery } from "./detail/media-gallery";
 import { ProjectMiniCard } from "./detail/project-mini-card";
 import { PropertyInfoTabs } from "./detail/property-info-tabs";
+import { KeyFeaturesList } from "./detail/key-features-list";
 import { RecordView, ViewedEye } from "./detail/record-view";
 import { SaveActions, SaveIconButton } from "./detail/save-actions";
 import { MobileListingNav } from "./detail/mobile-listing-nav";
@@ -56,18 +55,7 @@ export function PropertyDetailView({ id }: { id: string }) {
             <h1 className="col-span-2 col-start-1 row-start-1 min-w-0 text-[max(12px,calc(26px*var(--property-type-scale,1)))] leading-tight font-semibold tracking-[-0.01em]">{p.title}<ViewedEye listingId={p.id} className="ml-2.5 size-5 text-black" /></h1>
             <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <p className="text-[max(12px,calc(15px*var(--property-type-scale,1)))] text-rez-graphite sm:text-base">
-                {!p.projectHidden && p.projectName && p.projectId ? (
-                  <Link
-                    href={project?.id === p.projectId ? projectPath(project) : projectPath({ id: p.projectId })}
-                    className="hover:text-black hover:underline"
-                  >
-                    {headerLocation}
-                  </Link>
-                ) : (
-                  <>
-                    {headerLocation}
-                  </>
-                )}
+                {headerLocation}
               </p>
 
               <Chip className="h-7 rounded-[4px] bg-[#5c8d87] px-2 text-xs font-medium">{rent ? "Rental" : "Sale"}</Chip>
@@ -133,7 +121,7 @@ export function PropertyDetailView({ id }: { id: string }) {
               { value: "plans", label: "Plans", icon: LayoutGrid, images: p.planImages ?? [], slides: p.planPhotos, empty: "Floor plans haven't been uploaded for this listing." },
             ]}
           />
-          <MobileListingOverview visitAction={visitAction} offerAction={offerAction} property={p} withoutPhotoDivider={!p.galleryPhotos?.length && (p.photoSource === "placeholder" || !p.images.length)} />
+          <MobileListingOverview visitAction={visitAction} offerAction={offerAction} property={p} locationDisplay={headerLocation} withoutPhotoDivider={!p.galleryPhotos?.length && (p.photoSource === "placeholder" || !p.images.length)} />
           </div>
           <div className="min-w-0 max-lg:order-5 lg:flex lg:flex-1 lg:flex-col"><PropertyInfoTabs property={p} project={project} configurations={configurations} /></div>
           </div>
@@ -154,12 +142,12 @@ export function PropertyDetailView({ id }: { id: string }) {
             </div>
             <section id="key" className="scroll-mt-32 max-lg:order-1">
             <h2 className="mb-4 px-2 text-sm font-semibold uppercase lg:hidden">Key features</h2>
-            <DetailCard className="flex flex-col gap-4 lg:rounded-[12px] lg:border-[#c4c4c4] lg:bg-[#fafafa] lg:p-4 lg:shadow-sm">
+            <DetailCard className="group/key-features flex flex-col gap-4 lg:rounded-[12px] lg:border-[#c4c4c4] lg:bg-[#fafafa] lg:p-4 lg:shadow-sm">
               <div className="flex items-center justify-between gap-3 lg:border-b lg:border-rez-smoke lg:pb-3">
                 <CardTitle className="max-lg:hidden">Key features</CardTitle>
                 <div className="max-lg:hidden"><BrochureButton url={p.brochureUrl} listingId={p.id} path={path} className="h-8 rounded-md border border-rez-smoke bg-white px-3 text-[11px] text-black shadow-sm hover:bg-rez-cloud" /></div>
               </div>
-              <DashList items={p.keyFeatures?.length ? p.keyFeatures : p.amenities} className="lg:min-h-[190px] lg:gap-2.5 lg:[&_li]:text-[13px] lg:[&_li]:leading-5 lg:[&_li]:text-[#444]" />
+              <KeyFeaturesList items={p.keyFeatures?.length ? p.keyFeatures : p.amenities} />
               <div className="hidden justify-between gap-3 border-t border-rez-smoke pt-3 text-[12px] lg:flex">
                 <div><p className="text-rez-graphite">Listing Date</p><p className="mt-1 font-semibold">{p.listedAt ? formatDate(p.listedAt) : "On request"}</p></div>
                 <div className="text-right"><p className="text-rez-graphite">Last Updated</p><p className="mt-1 font-semibold">{p.updatedAt ? formatDate(p.updatedAt) : "On request"}</p></div>

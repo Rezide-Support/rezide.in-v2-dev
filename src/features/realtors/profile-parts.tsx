@@ -13,6 +13,10 @@ import { PropertyCard } from "@/features/properties/property-card";
 import { cn } from "@/lib/utils";
 import type { AgentSummary } from "@/services/catalog";
 import type { PostalAddress, Property, RealtorSocials } from "@/types/models";
+import { useQuery } from "@tanstack/react-query";
+import { BACKEND_ID_PATTERN } from "@/lib/ids";
+import { directoryQueries } from "@/services/realtor-directory";
+import { directoryPersonHref } from "./directory-model";
 import { realtorHref } from "./links";
 import { listingQuery, paginateListings, parseListingParams, type ListingIntent } from "./listings";
 
@@ -167,15 +171,32 @@ export function ListingsSection({ heading, listings, emptyWho }: { heading: stri
 
 /* ---------- Agent carousel (TEAM MEMBERS / OTHER AGENTS) ---------- */
 
-function AgentTile({ agent: { realtor: r, saleCount, rentCount } }: { agent: AgentSummary }) {
+/** An agent card's picture when there's no photo (an animated GIF: loaded as it is, see AgentTile). */
+const NO_PHOTO = "/images/empty.gif";
+
+/**
+ * One agent. `live`: the directory's counts are the firm's totals, so the agent's own Rental / Sale
+ * counts are fetched (one listings call per tile; the counts come with its first page), and the link
+ * uses the directory's address (/realtors/<firm name>/<id>).
+ */
+function AgentTile({ agent: { realtor: r, saleCount, rentCount }, live = false }: { agent: AgentSummary; live?: boolean }) {
+  const own = useQuery({ ...directoryQueries.personListings(r.id, "sale", 1), enabled: live && BACKEND_ID_PATTERN.test(r.id) });
+  const count = (n: number) => (!live ? n : own.data ? n : own.isError ? "—" : <span aria-label="Loading" className="inline-block h-3 w-4 animate-pulse rounded bg-rez-cloud align-middle" />);
+  const href = live ? directoryPersonHref({ name: r.firm }, r) : realtorHref(r);
+  const [failedPhoto, setFailedPhoto] = useState("");
   return (
     <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white transition-shadow hover:shadow-rez-md">
       <div className="relative aspect-[4/5] bg-rez-cloud">
-        <Image unoptimized src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="240px" quality={70} className="object-cover object-top" />
+        {r.photo && failedPhoto !== r.photo ? (
+          <Image unoptimized src={r.photo} alt={`Portrait of ${r.name}`} fill sizes="240px" quality={70} className="object-cover object-top" onError={() => setFailedPhoto(r.photo)} />
+        ) : (
+          // No photo (or it didn't load): rezide.in's open-box picture, whole and animated.
+          <Image unoptimized src={NO_PHOTO} alt={`${r.name}: no photo`} fill sizes="240px" className="bg-white object-contain p-4" />
+        )}
       </div>
       <div className="flex flex-1 flex-col gap-1 px-4 pt-3 pb-4">
         <h3 className="text-[15px] leading-tight font-semibold">
-          <Link href={realtorHref(r)} className="after:absolute after:inset-0">
+          <Link href={href} className="after:absolute after:inset-0">
             {r.name}
           </Link>
         </h3>
@@ -187,11 +208,11 @@ function AgentTile({ agent: { realtor: r, saleCount, rentCount } }: { agent: Age
           </div>
           <div className="flex gap-1">
             <dt className="text-rez-graphite">Rental:</dt>
-            <dd className="font-semibold">{rentCount}</dd>
+            <dd className="font-semibold">{count(own.data?.rent ?? rentCount)}</dd>
           </div>
           <div className="flex gap-1">
             <dt className="text-rez-graphite">Sale:</dt>
-            <dd className="font-semibold">{saleCount}</dd>
+            <dd className="font-semibold">{count(own.data?.sale ?? saleCount)}</dd>
           </div>
         </dl>
       </div>
@@ -199,7 +220,7 @@ function AgentTile({ agent: { realtor: r, saleCount, rentCount } }: { agent: Age
   );
 }
 
-export function AgentCarousel({ id, heading, agents, note }: { id: string; heading: string; agents: AgentSummary[]; note?: string }) {
+export function AgentCarousel({ id, heading, agents, note, live = false }: { id: string; heading: string; agents: AgentSummary[]; note?: string; /** See AgentTile. */ live?: boolean }) {
   const scroller = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: true });
 
@@ -222,47 +243,49 @@ export function AgentCarousel({ id, heading, agents, note }: { id: string; headi
     const el = scroller.current;
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: reduce ? "auto" : "smooth" });
+    // One full row of cards: the list's inner width plus one gap.
+    const style = getComputedStyle(el);
+    const step = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + (parseFloat(style.columnGap) || 0);
+    el.scrollBy({ left: dir * step, behavior: reduce ? "auto" : "smooth" });
   };
 
   if (agents.length === 0) return null;
+  // On the cards' left and right, centred on them: beside the cards from tablets, over their edges on phones.
   const arrow =
-    "flex size-10 shrink-0 items-center justify-center rounded-full border border-rez-smoke bg-white transition-colors hover:border-black disabled:cursor-not-allowed disabled:opacity-35";
+    "absolute top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-rez-smoke bg-white shadow-sm transition-colors hover:border-black disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-rez-smoke";
 
   return (
     <section aria-labelledby={id} aria-roledescription="carousel" className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <span className="w-[88px] max-sm:hidden" aria-hidden />
-        <h2 id={id} className="text-xl font-semibold tracking-[0.06em] uppercase sm:flex-1 sm:text-center md:text-2xl">
-          {heading}
-        </h2>
-        <div className="flex gap-2">
-          <button type="button" className={arrow} onClick={() => page(-1)} disabled={edges.start} aria-label={`Previous ${heading.toLowerCase()}`}>
-            <Icon name="arrow-right" size={16} className="rotate-180" />
-          </button>
-          <button type="button" className={arrow} onClick={() => page(1)} disabled={edges.end} aria-label={`More ${heading.toLowerCase()}`}>
-            <Icon name="arrow-right" size={16} />
-          </button>
-        </div>
+      <h2 id={id} className="text-center text-xl font-semibold tracking-[0.06em] uppercase md:text-2xl">
+        {heading}
+      </h2>
+      <div className="relative sm:px-14">
+        <button type="button" className={cn(arrow, "left-0 max-sm:left-1")} onClick={() => page(-1)} disabled={edges.start} aria-label={`Previous ${heading.toLowerCase()}`}>
+          <Icon name="arrow-right" size={16} className="rotate-180" />
+        </button>
+        <button type="button" className={cn(arrow, "right-0 max-sm:right-1")} onClick={() => page(1)} disabled={edges.end} aria-label={`More ${heading.toLowerCase()}`}>
+          <Icon name="arrow-right" size={16} />
+        </button>
+        <ul
+          ref={scroller}
+          onScroll={measure}
+          tabIndex={0}
+          aria-label={`${heading}, scroll sideways for more`}
+          className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-2 scrollbar-none focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rez-mocaccino motion-reduce:scroll-auto"
+        >
+          {agents.map((a, i) => (
+            <li
+              key={a.realtor.id}
+              aria-roledescription="slide"
+              aria-label={`${i + 1} of ${agents.length}`}
+              // Whole cards fill the row (2, 3, 4, then 5 a row), so none is cut off under an arrow. 16px = the list's gap-4.
+            className="w-[calc((100%-16px)/2)] shrink-0 snap-start sm:w-[calc((100%-32px)/3)] lg:w-[calc((100%-48px)/4)] xl:w-[calc((100%-64px)/5)]"
+            >
+              <AgentTile agent={a} live={live} />
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul
-        ref={scroller}
-        onScroll={measure}
-        tabIndex={0}
-        aria-label={`${heading}, scroll sideways for more`}
-        className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-2 scrollbar-none focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rez-mocaccino motion-reduce:scroll-auto"
-      >
-        {agents.map((a, i) => (
-          <li
-            key={a.realtor.id}
-            aria-roledescription="slide"
-            aria-label={`${i + 1} of ${agents.length}`}
-            className="w-[calc((100%-16px)/2)] shrink-0 snap-start sm:w-[220px]"
-          >
-            <AgentTile agent={a} />
-          </li>
-        ))}
-      </ul>
       {note && <p className="text-xs text-rez-graphite">{note}</p>}
     </section>
   );

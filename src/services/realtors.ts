@@ -3,7 +3,7 @@ import { api, ApiError } from "@/lib/api/client";
 import { matchesRealtor, paginate } from "@/features/search/match";
 import type { Firm, Intent, Paginated, Property, Realtor, RealtorSearchCriteria } from "@/types/models";
 import type { AgentSummary, FirmDetail, RealtorDetail } from "./catalog";
-import { toProperty, type BackendListingPage } from "./property-mapper";
+import { PLACEHOLDER_IMAGE, toProperty, type BackendListingPage } from "./property-mapper";
 import { realtorsOf, toFirm, type BackendFirm } from "./realtor-mapper";
 
 /*
@@ -139,20 +139,18 @@ export const getFirmDetail = cache(async (firmId: string): Promise<FirmDetail> =
 });
 
 async function detailOf(realtor: Realtor, directory: Directory): Promise<RealtorDetail> {
-  // Colleagues first, then others in the same city, up to 8.
-  const colleagues = directory.people.filter((r) => r.firmId === realtor.firmId && r.id !== realtor.id);
-  const sameCity = directory.people.filter((r) => r.firmId !== realtor.firmId && r.city === realtor.city);
+  const firm = directory.firms.find((f) => f.id === realtor.firmId) ?? null;
+  // "Other agents": the realtor's own firm only, up to 8 (each card fetches its own counts).
+  const colleagues = directory.people.filter((r) => r.firmId === realtor.firmId && r.id !== realtor.id).slice(0, 8);
+  // The mapper stands the firm's logo (or the listing placeholder) in for a missing photo; a
+  // colleague's card shows its own "no photo" picture instead, so send no photo for them.
+  const ownPhoto = (r: Realtor): Realtor => (r.photo === firm?.logo || r.photo === PLACEHOLDER_IMAGE ? { ...r, photo: "" } : r);
   const [[counted], others, listings] = await Promise.all([
     withCounts([realtor]),
-    withCounts([...colleagues, ...sameCity].slice(0, 8)),
+    withCounts(colleagues.map(ownPhoto)),
     listingsBy({ broker_id: realtor.id }),
   ]);
-  return {
-    realtor: counted,
-    listings,
-    firm: directory.firms.find((f) => f.id === realtor.firmId) ?? null,
-    others: others.map(toSummary),
-  };
+  return { realtor: counted, listings, firm, others: others.map(toSummary) };
 }
 
 export const getRealtorDetail = cache(async (id: string): Promise<RealtorDetail> => {

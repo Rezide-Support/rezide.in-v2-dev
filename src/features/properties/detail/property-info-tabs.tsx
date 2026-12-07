@@ -184,7 +184,6 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
 
       {rooms.length > 0 && <InfoPanel stacked={stacked} value="dimensions" title="Room dimensions" className={panel} headerContent={mobileSelector("dimensions")}>
         <RoomDimensions rooms={rooms} />
-        {rooms.length > 0 && <p className="mt-4 text-xs text-rez-graphite">Dimensions in feet.</p>}
       </InfoPanel>}
 
       {hasAmenities && <InfoPanel stacked={stacked} value="amenities" title="Amenities" className={`${panel} flex flex-col gap-6`}>
@@ -220,9 +219,9 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
         {project ? (
           <div className="flex flex-col gap-6">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-rez-cloud md:h-[350px] md:aspect-auto lg:h-[420px]">
+              <Link href={projectPath(project)} aria-label={`View ${project.name}`} className="relative block aspect-[16/10] overflow-hidden rounded-lg bg-rez-cloud focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:h-[350px] md:aspect-auto lg:h-[420px]">
                 <Image src={project.images[0]} alt={project.name} fill sizes="(min-width: 768px) 30vw, 100vw" quality={70} className="object-cover" />
-              </div>
+              </Link>
               <div className="flex h-[350px] min-w-0 flex-col gap-4 bg-white p-4 lg:h-[420px]">
                 <h3 className="text-[max(12px,calc(15px*var(--property-type-scale,1)))] font-semibold tracking-[0.02em] uppercase">{project.name} – key features</h3>
                 <div role="region" aria-label={`${project.name} description`} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto pr-3 outline-none [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-rez-mocaccino">
@@ -231,20 +230,17 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
               </div>
             </div>
             <dl className="grid grid-cols-3 gap-4 sm:gap-11">
-              <UnderlinedField label="No. of towers" value={project.towers} upper />
-              <UnderlinedField label="Total units" value={formatNumber(project.units)} upper />
-              <UnderlinedField label="Total area" value={`${project.acres} acres`} upper />
+              <UnderlinedField label="No. of towers" value={project.listingStatistics ? project.listingStatistics.towers ?? "-" : project.towers} upper />
+              <UnderlinedField label="Total units" value={project.listingStatistics ? project.listingStatistics.units == null ? "-" : formatNumber(project.listingStatistics.units) : formatNumber(project.units)} upper />
+              <UnderlinedField label="Total area" value={project.listingStatistics ? project.listingStatistics.area == null ? "-" : `${project.listingStatistics.area} ${project.listingStatistics.areaUnit || ""}`.trim() : `${project.acres} acres`} upper />
             </dl>
-            <Link href={projectPath(project)} className="self-start text-sm font-semibold underline underline-offset-4 hover:text-rez-mocaccino-ink">
-              View {project.name}
-            </Link>
           </div>
         ) : (
           <Empty>{`This ${p.unitType.toLowerCase()} isn't part of a project listed on Rezide (${(p.projectType ?? "standalone").toLowerCase()}).`}</Empty>
         )}
       </InfoPanel>}
 
-      {hasListingLocality(p) && <InfoPanel stacked={stacked} value="locality" title="Locality">
+      {hasListingLocality(p) && <InfoPanel stacked={stacked} value="locality" title="Locality" className="lg:flex lg:flex-col lg:[&>div]:flex-1">
         <ListingLocality property={p} />
       </InfoPanel>}
     </Tabs>

@@ -1,11 +1,41 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ComponentProps } from "react";
+import { Suspense, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { SignInModal, useOpenSignIn } from "@/features/auth/sign-in-modal";
 import { getPublicListingFile, listingFileHref, validListingFileIds, type ListingFileKind, type PublicListingFile } from "@/services/public-listing-files";
 import { useSession } from "@/stores/session";
 import { toast } from "sonner";
+
+function ListingPdfDownloadButton({ kind, ids, children, disabled, iconOnly = false, ...props }: { kind: "listing-brochure" | "listing-comparison"; ids: string[]; iconOnly?: boolean } & ComponentProps<typeof Button>) {
+  const { status } = useSession();
+  const openSignIn = useOpenSignIn();
+  const [preparing, setPreparing] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  return <Button {...props} type="button" disabled={disabled || preparing && !iconOnly} aria-busy={preparing} onClick={async () => {
+    if (status !== "authenticated") { openSignIn(); return; }
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setPreparing(true);
+    try {
+      const file = await getPublicListingFile(kind, ids, controller.signal);
+      if (controller.signal.aborted) return;
+      const link = document.createElement("a");
+      link.href = file.downloadUrl;
+      if (file.fileName) link.download = file.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : "Failed to download PDF.");
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setPreparing(false);
+    }
+  }}>{preparing ? iconOnly ? <span className="opacity-40">{children}</span> : "Preparing…" : children}</Button>;
+}
 
 /** Auth stays in the website; public file requests themselves carry no credentials. */
 export function ListingComparisonPdfButton({ ids, className, kind = "listing-comparison" }: { ids: string[]; className?: string; kind?: "listing-comparison" | "project-comparison" }) {
@@ -13,11 +43,12 @@ export function ListingComparisonPdfButton({ ids, className, kind = "listing-com
   const openSignIn = useOpenSignIn();
   if (status !== "authenticated") return <Button className={className} onClick={openSignIn}>Compare in PDF</Button>;
   if (!validListingFileIds(kind, ids)) return <Button className={className} onClick={() => toast(kind === "project-comparison" ? "Select two to four projects to compare." : "Select at least two properties to compare.")}>Compare in PDF</Button>;
+  if (kind === "listing-comparison") return <ListingPdfDownloadButton kind={kind} ids={ids} className={className}>Compare in PDF</ListingPdfDownloadButton>;
   return <Button asChild className={className}><a href={listingFileHref(kind, ids)} target="_blank" rel="noopener noreferrer">Compare in PDF</a></Button>;
 }
 
-export function ListingBrochureLink({ listingId, children, ...props }: { listingId: string } & ComponentProps<typeof Button>) {
-  return <Button {...props} asChild><a href={listingFileHref("listing-brochure", [listingId])} target="_blank" rel="noopener noreferrer">{children}</a></Button>;
+export function ListingBrochureLink({ listingId, children, iconOnly, ...props }: { listingId: string; iconOnly?: boolean } & ComponentProps<typeof Button>) {
+  return <ListingPdfDownloadButton {...props} kind="listing-brochure" ids={[listingId]} iconOnly={iconOnly}>{children}</ListingPdfDownloadButton>;
 }
 
 export function ListingFileViewer({ kind, ids }: { kind: ListingFileKind; ids: string[] }) {

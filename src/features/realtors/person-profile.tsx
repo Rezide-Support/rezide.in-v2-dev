@@ -20,7 +20,8 @@ import type { ListingRealtor } from "@/types/models";
 import { directoryFirmHref, directoryPersonHref } from "./directory-model";
 import { DirectoryPhoto } from "./directory-cards";
 import { DirectoryLeadForm } from "./directory-forms";
-import { Breadcrumbs } from "./profile-parts";
+import { AgentCarousel, Breadcrumbs } from "./profile-parts";
+import { realtorQueries } from "@/lib/queries";
 import { FirmListings } from "./firm-listings";
 import { cn } from "@/lib/utils";
 
@@ -127,7 +128,18 @@ export function LivePersonProfile({ lookupId }: { lookupId: string }) {
     <PersonFeedback lookupId={lookupId} />
     {person && <div className="mx-auto mt-8 w-full max-w-[1100px]"><DirectoryLeadForm firmId={person.firmId} recipient={person.name} wide /></div>}
     {person && <div className="min-w-0 max-sm:[&_section>div>h2]:text-center max-sm:[&_section>div>h2]:text-base"><FirmListings brokerId={person.id} heading={`${person.name} Listings`} /></div>}
+    {person && <OtherAgents personId={person.id} />}
   </div>;
+}
+
+/**
+ * rezide.in's "OTHER AGENTS": colleagues first, then agents in the same city, up to 8 (from
+ * /api/realtors/<id>). Nothing shows while loading, on failure, or when there are none.
+ */
+function OtherAgents({ personId }: { personId: string }) {
+  const others = useQuery({ ...realtorQueries.detail(personId), select: (detail) => detail.others ?? [] }).data ?? [];
+  if (!others.length) return null;
+  return <div className="mt-14 min-w-0"><AgentCarousel id="other-agents" heading="Other agents" agents={others} live /></div>;
 }
 
 function PersonListingCarousel({ personId, firstName, purpose }: { personId: string; firstName: string; purpose: "sale" | "rent" }) {
@@ -209,7 +221,7 @@ export function RealtorProfilePopup({ lookupId, purpose, label, known, requireSi
     if (next && requireSignIn && !session) { openSignIn(); return; }
     setOpen(next);
   }}>
-    <DialogTrigger asChild><button type="button" className="text-left font-semibold underline-offset-2 hover:underline" aria-label={`View realtor profile: ${label}`}>{label}</button></DialogTrigger>
+    <DialogTrigger asChild><button type="button" className="text-left font-semibold no-underline hover:no-underline" aria-label={`View realtor profile: ${label}`}>{label}</button></DialogTrigger>
     <DialogContent showCloseButton={false} className="block w-full max-w-[calc(100%-2rem)] gap-0 rounded-[8px] bg-white px-6 pt-10 pb-14 sm:max-w-[400px]">
       <DialogClose className="absolute top-4 right-4 flex size-6 items-center justify-center rounded-full text-black hover:bg-rez-cloud" aria-label="Close"><X className="size-4" /></DialogClose>
       <DialogHeader className="sr-only"><DialogTitle>Realtor profile</DialogTitle><DialogDescription>Realtor information and {purpose === "rent" ? "rental" : "sale"} listings.</DialogDescription></DialogHeader>

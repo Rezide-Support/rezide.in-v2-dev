@@ -5,6 +5,9 @@ import { cache as cacheDetail } from "react";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError, api } from "@/lib/api/client";
 import { paginate } from "@/features/search/match";
+import { defaultPropertyCriteria } from "@/features/search/criteria";
+import { AVAILABLE_LISTING_STATUS_ID } from "@/features/search/sale-filter-options";
+import { countPropertyListings } from "./properties";
 import type { Intent, Paginated, Project, ProjectSearchCriteria, Property } from "@/types/models";
 import type { DeveloperStats, ProjectDetail } from "./catalog";
 import { fetchLandmarks, findLocality } from "./localities";
@@ -594,18 +597,33 @@ export async function getDeveloperProjects(name: string, city = ""): Promise<Dev
 export async function findListingProject(projectId: string | undefined, city: string) {
   if (!projectId) return { project: null, projectStock: undefined };
   // Shared by every visitor for a few minutes (FE-18). Cached before the catches, so a failure isn't kept.
-  const [rows, stock] = await Promise.all([
-    listingExtras
+  const rowsPromise = listingExtras
       .get(`project|${projectId}|${city}`, LISTING_EXTRAS_TTL_MS, () =>
         api.post<{ data?: BackendProjectRow[] }>("/Inventory/project/ids", { projectIds: [projectId] })
           .then(({ data }) => ({ items: (Array.isArray(data.data) ? data.data : []).map(row => toListingProject(row, city)) })))
-      .catch(() => null),
-    listingExtras
+      .catch(() => null);
+  const stockPromise = usesFrontendService("listings")
+    ? rowsPromise.then(async rows => {
+      const project = rows?.items.find(p => p.id === projectId);
+      if (!project) return undefined;
+      const criteria = defaultPropertyCriteria({
+        city: project.city,
+        q: project.name,
+        category: "homes",
+        availability: [AVAILABLE_LISTING_STATUS_ID],
+      });
+      const [rent, sale] = await Promise.all([
+        countPropertyListings({ ...criteria, intent: "rent" }),
+        countPropertyListings({ ...criteria, intent: "buy" }),
+      ]);
+      return { sale, rent };
+    }).catch(() => undefined)
+    : listingExtras
       .get(`project-stock|${projectId}`, LISTING_EXTRAS_TTL_MS, () =>
         api
           .post<{ result_sale?: number; result_rent?: number }>("/inventory/Listing/mobile/filter/count", { project_id: [projectId] })
           .then(({ data }) => ({ sale: data.result_sale ?? 0, rent: data.result_rent ?? 0 })))
-      .catch(() => undefined),
-  ]);
+      .catch(() => undefined);
+  const [rows, stock] = await Promise.all([rowsPromise, stockPromise]);
   return { project: rows?.items.find((p) => p.id === projectId) ?? null, projectStock: stock };
 }

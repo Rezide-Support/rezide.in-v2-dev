@@ -245,7 +245,22 @@ describe("Listing locality", () => {
   expect(request.mock.calls.filter(([url])=>String(url).includes("landmarks"))).toHaveLength(2);
   view.unmount(); client.clear(); vi.unstubAllEnvs();
  });
- it("hides locality and skips requests without populated project coordinates", () => {
+ it("shows locality content without coordinates and never uses sentinel coordinates for the map", async () => {
+  const request = vi.spyOn(globalThis,"fetch").mockImplementation(async input => {
+   const url = String(input);
+   return {ok:true,json:async () => url.includes("landmarks") ? [{_id:"one",placeName:"Nearby School",latitude:19.2,longitude:72.8,distance:1.419,icon:"/school.svg"}] : {id:"locality-id",image:"/images/empty.gif"}} as Response;
+  });
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><ListingLocality property={{...property,projectLocality:undefined,localityName:"Lalbaug",coords:[0,0]}}/></QueryClientProvider>);
+  expect(await screen.findByText("Explore Lalbaug")).toBeInTheDocument();
+  expect(screen.getByText("Map unavailable for this listing.")).toBeInTheDocument();
+  expect(screen.getByText("Nearby directions are unavailable for this listing.")).toBeInTheDocument();
+  expect(await screen.findByRole("button",{name:/Nearby School/})).toBeDisabled();
+  expect(screen.queryByTestId("marker-map")).not.toBeInTheDocument();
+  expect(request).toHaveBeenCalled();
+  view.unmount(); client.clear();
+ });
+ it("hides locality and skips requests when no locality name is available", () => {
   const request = vi.spyOn(globalThis,"fetch");
   const {container}=render(<ListingLocality property={{...property,projectLocality:undefined}}/>);
   expect(container).toBeEmptyDOMElement();
@@ -267,6 +282,16 @@ it("defaults to the Property panel on desktop and displays only the selected tab
   expect(screen.getByRole("tab",{name:"Amenities"})).toHaveAttribute("aria-selected","true");
   expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   expect(screen.getByText("Fans")).toBeInTheDocument();
+ } finally {window.matchMedia=original;}
+});
+
+it("shows the Locality tab when locality name exists without coordinates", () => {
+ const original = window.matchMedia;
+ window.matchMedia = vi.fn().mockImplementation(() => ({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
+ try {
+  const property = {...toProperty({_id:"67f0e8445817e6ef8d80f822"}),projectId:"67f0e8445817e6ef8d80f822",projectHidden:false,localityName:"Pali Hill (Lower Part)",coords:[0,0] as [number,number]};
+  render(<PropertyInfoTabs property={property}/>);
+  expect(screen.getByRole("tab",{name:"Locality"})).toBeInTheDocument();
  } finally {window.matchMedia=original;}
 });
 

@@ -23,9 +23,11 @@ import {
 } from "@/services/frontend-service";
 import { toProject } from "@/services/project-mapper";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
-import { countProjects, getProjectDetail, listingExtras, resetProjectCache, searchProjects } from "@/services/projects";
+import { countProjects, findListingProject, getProjectDetail, listingExtras, resetProjectCache, searchProjects } from "@/services/projects";
 import { clearListingSearchCache, getListingDetail, searchListings } from "@/services/properties";
 import type { Property } from "@/types/models";
+import { searchBuildingProjects } from "@/services/building-projects";
+import { buildingFilters } from "@/features/search/building-criteria";
 
 /* The rezide-frontend-service adapter: switches, query mapping, and parity with the backend path. */
 
@@ -105,6 +107,38 @@ const card = (over: Partial<ServiceProjectCard> = {}): ServiceProjectCard => ({
 });
 
 const page = <T,>(data: T[], total = data.length, perPage = 9) => ({ data, meta: { page: 1, perPage, total, pageCount: Math.max(1, Math.ceil(total / perPage)), hasNext: false, hasPrev: false } });
+
+it("keeps v1 project cards but counts only available listings through v2", async () => {
+  const filters = buildingFilters(new URLSearchParams("city=Mumbai&searchQuery=Oberoi+Splendor&page=2&pageSize=18"));
+  backend.onPost("/Inventory/project/filter/new", filters).reply(200, {
+    result_count: 37,
+    data: [{ ...row, project_name: "Oberoi Splendor", rental_count: 24, sale_count: 5 }],
+  });
+  service.onGet(`${SERVICE}/v2/customers/listings`).reply(config => {
+    expect(config.params).toMatchObject({ city: ["Mumbai"], q: "Oberoi Splendor", category: "home", availability: ["659302fcd10433fa2dbb7c8a"], countOnly: true });
+    return [200, { total: config.params.purpose === "rent" ? 21 : 8 }];
+  });
+  const result = await searchBuildingProjects(filters);
+  expect(result.result_count).toBe(37);
+  expect(result.data[0]).toMatchObject({ rentalCount: 21, saleCount: 8, project: { id: row._id, name: "Oberoi Splendor" } });
+  expect(service.history.get).toHaveLength(2);
+  await searchBuildingProjects(filters);
+  expect(service.history.get).toHaveLength(2);
+  expect(backend.history.post).toHaveLength(2);
+  expect(backend.history.get).toHaveLength(0);
+});
+
+it("uses available v2 listing counts for the listing detail mini project card", async () => {
+  backend.onPost("/Inventory/project/ids", { projectIds: [row._id] }).reply(200, { data: [row] });
+  service.onGet(`${SERVICE}/v2/customers/listings`).reply(config => {
+    expect(config.params).toMatchObject({ q: "Lodha Venezia", city: ["Mumbai"], category: "home", availability: ["659302fcd10433fa2dbb7c8a"], countOnly: true });
+    return [200, { total: config.params.purpose === "rent" ? 3 : 7 }];
+  });
+  expect(await findListingProject(row._id, "Mumbai")).toMatchObject({ project: { id: row._id }, projectStock: { rent: 3, sale: 7 } });
+  await findListingProject(row._id, "Mumbai");
+  expect(service.history.get).toHaveLength(2);
+  expect(backend.history.post.map(request => request.url)).toEqual(["/Inventory/project/ids"]);
+});
 
 describe("switches", () => {
   it("are off without FRONTEND_SERVICE_URL, all on with it, or the listed routes only", () => {

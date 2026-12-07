@@ -188,10 +188,14 @@ describe("toProperty", () => {
   it("places a listing at its project when it has no coordinates of its own", () => {
     const l = listing({ listing_address: { city: "Mumbai" } });
     l.listing_details!.project!.locality_and_address = { coordinates: { latitude: "19.2", longitude: 72.8 } };
-    expect(toProperty(l).coords).toEqual([19.2, 72.8]);
+    expect(toProperty(l)).toMatchObject({ coords: [19.2, 72.8], projectCoords: [19.2, 72.8] });
+    l.listing_details!.project!.locality_and_address.coordinates!.latitude = "91";
+    expect(toProperty(l).projectCoords).toBeUndefined();
     l.listing_details!.project!.locality_and_address = undefined;
     expect(toProperty(l).coords).toEqual([0, 0]);
-    expect(toProperty(listing()).coords).toEqual([19.12, 72.91]);
+    const listingWithOwnCoordinates = toProperty(listing());
+    expect(listingWithOwnCoordinates.coords).toEqual([19.12, 72.91]);
+    expect(listingWithOwnCoordinates.projectCoords).toBeUndefined();
   });
 
   it("maps a sale listing to the card's fields", () => {

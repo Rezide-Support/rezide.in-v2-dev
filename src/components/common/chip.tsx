@@ -36,7 +36,7 @@ export function ToggleChip({
   );
 }
 
-/** Removable filter chip. */
+/** Filter pill with a separate remove button; its label is not interactive. */
 export function RemovableChip({
   children,
   onRemove,
@@ -51,18 +51,17 @@ export function RemovableChip({
   size?: "sm" | "md";
 }) {
   return (
-    <button
-      type="button"
-      onClick={onRemove}
-      aria-label={`Remove filter: ${label}`}
+    <span
       className={cn(
-        "inline-flex items-center rounded-full border border-black bg-white font-medium hover:bg-black/[0.06]",
+        "inline-flex items-center rounded-full border border-black bg-white font-medium",
         size === "sm" ? "h-6 gap-1.5 pr-2 pl-2.5 text-[11px]" : "h-8 gap-2 pr-2.5 pl-3.5 text-[13px]",
         className,
       )}
     >
       <span>{children}</span>
-      <Icon name="x" size={size === "sm" ? 10 : 12} />
-    </button>
+      <button type="button" onClick={onRemove} aria-label={`Remove filter: ${label}`} className="inline-flex shrink-0 cursor-pointer items-center justify-center self-stretch bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
+        <Icon name="x" size={size === "sm" ? 10 : 12} />
+      </button>
+    </span>
   );
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { projectPath } from "@/lib/project-url";
+import { propertySearchHref } from "@/features/search/criteria";
+import { AVAILABLE_LISTING_STATUS_ID } from "@/features/search/sale-filter-options";
 import type { Project, ProjectConfiguration } from "@/types/models";
 import { formatPriceRange } from "./format";
 import { SaveIconButton } from "./save-actions";
@@ -55,16 +57,16 @@ export function ProjectMiniCard({ project: p, stock }: { project: Project; stock
               .join("")}</span>}
           </span>
         </div>
-        <dl className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-rez-graphite">
-          <div className="flex gap-1">
-            <dt>Available rent</dt>
-            <dd className="font-semibold text-[#0000ff]">{stock?.rent ?? 0}</dd>
-          </div>
-          <div className="flex gap-1">
-            <dt>Available sale</dt>
-            <dd className="font-semibold text-[#0000ff]">{stock?.sale ?? 0}</dd>
-          </div>
-        </dl>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-rez-graphite">
+          <Link href={propertySearchHref({ city: p.city, intent: "rent", q: p.name, availability: [AVAILABLE_LISTING_STATUS_ID], view: "list" })} target="_blank" rel="noopener noreferrer" prefetch={false} className="flex cursor-pointer gap-1 no-underline hover:no-underline">
+            <span>Available rent</span>
+            <span className="font-semibold text-[#0000ff]">{stock?.rent ?? 0}</span>
+          </Link>
+          <Link href={propertySearchHref({ city: p.city, intent: "buy", q: p.name, availability: [AVAILABLE_LISTING_STATUS_ID], view: "list" })} target="_blank" rel="noopener noreferrer" prefetch={false} className="flex cursor-pointer gap-1 no-underline hover:no-underline">
+            <span>Available sale</span>
+            <span className="font-semibold text-[#0000ff]">{stock?.sale ?? 0}</span>
+          </Link>
+        </div>
         <Dialog open={priceOpen} onOpenChange={setPriceOpen}>
           <DialogTrigger asChild>
             <button type="button" className="self-start text-left text-[13px] text-rez-graphite no-underline hover:text-[#0000ff] hover:no-underline">Price Range</button>
