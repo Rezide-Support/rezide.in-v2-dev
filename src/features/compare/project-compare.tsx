@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 import { COMPARE_LIMIT, useCompareItems, useSavedStore, type SavedItem } from "@/stores/saved";
 import type { Project } from "@/types/models";
 import { useCompareEntries, type CompareEntry } from "./compare-data";
-import { ListingComparisonPdfButton } from "@/features/properties/detail/listing-file-viewer";
 import { usePageCompare } from "./page-compare";
 
 /*
@@ -31,6 +30,41 @@ import { usePageCompare } from "./page-compare";
 
 /** rezide.in shows five amenities per project until "View More". */
 const AMENITIES_SHOWN = 5;
+
+/** The backend's project comparison report, through this site's /v1/admin rewrite (next.config.ts): it sends no CORS header. */
+const PDF_URL = "/v1/admin/Inventory/project/download-comparison-report-pdf";
+const PDF_NAME = "Rezide Comparison Report.pdf";
+
+/** rezide.in's "Compare in PDF": the backend builds the report for the compared projects, which downloads straight away. */
+export function ComparePdfButton({ projectIds }: { projectIds: string[] }) {
+  const [downloading, setDownloading] = useState(false);
+  const download = async () => {
+    if (projectIds.length === 0 || downloading) return;
+    setDownloading(true);
+    try {
+      const res = await fetch(PDF_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectIds }) });
+      if (!res.ok) throw new Error(`Report failed (${res.status})`);
+      const href = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = PDF_NAME;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoked a moment later: some browsers haven't started the download when click() returns.
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch {
+      toast.error("The comparison report couldn't be downloaded. Please try again.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+  return (
+    <Button onClick={download} disabled={downloading} className="rounded-md">
+      {downloading ? "Downloading..." : "Compare in PDF"}
+    </Button>
+  );
+}
 
 
 /** "Dec 31, 2032", as rezide.in's compare table. */
@@ -224,7 +258,7 @@ export function ProjectCompare({ pinned, listed }: { pinned?: ProjectRef; listed
         <thead>
           <tr className={tr}>
             <th scope="col" className={cn(cellBorder, "w-1/4 p-4 text-center align-middle font-medium")}>
-              <ListingComparisonPdfButton kind="project-comparison" ids={items.map(i => i.id)} className="rounded-md" />
+              <ComparePdfButton projectIds={items.map((i) => i.id)} />
             </th>
             {slots.map((e, i) => (
               <th key={e?.item.id ?? `empty-${i}`} scope="col" className={cn(cellBorder, "w-1/4 p-4 text-left align-middle font-medium")}>

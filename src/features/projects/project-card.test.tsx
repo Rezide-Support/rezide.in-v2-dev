@@ -168,4 +168,26 @@ describe("project card: configurations Details (as rezide.in)", () => {
     expect(screen.queryByRole("button", { name: /Details/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /configuration details/ })).not.toBeInTheDocument();
   });
+
+  it("shows the project's rent range under its price (as rezide.in)", () => {
+    renderCard(<ProjectCard project={arbor({ rentFrom: 1820991, rentTo: 2942333 })} />);
+    expect(screen.getByText("Rent range")).toBeInTheDocument();
+    // Phones: on the photo, beside the Sale Range.
+    expect(screen.getByText("Rent Range")).toBeInTheDocument();
+    expect(screen.getAllByText("₹18.21 L – ₹29.42 L")).toHaveLength(2);
+  });
+
+  it("names the locality and sub-region under the name, or the city without one (as rezide.in)", () => {
+    const { unmount } = renderCard(<ProjectCard project={arbor({ developer: "Lodha Group", locality: "Gundavali Gaonthan", subRegion: "Andheri East", city: "Mumbai" })} />);
+    expect(screen.getByText(/· Gundavali Gaonthan, Andheri East/)).toBeInTheDocument();
+    unmount();
+    renderCard(<ProjectCard project={arbor({ developer: "Lodha Group", locality: "Andheri East", subRegion: "Andheri East", city: "Mumbai" })} />);
+    expect(screen.getByText(/· Andheri East, Mumbai/)).toBeInTheDocument();
+  });
+
+  it("hides the rent range when the project has none (the backend sends 0)", () => {
+    renderCard(<ProjectCard project={arbor({ rentFrom: undefined, rentTo: undefined })} />);
+    expect(screen.queryByText("Rent range")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rent Range")).not.toBeInTheDocument();
+  });
 });

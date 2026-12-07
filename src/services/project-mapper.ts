@@ -95,6 +95,9 @@ export type BackendProjectDetail = {
       saleMax_search?: number | string;
       rentalMin_search?: number | string;
       rentalMax_search?: number | string;
+      /** The configuration's sale and rent rate per sq ft. */
+      rpsf_search?: number | string;
+      rentalRpsf_search?: number | string;
     }[];
     similar_projects?: { value?: string }[];
   };
@@ -156,6 +159,8 @@ export function toProject(row: BackendProjectRow, city: string, statusOverride?:
     ...(row.videoId?.trim() ? { videoUrl: row.videoId.trim() } : {}),
     city: row.city?.trim() || city,
     locality: (row.locality || row.sub_region || "").trim(),
+    // The card's "locality, sub-region" line (rezide.in's "Gundavali Gaonthan, Andheri East").
+    ...(row.sub_region?.trim() ? { subRegion: row.sub_region.trim() } : {}),
     status,
     possessionYear: possession.year,
     possessionLabel: possession.label,
@@ -256,6 +261,8 @@ export function toConfigurationPlans(project: Pick<NonNullable<BackendProjectDet
         saleMax: amount(range.saleMax_search),
         rentMin: amount(range.rentalMin_search),
         rentMax: amount(range.rentalMax_search),
+        salePsf: amount(range.rpsf_search),
+        rentPsf: amount(range.rentalRpsf_search),
         unitPlans: [...new Set(plans)],
       },
     ];

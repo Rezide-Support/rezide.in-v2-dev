@@ -176,6 +176,9 @@ export type ProjectConfiguration = {
   saleMax?: number;
   rentMin?: number;
   rentMax?: number;
+  /** The configuration's sale and monthly-rent rate per sq ft (INR), as the card's "Price and Area Range" popup shows them. */
+  salePsf?: number;
+  rentPsf?: number;
   /** Unit-plan images. None in the sample data. */
   unitPlans?: string[];
   /** Floor-plan images. None in the sample data. */

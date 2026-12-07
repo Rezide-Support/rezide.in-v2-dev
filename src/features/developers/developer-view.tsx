@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Building2, MapPin, User } from "lucide-react";
+import { MapPin, User } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -34,8 +34,10 @@ function Stat({ label, value, className }: { label: string; value: string | numb
 
 function NoProjects() {
   return (
-    <div className="mt-5 flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-rez-smoke py-12 shadow-rez-sm">
-      <Building2 className="size-12 text-rez-steel" aria-hidden />
+    // As rezide.in: its open-box picture, large, with the message under it.
+    <div className="mt-5 flex w-full flex-col items-center justify-center gap-3 py-6">
+      {/* An animated GIF: the image optimiser would keep only its first frame. */}
+      <Image src="/images/empty.gif" alt="" width={375} height={375} unoptimized className="h-auto w-full max-w-[375px]" />
       <p className="text-center font-semibold text-black">No projects found</p>
     </div>
   );

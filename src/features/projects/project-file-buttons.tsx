@@ -7,6 +7,8 @@ import { getPublicListingFile, PublicFileError } from "@/services/public-listing
 import { useSession } from "@/stores/session";
 import { toast } from "sonner";
 
+const NO_BROCHURE_MESSAGE = "There's no brochure for this project yet.";
+
 export function ProjectBrochureButton({ projectId, brochureId, icon, ...props }: {
   projectId: string;
   brochureId?: string | null;
@@ -19,9 +21,11 @@ export function ProjectBrochureButton({ projectId, brochureId, icon, ...props }:
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  if (!brochureId || unavailable) return null;
+  // As rezide.in: the button always shows; a project without a brochure says so when clicked
+  // (signed in), without asking the server for a file it doesn't have.
   async function download() {
     if (status !== "authenticated") { openSignIn(); return; }
+    if (!brochureId || unavailable) { toast.info(NO_BROCHURE_MESSAGE); return; }
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -37,8 +41,12 @@ export function ProjectBrochureButton({ projectId, brochureId, icon, ...props }:
       link.remove();
     } catch (error) {
       if (!controller.signal.aborted) {
-        if (error instanceof PublicFileError && error.code === "NO_BROCHURE") setUnavailable(true);
-        toast.error(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+        if (error instanceof PublicFileError && error.code === "NO_BROCHURE") {
+          setUnavailable(true);
+          toast.info(NO_BROCHURE_MESSAGE);
+        } else {
+          toast.error(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+        }
       }
     } finally {
       pending.current = null;

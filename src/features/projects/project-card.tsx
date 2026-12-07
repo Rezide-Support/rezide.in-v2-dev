@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProjectBrochureButton } from "./project-file-buttons";
+import { ConfigurationRangeSheet } from "./configuration-range-sheet";
+import { projectPlace } from "./project-place";
 import { LeadDialog } from "@/features/properties/detail/lead-dialog";
 import { PROJECT_INTENTS } from "@/features/properties/detail/lead-form";
 import { Viewer } from "@/features/properties/detail/media-gallery";
@@ -111,6 +113,9 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
   const hasRanges = ranges.length > 0;
   // No video and no 360 tour: no buttons under the photo.
   const noMedia = !p.videoUrl && !p.vrTourUrl;
+  /** "₹18.21 L – ₹29.42 L", or null when the project has no rent range (the backend sends 0 for none). */
+  const rentRange = p.rentFrom && p.rentTo ? `${formatPrice(p.rentFrom, { compact: true })} – ${formatPrice(p.rentTo, { compact: true })}` : null;
+  const hasRent = rentRange !== null;
   // The photo fills its column, so it would grow with the table: keep the height it had before opening.
   const photoRef = useRef<HTMLDivElement>(null);
   const [photoHeight, setPhotoHeight] = useState<number>();
@@ -148,14 +153,28 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
           {/* As the old site: the arrows show while the photo is hovered, only → on the first photo,
               and → on the last photo opens the project. They sit a little below the middle so they
               clear the builder logo above. */}
-          <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={projectHref(p)} priority={priority} linear arrowClassName="top-[calc(50%+14px)]" />
+          <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={projectHref(p)} priority={priority} linear dots arrowClassName="top-[calc(50%+14px)]" />
           <span aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 sm:hidden" />
-          {p.priceFrom > 0 && (
-            <span className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col text-white sm:hidden">
-              <span className="text-sm text-gray-100">Sale Range</span>
-              <span className="text-base font-semibold">
-                {formatPrice(p.priceFrom, { compact: true })} – {formatPrice(p.priceTo, { compact: true })}
-              </span>
+          {/* Phones, as rezide.in: Sale Range bottom-left and Rent Range bottom-right on the photo
+              (both a little smaller when they share the row, so they fit side by side). */}
+          {(p.priceFrom > 0 || hasRent) && (
+            <span className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 text-white sm:hidden">
+              {p.priceFrom > 0 && (
+                <span className="flex flex-col">
+                  <span className="text-sm text-gray-100">Sale Range</span>
+                  <span className={cn("font-semibold whitespace-nowrap", hasRent ? "text-sm" : "text-base")}>
+                    {formatPrice(p.priceFrom, { compact: true })} – {formatPrice(p.priceTo, { compact: true })}
+                  </span>
+                </span>
+              )}
+              {hasRent && (
+                <span className="ml-auto flex flex-col text-right">
+                  <span className="text-sm text-gray-100">Rent Range</span>
+                  <span className="text-sm font-semibold whitespace-nowrap">
+                    {rentRange}
+                  </span>
+                </span>
+              )}
             </span>
           )}
           <span className="pointer-events-none absolute top-3 left-3 flex size-11 items-center justify-center overflow-hidden rounded-full border border-rez-smoke bg-white text-[13px] font-bold max-sm:top-2 max-sm:left-2 max-sm:size-10">
@@ -193,7 +212,8 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                     {p.developer}
                   </a>
                 ) : null}{" "}
-                · {p.locality}, {p.city}
+                {/* As rezide.in: "locality, sub-region"; the city when there's no other sub-region to name. */}
+                · {projectPlace(p)}
               </span>
               <MobileStatusLine project={p} />
             </div>
@@ -252,7 +272,8 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                     aria-expanded={configOpen}
                     aria-controls={tableId}
                     aria-label={configOpen ? "Hide configuration details" : "Show configuration details"}
-                    className="relative z-10 -m-1 rounded p-1 text-black hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
+                    // Phones open the "Price and Area Range" sheet from the ⓘ instead.
+                    className="relative z-10 -m-1 rounded p-1 max-sm:hidden text-black hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
                   >
                     {configOpen ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
                   </button>
@@ -262,11 +283,19 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                 {configOpen && hasRanges ? (
                   <ConfigurationTable id={tableId} rows={ranges} />
                 ) : (
-                  <>
-                    {p.configurations}
-                    {/* Phones have no side panel: rezide.in adds the area range here. */}
-                    {p.areaMin > 0 && <span className="sm:hidden"> • {formatNumber(p.areaMin)} – {formatNumber(p.areaMax)} sq ft</span>}
-                  </>
+                  <span className="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3">
+                    <span>
+                      {p.configurations}
+                      {/* Phones have no side panel: rezide.in adds the area range here, on its own line. */}
+                      {p.areaMin > 0 && <span className="block sm:hidden">• {formatNumber(p.areaMin)} – {formatNumber(p.areaMax)} sq ft</span>}
+                    </span>
+                    {/* Phones, as rezide.in: the ⓘ opens the configurations' price and area ranges. */}
+                    {hasRanges && (
+                      <span className="sm:hidden">
+                        <ConfigurationRangeSheet projectName={p.name} rows={ranges} />
+                      </span>
+                    )}
+                  </span>
                 )}
               </dd>
             </div>
@@ -295,6 +324,15 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                 {`${formatPrice(p.priceFrom, { compact: true })} – ${formatPrice(p.priceTo, { compact: true })}`}
               </span>
               {p.ratePerSqft > 0 && <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>₹ {formatNumber(p.ratePerSqft)} per sq ft</span>}
+            </div>
+          ) : null}
+          {/* As rezide.in: the project's rent range under its price, only when the backend has one (it sends 0 for none). */}
+          {hasRent ? (
+            <div className="flex flex-col gap-1.5">
+              <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Rent range</span>
+              <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
+                {rentRange}
+              </span>
             </div>
           ) : null}
           {hasRanges && (

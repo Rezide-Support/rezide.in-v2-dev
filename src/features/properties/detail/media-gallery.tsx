@@ -173,7 +173,16 @@ function keyboardScroll(event: KeyboardEvent, api?: CarouselApi) {
   else api?.scrollNext();
 }
 
-export function Viewer({ images, slides: photoSlides, label, cardHref, priority, sample = false, caption, overlay, linear = false, arrowClassName }: {
+/** Card only: one dot per photo, the current one larger and white; a click shows that photo. */
+function PhotoDots({ api, count, selected, label }: { api?: CarouselApi; count: number; selected: number; label: string }) {
+  return <div className="absolute inset-x-0 bottom-2.5 z-10 flex justify-center gap-1.5" aria-label={"Choose photo of " + label}>
+    {Array.from({ length: count }, (_, i) => <button key={i} type="button" onClick={() => api?.scrollTo(i)} aria-label={"Show photo " + (i + 1) + " of " + count} aria-current={i === selected ? "true" : undefined} className="flex size-2 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-white">
+      <span aria-hidden className={cn("rounded-full transition-all", i === selected ? "size-[7px] bg-white" : "size-[5px] bg-white/60")} />
+    </button>)}
+  </div>;
+}
+
+export function Viewer({ images, slides: photoSlides, label, cardHref, priority, sample = false, caption, overlay, linear = false, arrowClassName, dots = false }: {
   images: GalleryImage[];
   slides?: PropertyPhoto[];
   label: string;
@@ -187,6 +196,8 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, priority,
   linear?: boolean;
   /** Card only: extra classes for the two arrows (e.g. to clear a logo above them). */
   arrowClassName?: string;
+  /** Card only: dots under the photo showing which one is on screen. */
+  dots?: boolean;
 }) {
   const router = useRouter();
   const slides = labelledSlides(photoSlides ?? images);
@@ -237,6 +248,7 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, priority,
       {sample && <SampleBadge className="absolute top-3 left-3">Sample photo</SampleBadge>}
       {cardHref && overlay && <div className="absolute top-3 right-[3.75rem] z-10 lg:hidden">{overlay}</div>}
       {n > 1 && <GalleryArrows api={mainApi} previous={main.previous} next={main.next} className={arrowClassName} onEnd={linear && cardHref ? () => router.push(cardHref) : undefined} endLabel={"View " + label} />}
+      {dots && cardHref && n > 1 && <PhotoDots api={mainApi} count={n} selected={selected} label={label} />}
     </div>
     {!cardHref && n > 0 && <div role="region" aria-roledescription="carousel" aria-label={label + " thumbnails"} tabIndex={0} onKeyDown={event => keyboardScroll(event, thumbApi)} className="group/carousel relative min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino max-lg:hidden">
       <div ref={thumbRef} className="overflow-hidden">

@@ -20,6 +20,8 @@ import { Rail } from "@/features/properties/detail/rail";
 import { RecordView } from "@/features/properties/detail/record-view";
 import { SaveActions, SaveIconButton } from "@/features/properties/detail/save-actions";
 import { ProjectTransactions } from "./detail/project-transactions";
+import { projectPlace } from "./project-place";
+import { projectDeveloperHref } from "./developer-href";
 import { projectSearchHref } from "@/features/search/criteria";
 import { projectQueries } from "@/lib/queries";
 import { AboutDeveloper } from "./detail/about-developer";
@@ -107,13 +109,14 @@ export function ProjectDetailView({ id }: { id: string }) {
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-rez-graphite max-md:gap-x-1.5 max-md:text-sm max-md:font-medium max-md:text-[#6D6D6D] sm:text-base">
               {p.developer && (
                 <span className="md:hidden">
-                  <Link href={projectSearchHref({ city: p.city, q: p.developer })} className="text-blue-500 hover:underline">
+                  {/* As rezide.in: the developer's page (the same one "Builder Details" opens). */}
+                  <Link href={projectDeveloperHref(p)} className="text-blue-500 hover:underline">
                     {p.developer}
                   </Link>{" "}
                   •
                 </span>
               )}
-              {p.locality}, {p.city}
+              {projectPlace(p)}
             </p>
             <PhoneFacts project={p} />
           </header>
