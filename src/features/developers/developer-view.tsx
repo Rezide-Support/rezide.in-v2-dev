@@ -68,8 +68,7 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
   const title = `Projects By ${d.name.toUpperCase()}`;
 
   return (
-    // As the project page: 1280px wide with the same side margins, and on tablets and laptops the whole page is
-    // drawn a little smaller so it fits the screen like on a big monitor (full size from 1600px; phones unchanged).
+    <>
     <div className="px-4 md:px-8 md:max-lg:[zoom:0.9] lg:max-[1439.98px]:[zoom:0.85] min-[1440px]:max-[1599.98px]:[zoom:0.92]">
     <div className="mx-auto w-full max-w-[1280px]">
       <section className="flex flex-col pt-6 md:pt-10">
@@ -158,20 +157,22 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+    </div>
 
-      <section aria-labelledby="developer-projects" className="flex flex-col items-center pt-10 pb-16">
-        <Tabs defaultValue="all-projects" className="w-full items-center">
-          <h2 id="developer-projects" className="pb-6 text-center text-base leading-tight font-semibold tracking-[-0.01em] uppercase md:text-[28px] lg:text-[32px]">
+      <section aria-labelledby="developer-projects" className="mx-auto flex w-full min-w-0 max-w-[1344px] flex-col items-center px-4 pt-10 pb-16 md:px-8">
+        <Tabs defaultValue="all-projects" className="w-full min-w-0 items-center">
+          <h2 id="developer-projects" className="pb-3 text-center text-base leading-tight font-semibold tracking-[-0.01em] uppercase md:text-2xl">
             {title}
           </h2>
           <div className="w-full max-w-4xl overflow-x-auto scrollbar-none">
             {/* The height goes on the same variant as the base TabsList's h-8, or that one wins and the pill overflows the outline. */}
-            <TabsList className="grid h-10 group-data-horizontal/tabs:h-10 w-full min-w-[600px] grid-cols-4 gap-1 rounded-full border border-rez-smoke bg-transparent px-1 lg:min-w-0">
+            <TabsList className="flex h-10 w-max min-w-full gap-1 rounded-full border border-rez-smoke bg-transparent px-1 group-data-horizontal/tabs:h-10 lg:grid lg:w-full lg:grid-cols-4">
               {tabs.map((t) => (
                 <TabsTrigger
                   key={t.value}
                   value={t.value}
-                  className="h-8 rounded-full border-0 text-sm font-medium text-rez-graphite after:hidden hover:bg-rez-cloud hover:text-black hover:shadow-md data-active:bg-black data-active:text-white data-active:shadow-md data-active:hover:bg-black data-active:hover:text-white"
+                  className="h-8 flex-none rounded-full border-0 px-3.5 text-sm font-medium text-rez-graphite after:hidden hover:bg-rez-cloud hover:text-black hover:shadow-md data-active:bg-black data-active:text-white data-active:shadow-md data-active:hover:bg-black data-active:hover:text-white"
                 >
                   <span className="flex items-center gap-x-2">
                     {t.label}
@@ -188,7 +189,6 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
           ))}
         </Tabs>
       </section>
-    </div>
-    </div>
+    </>
   );
 }

@@ -17,6 +17,7 @@ import {
   propertySearchHref,
 } from "@/features/search/criteria";
 import { useSearchSuggestions } from "@/features/search/use-search-suggestions";
+import { HeroSuggestions } from "@/features/search/hero-suggestions";
 import { CATEGORIES, PROJECT_STATUS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { SearchSuggestion, SuggestionKind, SuggestionScope } from "@/services/locations";
@@ -90,6 +91,7 @@ function HeroShell({
   children,
   footer,
   fluid = false,
+  projectLayout = false,
 }: {
   heroKey: HeroKey;
   title: string;
@@ -97,6 +99,7 @@ function HeroShell({
   footer?: ReactNode;
   /** Sizes follow the screen width (the projects home): smaller on laptops, full size on big monitors; phones unchanged. */
   fluid?: boolean;
+  projectLayout?: boolean;
 }) {
   return (
     <section
@@ -104,6 +107,7 @@ function HeroShell({
       data-property-hero={CATEGORIES.some(category => category.id === heroKey) || undefined}
       className={cn(
         "relative flex min-h-[calc(420px*var(--property-space-scale,1))] items-center justify-center bg-rez-forest px-4 pt-12 pb-14 max-md:-mt-5 max-md:pt-[68px] md:px-8",
+        projectLayout && "max-sm:px-2.5",
         fluid
           ? // The photo fills the screen below the 65px header (64px + 1px border) (taller only if the content needs it).
             "md:min-h-[calc(100svh-65px)] md:pt-[clamp(56px,5.2vw,88px)] md:pb-[clamp(48px,4.7vw,80px)]"
@@ -129,6 +133,7 @@ function HeroShell({
           className={cn(
             "flex w-full flex-col gap-3 bg-white shadow-rez-lg max-sm:gap-2.5 max-sm:rounded-[20px]",
             fluid ? "rounded-[clamp(20px,1.4vw,24px)] p-[clamp(10px,0.7vw,12px)]" : "rounded-[24px] p-3",
+            projectLayout && "max-sm:gap-3 max-sm:rounded-[32px] max-sm:p-3.5 max-[359px]:p-3",
           )}
         >
           {children}
@@ -162,6 +167,7 @@ function SearchRow({
   onSearch,
   fluid = false,
   scope = "all",
+  projectLayout = false,
 }: {
   label: string;
   placeholder: string;
@@ -173,6 +179,7 @@ function SearchRow({
   scope?: SuggestionScope;
   /** Field and button sizes follow the screen width (the projects home); phones unchanged. */
   fluid?: boolean;
+  projectLayout?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -217,10 +224,10 @@ function SearchRow({
       )}
     >
       {leading}
-      <div className="flex items-center rounded-full border border-rez-smoke p-1 sm:contents">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <span className="flex pl-3 text-rez-graphite" aria-hidden>
-            <Icon name="search" size={18} />
+      <div className={cn("flex items-center rounded-full border border-rez-smoke p-1 max-sm:relative sm:contents", projectLayout && "max-sm:p-1.5")}>
+        <div className="flex min-w-0 flex-1 items-center sm:relative">
+          <span className={cn("flex pl-3 text-rez-graphite", projectLayout && "max-sm:pl-2 max-sm:text-rez-space")} aria-hidden>
+            <Icon name="search" size={18} className={projectLayout ? "max-sm:size-5" : undefined} />
           </span>
           <label htmlFor={inputId} className="sr-only">
             {placeholder}
@@ -241,51 +248,28 @@ function SearchRow({
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showList}
-            aria-controls={listId}
+            aria-controls={showList ? listId : undefined}
             aria-activedescendant={
               showList && active >= 0 ? `${listId}-${active}` : undefined
             }
             className={cn(
               "h-9 min-w-0 flex-1 bg-transparent px-2.5 text-[13px] outline-none placeholder:text-[#767a88] max-sm:placeholder:text-[12px] sm:px-3",
               fluid ? "sm:h-[clamp(42px,2.8vw,48px)] sm:text-[clamp(14px,0.9vw,15px)]" : "sm:h-12 sm:text-[max(12px,calc(15px*var(--property-type-scale,1)))]",
+              projectLayout && "max-sm:truncate max-sm:placeholder:font-medium max-sm:placeholder:text-rez-space max-[359px]:px-1.5 max-[359px]:placeholder:text-[10px]",
             )}
           />
           {showList && (
-            <ul
+            <HeroSuggestions
               id={listId}
-              role="listbox"
-              aria-label="Suggestions"
-              className="absolute top-full right-0 left-0 z-30 mt-3 max-h-[min(360px,50vh)] overflow-y-auto rounded-[20px] border border-rez-smoke bg-white shadow-rez-lg"
-            >
-              {suggestions.map((s, i) => (
-                <li
-                  key={`${s.kind}-${s.id || s.name}`}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  // Keep focus in the field so the click lands before the list closes on blur.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(s)}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 border-b border-rez-smoke px-[18px] py-3 last:border-b-0 hover:bg-rez-cloud",
-                    i === active && "bg-rez-cloud",
-                  )}
-                >
-                  <Icon
-                    name={s.kind === "realtor" ? "user" : "map-pin"}
-                    size={16}
-                    className="shrink-0 text-rez-graphite"
-                  />
-                  <span className="min-w-0 flex-1 truncate text-[max(12px,calc(15px*var(--property-type-scale,1)))] font-medium">
-                    {s.name}
-                  </span>
-                  <span className="shrink-0 text-[12px] text-rez-graphite">
-                    {KIND_LABEL[s.kind]}
-                    {s.city ? ` · ${s.city}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
+              active={active}
+              onPick={(index) => pick(suggestions[index])}
+              items={suggestions.map((s) => ({
+                key: `${s.kind}-${s.id || s.name}`,
+                name: s.name,
+                detail: [KIND_LABEL[s.kind], s.city].filter(Boolean).join(" · "),
+                person: s.kind === "realtor",
+              }))}
+            />
           )}
         </div>
         <Button
@@ -294,6 +278,7 @@ function SearchRow({
           className={cn(
             "shrink-0 max-sm:h-8 max-sm:px-3.5 max-sm:text-[12px] sm:ml-2",
             fluid ? "sm:h-[clamp(42px,2.8vw,48px)] sm:min-w-[clamp(120px,8vw,140px)] sm:text-[clamp(15px,0.95vw,16px)]" : "sm:min-w-[140px]",
+            projectLayout && "max-sm:h-9 max-[359px]:px-3",
           )}
         >
           Search
@@ -479,6 +464,7 @@ export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
       heroKey={status}
       title="Homes Every Stage"
       fluid
+      projectLayout
       footer={<TrustBadges set={status === "uc" ? "projects" : "other"} />}
     >
       <LinkTabs
@@ -486,17 +472,24 @@ export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
         appearance="bare"
         tone="ink"
         wrap
-        className={MOBILE_TABS}
-        itemClassName={cn(MOBILE_TAB, "sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]")}
+        className={cn(MOBILE_TABS, "max-sm:border-b-0")}
+        listClassName="max-sm:gap-2 max-sm:px-1.5"
+        itemWrapClassName="max-sm:min-w-0 max-sm:flex-1"
+        itemClassName={cn(
+          MOBILE_TAB,
+          "max-sm:justify-center max-sm:text-[clamp(10px,3vw,12px)] max-sm:aria-[current=page]:shadow-none sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]",
+        )}
         items={PROJECT_STATUS.map((s) => ({
           href: projectsHomeHref(s.id),
-          label: SHORT_STATUS[s.id] ? (
-            <>
-              <span className="sm:hidden">{SHORT_STATUS[s.id]}</span>
-              <span className="max-sm:hidden">{s.label}</span>
-            </>
-          ) : (
-            s.label
+          label: (
+            <span className={cn("max-sm:relative", s.id === status && "max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-bottom-1.5 max-sm:after:h-0.5 max-sm:after:bg-rez-mocaccino")}>
+              {SHORT_STATUS[s.id] ? (
+                <>
+                  <span className="sm:hidden">{SHORT_STATUS[s.id]}</span>
+                  <span className="max-sm:hidden">{s.label}</span>
+                </>
+              ) : s.label}
+            </span>
           ),
           active: s.id === status,
         }))}
@@ -508,6 +501,7 @@ export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
         kinds={PROJECT_SUGGESTIONS}
         scope="developer"
         fluid
+        projectLayout
         onSearch={(q) =>
           router.push(projectSearchHref({ city, q, status: [status] }))
         }

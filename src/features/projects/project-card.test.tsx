@@ -109,11 +109,12 @@ describe("project card: configurations Details (as rezide.in)", () => {
     expect(shown()).toBe(1);
     await user.click(within(carousel).getByRole("button", { name: "Previous slide" }));
     expect(shown()).toBe(0);
-    // On the last photo the next arrow opens the project instead of looping round.
+    // On the last photo the next arrow is hidden instead of looping round.
     for (let i = 0; i < 4; i++) await user.click(within(carousel).getByRole("button", { name: "Next slide" }));
     expect(shown()).toBe(4);
-    expect(within(carousel).queryByRole("button", { name: "Next slide" })).not.toBeInTheDocument();
-    expect(within(carousel).getByRole("button", { name: "View Arbor Vista" })).toBeEnabled();
+    const next = within(carousel).getByRole("button", { name: "Next slide" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveClass("disabled:invisible");
   });
 
   it("links every photo to the project", () => {
@@ -175,6 +176,21 @@ describe("project card: configurations Details (as rezide.in)", () => {
     // Phones: on the photo, beside the Sale Range.
     expect(screen.getByText("Rent Range")).toBeInTheDocument();
     expect(screen.getAllByText("₹18.21 L – ₹29.42 L")).toHaveLength(2);
+  });
+
+  it("uses project summary labels in the side panel and displays the supplied rates", () => {
+    renderCard(<ProjectCard project={arbor({
+      areaRangeLabel: "1,125 - 2,550 sqft.",
+      saleRangeLabel: "3.95 Cr. - 11.47 Cr.",
+      ratePerSqft: 44961,
+      rentRangeLabel: "50K - 1.78L",
+      rentalYield: 3.2,
+    })} />);
+    expect(screen.getByText("1125 - 2550 sqft.")).toBeInTheDocument();
+    expect(screen.getByText("Sale range")).toBeInTheDocument();
+    expect(screen.getByText("₹ 3.95 Cr. - 11.47 Cr.")).toBeInTheDocument();
+    expect(screen.getByText("(Rs 44,961/- psf)")).toBeInTheDocument();
+    expect(screen.getByText("(Rental Yield: 3.2%)")).toBeInTheDocument();
   });
 
   it("names the locality and sub-region under the name, or the city without one (as rezide.in)", () => {

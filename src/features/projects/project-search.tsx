@@ -216,7 +216,7 @@ export function ProjectSearch() {
           {!(chips.length > 0 || moreChips.length > 0 || criteria.q) && <span className="text-xs text-rez-graphite">None</span>}
         </div>
         {(chips.length > 0 || moreChips.length > 0 || criteria.q) && (
-          <div className="flex items-center gap-2 max-sm:-mt-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:scrollbar-none sm:flex-wrap [&>*]:shrink-0">
+          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] max-sm:-mt-2 [&>*]:shrink-0">
             {criteria.q && (
               <RemovableChip size="sm" className={CHIP} label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
                 “{criteria.q}”

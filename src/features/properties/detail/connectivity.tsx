@@ -77,8 +77,8 @@ export function Connectivity({
   };
 
   return (
-    <div className={cn("flex flex-col gap-5 rounded-xl border border-[#BDBDBD] bg-white p-3 sm:p-8", className)}>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
+    <div className={cn("flex min-w-0 flex-col gap-5 rounded-xl border border-[#BDBDBD] bg-white p-2 md:p-6", className)}>
+      <div className="grid grid-cols-1 gap-6 p-2 md:p-6 lg:grid-cols-2 lg:gap-8">
         <Link
           href={exploreHref}
           {...(exploreNewTab ? { target: "_blank", rel: "noopener" } : {})}
@@ -120,7 +120,7 @@ export function Connectivity({
             <TabsTrigger
               key={c}
               value={c}
-              className="h-9 min-w-[120px] flex-1 rounded-lg border border-gray-500 bg-white px-4 py-1.5 text-sm font-medium whitespace-nowrap text-gray-800 after:hidden data-active:border-black data-active:bg-black data-active:text-white data-active:shadow-none data-active:hover:text-white"
+              className="h-9 flex-none rounded-lg border border-gray-500 bg-white px-4 py-1.5 text-sm font-medium whitespace-nowrap text-gray-800 after:hidden data-active:border-black data-active:bg-black data-active:text-white data-active:shadow-none data-active:hover:text-white sm:min-w-[120px] sm:flex-1"
             >
               {c}
             </TabsTrigger>

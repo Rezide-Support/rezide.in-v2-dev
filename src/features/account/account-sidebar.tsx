@@ -44,8 +44,6 @@ export const OWNER_MENU: [AccountTab, string, IconName][] = [
   // ["listings", "My Listings", "file-text"], // Temporarily disabled; retain for later.
   ["visits", "Visits", "map-pin"],
   ["offers", "Offers", "bag"],
-  ["profile", "Profile", "user"],
-  ["settings", "Settings", "settings"],
 ];
 
 const ACTIVITY: ActivityTab[] = ["viewed", "shared", "shortlisted", "rejected"];
@@ -114,7 +112,7 @@ export function AccountSidebar({ session, active, className, compact = false }: 
         </div>
       )}
       <Segmented
-        itemClassName={compact ? "md:h-8" : undefined}
+        itemClassName={compact ? "h-auto min-h-8 min-w-0 px-2 py-1.5 leading-tight whitespace-normal break-words" : undefined}
         label="Account view"
         value={owner ? "owner" : "seeker"}
         onChange={(r) => {
@@ -129,7 +127,7 @@ export function AccountSidebar({ session, active, className, compact = false }: 
         ]}
         className={cn(
           "border border-rez-smoke bg-white",
-          compact && "md:my-[calc(10px*var(--property-space-scale,1))] md:mx-2 md:h-[calc(50px*var(--property-space-scale,1))] md:w-[calc(100%_-_16px)] md:gap-0 md:rounded-full md:p-1.5",
+          compact && "grid grid-cols-2 items-stretch overflow-visible md:my-[calc(10px*var(--property-space-scale,1))] md:mx-2 md:w-[calc(100%_-_16px)] md:p-1.5",
         )}
       />
       <nav

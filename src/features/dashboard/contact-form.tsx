@@ -176,8 +176,8 @@ function Form({ initial, editing }: { initial: Values & { id?: string }; editing
             )}
             {co && <TextField className="md:col-span-12" label="Company Name" required value={v.company ?? ""} onChange={(s) => set("company", s)} placeholder="Enter company name" error={errors.company} />}
             <SelectField className="md:col-span-2" label="Salutation" value={v.salutation} onChange={(s) => set("salutation", s)} options={["Mr.", "Ms.", "Mrs.", "Dr."]} placeholder="—" />
-            <TextField className="md:col-span-5" label={co ? "Contact First Name" : "First Name"} required value={v.firstName} onChange={(s) => set("firstName", s)} placeholder="Enter first name" error={errors.firstName} />
-            <TextField className="md:col-span-5" label={co ? "Contact Last Name" : "Last Name"} value={v.lastName} onChange={(s) => set("lastName", s)} placeholder="Enter last name" />
+            <TextField personalName className="md:col-span-5" label={co ? "Contact First Name" : "First Name"} required value={v.firstName} onChange={(s) => set("firstName", s)} placeholder="Enter first name" error={errors.firstName} />
+            <TextField personalName className="md:col-span-5" label={co ? "Contact Last Name" : "Last Name"} value={v.lastName} onChange={(s) => set("lastName", s)} placeholder="Enter last name" />
             <TextField className="md:col-span-6" label="Mobile No." required prefix="+91" inputMode="numeric" value={v.mobile} onChange={(s) => set("mobile", s)} placeholder="Enter mobile number" error={errors.mobile} />
             <TextField className="md:col-span-6" label="Alternate Mobile No." prefix="+91" inputMode="numeric" value={v.altMobile ?? ""} onChange={(s) => set("altMobile", s)} placeholder="Enter mobile number" error={errors.altMobile} />
             <TextField className="md:col-span-6" label="Email ID" type="email" value={v.email ?? ""} onChange={(s) => set("email", s)} placeholder="Enter email" error={errors.email} />

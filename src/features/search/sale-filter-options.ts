@@ -1,3 +1,5 @@
+import { formatAreaNumber } from "@/lib/format";
+
 export const SALE_PROPERTY_TYPES = [
   { value: "Apartment", label: "Apartment" },
   { value: "Villa", label: "Villa" },
@@ -169,7 +171,7 @@ export const RENT_BUDGET_OPTIONS = [
 ] as const;
 
 export const SALE_BUDGET_LABELS = (value: number) => `₹${value / 10_000_000} Cr`;
-export const SALE_AREA_LABELS = (value: number) => `${value.toLocaleString("en-IN")} sq ft`;
+export const SALE_AREA_LABELS = (value: number) => `${formatAreaNumber(value)} sq ft`;
 
 export const SALE_FURNISHING_ID_TO_LABEL = Object.fromEntries(
   SALE_FURNISHING_OPTIONS.map(({ value, label }) => [value, label]),

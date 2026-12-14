@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { defaultProjectCriteria, defaultPropertyCriteria } from "@/features/search/criteria";
 import { projectQueries, propertyQueries } from "@/lib/queries";
-import { formatDate } from "@/lib/format";
+import { formatAreaNumber, formatDate } from "@/lib/format";
 import { useSession } from "@/stores/session";
 import type { Property } from "@/types/models";
 import { priceLabel } from "../price-label";
@@ -371,7 +371,7 @@ export function ListingComparison({ property }: { property: Property }) {
   const roomNames = [...new Set(columns.flatMap((item) => item?.rooms?.map((room) => room.name) ?? []))];
   const configurationRows: ComparisonRow[] = [
     { label: "Area Type", value: (p) => p.areaType ?? p.areaBasis, display: "area-type" },
-    { label: "Area", value: (p) => p.areaKnown === false ? undefined : p.areaSqft.toLocaleString("en-IN"), display: "area" },
+    { label: "Area", value: (p) => p.areaKnown === false ? undefined : formatAreaNumber(p.areaSqft), display: "area" },
     ...roomNames.map((name): ComparisonRow => ({
       label: name,
       value: () => undefined,

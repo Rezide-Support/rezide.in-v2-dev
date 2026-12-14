@@ -55,7 +55,7 @@ export type BackendListing = {
   apartmentAmenities?: unknown[];
   furnishingAmenities?: unknown[];
   broker_and_agent?: { broker_id?: string; firm_id?: string };
-  images?: { apartment?: MediaItem[]; amenities?: MediaItem[]; plans?: MediaItem[]; ext_view_day?: MediaItem[] };
+  images?: { apartment?: MediaItem[]; sample_flats?: MediaItem[]; amenities?: MediaItem[]; plans?: MediaItem[]; ext_view_day?: MediaItem[] };
   listing_address?: { city?: string; region?: string; sub_region?: string; subregion?: string; locality?: string; latitude?: number; longitude?: number };
   listing_details?: {
     listing_name?: string;
@@ -240,7 +240,7 @@ function photosOf(raw: BackendListing): PropertyPhoto[] {
   const project = raw.listing_details?.project;
   // The backend sends `project: null` on some listings, and typeof null is "object".
   const media = project && typeof project === "object" ? project.media : undefined;
-  const flats = gallerySlidesOf(media?.sample_flats);
+  const flats = gallerySlidesOf(raw.images?.sample_flats ?? media?.sample_flats);
   if (flats.length) return flats;
   const projectPhotos = gallerySlidesOf(media?.images);
   if (projectPhotos.length) return projectPhotos;
@@ -410,7 +410,7 @@ export function toProperty(raw: BackendListing): Property {
     images: photos.length ? photos.map(photo => photo.url) : coverFallbackOf(raw).length ? coverFallbackOf(raw) : [PLACEHOLDER_IMAGE],
     galleryPhotos: photos,
     propertyPhotos: propertyPhotosOf(raw.images?.apartment),
-    photoSource: urls(raw.images?.apartment).length ? "listing" : urls(project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : urls(raw.images?.amenities).length ? "listing" : "placeholder",
+    photoSource: urls(raw.images?.apartment).length ? "listing" : urls(raw.images?.sample_flats ?? project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : urls(raw.images?.amenities).length ? "listing" : "placeholder",
     availability: named(c.availablility_status) || undefined,
     availabilityId: namedId(c.availablility_status),
     locationLabel: d.listing_location?.trim() || [projectAddress?.locality, projectAddress?.sub_region].filter(Boolean).join(", ") || undefined,

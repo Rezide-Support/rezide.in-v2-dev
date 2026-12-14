@@ -3,7 +3,7 @@ import { propertyHref } from "@/lib/property-url";
 
 
 import { Bath, BedDouble, Car, Sofa } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatAreaNumber, formatDate } from "@/lib/format";
 import type { Property } from "@/types/models";
 import { priceLabel } from "../price-label";
 import { ShareButton } from "../share-button";
@@ -37,7 +37,7 @@ export function MobileListingOverview({ property: p, locationDisplay, withoutPho
       <BrochureButton url={p.brochureUrl} listingId={p.id} path={path} iconOnly className={round} />
     </div>
     <div className="my-3 flex flex-wrap gap-2"><Chip>{p.intent === "rent" ? "Rental" : "Sale"}</Chip><Chip tone="mint">{p.availableFrom && (!p.availability?.trim() || p.availability.trim().toLowerCase() === "available") ? `Available from ${formatDate(p.availableFrom)}` : p.availability?.trim() || "Available"}</Chip></div>
-    <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-lg font-semibold">{priceLabel(p)}</p>{!p.priceHidden && !!p.areaSqft && p.intent !== "rent" && <p className="text-xs text-rez-graphite">{formatRupees(p.ratePerSqft ?? p.price / p.areaSqft)} per sq ft</p>}{p.priceHidden && <a href="#enquire" className="text-sm underline">Request price</a>}</div><span className="rounded bg-rez-cloud px-2 py-1 text-[10px] uppercase">{p.areaBasis}: {p.areaKnown === false ? "On request" : `${formatNumber(p.areaSqft)} sqft`}</span></div>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-lg font-semibold">{priceLabel(p)}</p>{!p.priceHidden && !!p.areaSqft && p.intent !== "rent" && <p className="text-xs text-rez-graphite">{formatRupees(p.ratePerSqft ?? p.price / p.areaSqft)} per sq ft</p>}{p.priceHidden && <a href="#enquire" className="text-sm underline">Request price</a>}</div><span className="rounded bg-rez-cloud px-2 py-1 text-[10px] uppercase">{p.areaBasis}: {p.areaKnown === false ? "On request" : `${formatAreaNumber(p.areaSqft)} sqft`}</span></div>
     <dl className="mt-3 grid grid-cols-4 gap-1 rounded-md bg-rez-cloud px-1 py-3 text-center">
       {[{ Icon: BedDouble, name: "Beds", value: p.bhk !== undefined ? `${p.bhk} Beds` : p.unitType }, { Icon: Bath, name: "Bathrooms", value: p.bathrooms !== undefined ? `${p.bathrooms} Baths` : "—" }, { Icon: Car, name: "Parking", value: p.parking !== undefined ? `${p.parking} Parks` : "—" }, { Icon: Sofa, name: "Furnishing", value: p.furnishing || "—" }].map(({ Icon, name, value }) => <div key={name} className="min-w-0"><dt><Icon size={22} className="mx-auto text-rez-graphite" /><span className="sr-only">{name}</span></dt><dd className="mt-1 text-[10px] break-words sm:text-xs">{value}</dd></div>)}
     </dl>

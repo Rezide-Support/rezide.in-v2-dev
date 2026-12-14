@@ -1,4 +1,4 @@
-import { formatPrice } from "@/lib/format";
+import { formatAreaNumber, formatPrice } from "@/lib/format";
 import type { RoomDimension } from "@/types/models";
 
 /** "0.82 km", "12.4 km", "38 km" */
@@ -33,7 +33,7 @@ export function formatPriceRange(from?: number, to?: number, opts: { monthly?: b
 
 /** "728 – 794 sq ft" */
 export const formatAreaRange = (min: number, max: number) =>
-  min === max ? `${min.toLocaleString("en-IN")} sq ft` : `${min.toLocaleString("en-IN")} – ${max.toLocaleString("en-IN")} sq ft`;
+  min === max ? `${formatAreaNumber(min)} sq ft` : `${formatAreaNumber(min)} – ${formatAreaNumber(max)} sq ft`;
 
 /** "₹ 91,613" */
 export const formatRupees = (n: number) => `₹ ${Math.round(n).toLocaleString("en-IN")}`;

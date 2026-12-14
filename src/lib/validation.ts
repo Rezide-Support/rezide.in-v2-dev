@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OTP_LENGTH } from "./constants";
+import { personalNameMessage, personalNamePattern } from "./personal-name";
 
 /** Shared Zod rules so every form validates the same way. */
 
@@ -15,10 +16,10 @@ export const otpCode = z
   .trim()
   .regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code.`);
 
+export const personalNameText = z.string().trim().regex(personalNamePattern, personalNameMessage);
+
 export const personName = (what = "name") =>
-  z
-    .string()
-    .trim()
+  personalNameText
     .min(1, `Enter your ${what}.`)
     .max(60, `Keep your ${what} under 60 characters.`);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAreaNumber } from "@/lib/format";
 import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -74,8 +75,9 @@ export const roomValue = (v: string | number | undefined) => (v === undefined ||
 /** An area as rezide.in shows it: numbers rounded up, text as it is. */
 const areaValue = (v: string | number | undefined) => {
   if (v === undefined || v === "" || v === "-") return "-";
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.ceil(n) : String(v);
+  const area = formatAreaNumber(v);
+  const n = Number(area);
+  return Number.isFinite(n) ? Math.ceil(n) : area;
 };
 
 /** rezide.in's grey value boxes ("Entry [NE]", "L [17]"). */
@@ -170,7 +172,7 @@ export function ListingCompare({ purpose }: { purpose: Purpose }) {
               <div className="flex gap-2">
                 <ValueBox label="L">{roomValue(r?.length)}</ValueBox>
                 <ValueBox label="B">{roomValue(r?.breadth)}</ValueBox>
-                <ValueBox label="Area">{roomValue(r?.area)}</ValueBox>
+                <ValueBox label="Area">{roomValue(typeof r?.area === "string" ? formatAreaNumber(r.area) : r?.area)}</ValueBox>
               </div>
             </td>
           );

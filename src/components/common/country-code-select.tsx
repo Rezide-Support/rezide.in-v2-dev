@@ -25,7 +25,7 @@ export function CountryFlag({ iso2, className }: { iso2: CountryIso2; className?
  * The phone field's country picker, as the old site's sign-in: the flag and dial code; it opens a
  * list of every country with its flag, name and dial code.
  */
-export function CountryCodeSelect({ value, onChange, className }: { value: CountryIso2; onChange: (iso2: CountryIso2) => void; className?: string }) {
+export function CountryCodeSelect({ value, onChange, className, showDialCode = true }: { value: CountryIso2; onChange: (iso2: CountryIso2) => void; className?: string; showDialCode?: boolean }) {
   const current = COUNTRIES.find((c) => c.iso2 === value);
   return (
     <Select value={value} onValueChange={(v) => onChange(v as CountryIso2)}>
@@ -34,7 +34,7 @@ export function CountryCodeSelect({ value, onChange, className }: { value: Count
         className={cn("w-auto gap-2 rounded-none border-0 border-r border-input bg-transparent px-3 py-0 text-sm shadow-none focus-visible:ring-0 data-[size=default]:h-auto", className)}
       >
         <CountryFlag iso2={value} />
-        <span className="whitespace-nowrap">+{current?.dialCode}</span>
+        {showDialCode && <span className="whitespace-nowrap">+{current?.dialCode}</span>}
       </SelectTrigger>
       <SelectContent position="popper" align="start" className="max-h-[min(320px,var(--radix-select-content-available-height))]">
         {LIST.map((c) => (

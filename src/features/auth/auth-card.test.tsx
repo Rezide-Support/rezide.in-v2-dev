@@ -7,19 +7,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
 import { useSessionStore } from "@/stores/session";
 import { AuthCard } from "./auth-card";
+import { AuthScreen } from "./auth-screen";
 
-const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ replace: vi.fn(), query: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/login",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.query),
   useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
 }));
+
+it.each(["signin", "signup"] as const)("hides the account type toggle on %s even with the Realtor URL parameter", (mode) => {
+  nav.query = "role=realtor";
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthScreen mode={mode} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("radiogroup", { name: "Account type" })).not.toBeInTheDocument();
+  } finally {
+    nav.query = "";
+  }
+});
 
 /** The login page as Next keeps it: hidden in an Activity, not unmounted, when the visitor moves on. */
 function LoginPage({ visible }: { visible: boolean }) {
   return (
     <Activity mode={visible ? "visible" : "hidden"}>
-      <AuthCard mode="signin" audience="customer" onAudienceChange={() => {}} />
+      <AuthCard mode="signin" />
     </Activity>
   );
 }

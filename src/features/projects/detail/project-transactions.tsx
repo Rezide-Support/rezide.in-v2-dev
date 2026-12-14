@@ -78,7 +78,7 @@ function TransactionTable({ kind, projectId, path }: { kind: TransactionKind; pr
 
   return (
     <div className="relative mt-5 w-full overflow-x-auto" role="region" aria-label={`${kind === "sale" ? "Sale" : "Rental"} transactions (scrolls sideways)`} tabIndex={0}>
-      <table className="m-auto w-full caption-bottom border-collapse border border-[#F3F0F0] text-sm">
+      <table className="m-auto w-full caption-bottom border-collapse border border-[#F3F0F0] text-xs lg:text-sm">
         <thead>
           <tr className="border-b bg-[#FAFAF9] text-xs lg:text-sm">
             {columns.map((c) => (
@@ -149,7 +149,7 @@ export function ProjectTransactions({ projectId, name, path }: { projectId: stri
   const [kind, setKind] = useState<TransactionKind>("sale");
   const { status } = useSession();
   return (
-    <section aria-labelledby="txn-heading" className="flex flex-col">
+    <section aria-labelledby="txn-heading" className="flex min-w-0 flex-col py-10">
       {/* rezide.in's short phone title; the full one below is the heading screen readers use. */}
       <div aria-hidden className="mb-5 text-left text-xl font-semibold text-black uppercase lg:hidden">
         Recent Transaction
@@ -168,7 +168,7 @@ export function ProjectTransactions({ projectId, name, path }: { projectId: stri
           ]}
         />
       </div>
-      <TransactionTable key={kind} kind={kind} projectId={projectId} path={path} />
+      <div className="mt-5 min-w-0"><TransactionTable key={kind} kind={kind} projectId={projectId} path={path} /></div>
       {status === "authenticated" && (
         <div className="mt-4 grid w-full items-center justify-between gap-3 lg:flex">
           <p className="text-xs">

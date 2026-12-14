@@ -12,6 +12,15 @@ const renderForm = () =>
   );
 
 describe("EnquiryForm", () => {
+  it("keeps only letters and spaces in the name while typing or pasting", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const name = screen.getByLabelText(/full name/i);
+    await user.type(name, "A1sha ");
+    await user.paste("Rao42!");
+    expect(name).toHaveValue("Asha Rao");
+  });
+
   it("shows actionable inline errors and does not submit invalid data", async () => {
     renderForm();
     await userEvent.click(screen.getByRole("button", { name: /send enquiry/i }));

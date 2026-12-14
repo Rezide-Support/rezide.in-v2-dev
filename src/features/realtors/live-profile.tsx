@@ -59,10 +59,10 @@ function FirmAddressDialog({ addresses }: { addresses: FirmAddress[] }) {
       <DialogTrigger className="font-semibold text-[#0066ff] underline-offset-4 hover:underline">
         View<span className="sr-only"> firm addresses</span>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[750px]">
+      <DialogContent className="pt-16 sm:max-w-[750px]">
         <DialogTitle className="sr-only">Firm addresses</DialogTitle>
         <DialogDescription className="sr-only">As provided by the firm.</DialogDescription>
-        <div className="mt-6 flex flex-wrap items-stretch gap-3">
+        <div className="flex flex-wrap items-stretch gap-3">
           {addresses.map((a, i) => (
             <div key={i} className="min-w-[220px] flex-1 rounded-xl border border-rez-smoke p-6 shadow-sm">
               {/* As rezide.in: every card is titled "Registered Address" when the address has a type. */}

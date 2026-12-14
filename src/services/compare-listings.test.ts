@@ -122,71 +122,27 @@ describe("compare table listing (as rezide.in's compare page)", () => {
 });
 
 
-describe("comparison request recovery", () => {
-  it("loads rental details when bulk returns empty, without extra bulk requests", async () => {
-    const ids = ["6b0558bd020601f5a26315e6", "6afc005a5f643f857e1afd4b"];
-    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { data: [] } });
-    const get = vi.spyOn(api, "get").mockImplementation(async url => {
+describe("bulk comparison requests", () => {
+  it.each(["empty", "partial", "failed"] as const)("recovers missing listings after a %s bulk response", async (mode) => {
+    const listing = record();
+    const ids = ["6b0913fae4a76dcd824d2185", listing._id];
+    const post = vi.spyOn(api, "post");
+    if (mode === "failed") post.mockRejectedValue(new Error("Bulk request failed"));
+    else post.mockResolvedValue({ data: { data: mode === "partial" ? [listing] : [] } });
+    const get = vi.spyOn(api, "get").mockImplementation(async (url) => {
       if (url === "/repository/partitionLabel/") return { data: { data: [] } };
-      const id = String(url).split("/").pop();
-      return { data: record({ _id: id, commercial_details: { property_purpose: "rent", monthly_rent: 85000 } }) };
+      return { data: record({ _id: url.split("/").pop() }) };
     });
     try {
       const result = await getCompareListings(ids);
       expect(result.listings.map(item => item.id)).toEqual(ids);
-      expect(result.listings.every(item => item.purpose === "rent" && item.monthlyRent === 85000)).toBe(true);
-      expect(post).toHaveBeenCalledTimes(1);
-      for (const id of ids) expect(get).toHaveBeenCalledWith(`/inventory/Listing/${id}`);
-    } finally { post.mockRestore(); get.mockRestore(); }
-  });
-  it("does not call listing details when bulk returns all selected records", async () => {
-    const listing = record();
-    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { data: [listing] } });
-    const get = vi.spyOn(api, "get").mockResolvedValue({ data: { data: [] } });
-    try {
-      expect((await getCompareListings([listing._id])).listings).toHaveLength(1);
-      expect(get.mock.calls.some(([url]) => String(url).startsWith("/inventory/Listing/"))).toBe(false);
-      expect(post).toHaveBeenCalledTimes(1);
-    } finally { post.mockRestore(); get.mockRestore(); }
-  });
-  it("loads available columns when the bulk request fails", async () => {
-    const first = "6ae58b9b3f64f87dd971a857";
-    const second = "6b06dda4020601f5a2e9bffb";
-    const post = vi.spyOn(api, "post").mockRejectedValue(new Error("Bulk request failed"));
-    const get = vi.spyOn(api, "get").mockImplementation(async url => {
-      if (url === "/repository/partitionLabel/") return { data: { data: [] } };
-      if (url === `/inventory/Listing/${first}`) return { data: record() };
-      throw new Error("Listing unavailable");
-    });
-    try {
-      const result = await getCompareListings([first, second]);
-      expect(post).toHaveBeenNthCalledWith(1, "/Inventory/listing/ids", { listingIds: [first, second] });
-      expect(post).toHaveBeenCalledTimes(1);
-      expect(get).toHaveBeenCalledWith(`/inventory/Listing/${first}`);
-      expect(result.listings.map(item => item.id)).toEqual([first]);
+      expect(post).toHaveBeenCalledExactlyOnceWith("/Inventory/listing/ids", { listingIds: ids });
+      expect(get.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/inventory/Listing/"))).toEqual(
+        (mode === "partial" ? ids.slice(0, 1) : ids).map((id) => `/inventory/Listing/${id}`),
+      );
     } finally {
       post.mockRestore();
       get.mockRestore();
     }
   });
-});
-
-
-it("recovers a live listing omitted by the bulk endpoint and preserves selection order", async () => {
-  const first = "6ae58b9b3f64f87dd971a857";
-  const omitted = "6b0913fae4a76dcd824d2185";
-  const post = vi.spyOn(api, "post").mockResolvedValueOnce({ data: { data: [record()] } });
-  const get = vi.spyOn(api, "get").mockImplementation(async url => {
-    if (url === "/repository/partitionLabel/") return { data: { data: [] } };
-    if (url === `/inventory/Listing/${omitted}`) return { data: record({ _id: omitted }, { listing_name: "Upper floor, Lokhandwala Queens Court" }) };
-    throw new Error("Unexpected request");
-  });
-  try {
-    const result = await getCompareListings([omitted, first]);
-    expect(result.listings.map(item => item.id)).toEqual([omitted, first]);
-    expect(result.listings[0].name).toBe("Upper floor, Lokhandwala Queens Court");
-  } finally {
-    post.mockRestore();
-    get.mockRestore();
-  }
 });

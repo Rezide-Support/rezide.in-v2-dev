@@ -1,7 +1,7 @@
 "use client";
 
 import { Info } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { ProjectConfiguration } from "@/types/models";
 import { rsInr, shortInr, V1Toggle } from "./detail/v1-ui";
@@ -25,18 +25,18 @@ const rangeText = (min?: number, max?: number) => (min && max ? `Rs ${shortInr(m
 /** "Rs 1,96,000/- psf" (rezide.in's three significant digits), or "-" without a rate. */
 const psfText = (psf?: number) => (psf ? `${rsInr(psf)}/- psf` : "-");
 
-export function ConfigurationRangeSheet({ projectName, rows }: { projectName: string; rows: ProjectConfiguration[] }) {
-  const [kind, setKind] = useState<Kind>("sale");
+export function ConfigurationRangeSheet({ projectName, rows, initialKind = "sale", trigger }: { projectName: string; rows: ProjectConfiguration[]; initialKind?: Kind; trigger?: ReactElement }) {
+  const [kind, setKind] = useState<Kind>(initialKind);
   const sale = kind === "sale";
   return (
-    <Sheet onOpenChange={(open) => open && setKind("sale")}>
-      <SheetTrigger
+    <Sheet onOpenChange={(open) => open && setKind(initialKind)}>
+      {trigger ? <SheetTrigger asChild>{trigger}</SheetTrigger> : <SheetTrigger
         aria-label={`Price and area range of ${projectName}`}
         // Above the card's stretched link, so a tap opens the sheet rather than the project.
         className="relative z-10 -m-1 shrink-0 rounded-full p-1 text-black hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
       >
         <Info className="size-4" aria-hidden />
-      </SheetTrigger>
+      </SheetTrigger>}
       <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-2xl p-4 pb-6">
         <span aria-hidden className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-gray-200" />
         <SheetHeader className="p-0 pb-4">
@@ -52,6 +52,7 @@ export function ConfigurationRangeSheet({ projectName, rows }: { projectName: st
             </tr>
           </thead>
           <tbody>
+            {!rows.length && <tr><td colSpan={2} className="p-4 text-sm text-rez-graphite">No data available</td></tr>}
             {rows.map((r) => (
               <tr key={r.bhk} className="border-t border-[#F3F0F0]">
                 <td className="px-2 py-2.5">

@@ -8,6 +8,7 @@ import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Phone, X } from "lucide-react";
 import { LeadDialog } from "@/features/properties/detail/lead-dialog";
+import type { LeadListing } from "@/features/properties/detail/lead-form";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -182,22 +183,22 @@ function PersonListingCarousel({ personId, firstName, purpose }: { personId: str
 export type KnownRealtor = { profile: ListingRealtor; firmName: string; firmId?: string };
 type PopupPerson = Pick<DirectoryPersonDetail, "id" | "name" | "firstName" | "photo" | "firmName" | "maskedPhone" | "since" | "languages">;
 
-function PopupProfile({ lookupId, purpose, known }: { lookupId: string; purpose: "sale" | "rent"; known?: KnownRealtor }) {
+function PopupProfile({ lookupId, purpose, known, listing }: { lookupId: string; purpose: "sale" | "rent"; known?: KnownRealtor; listing?: LeadListing }) {
   const query = useQuery({ ...directoryQueries.person(lookupId), enabled: !known && BACKEND_ID_PATTERN.test(lookupId) });
   const person: PopupPerson | undefined = known
     ? { id: lookupId, ...known.profile, firmName: known.firmName }
     : query.data;
   if (!person) return <PersonFeedback lookupId={lookupId} popup />;
   return <div className="flex min-w-0 flex-col">
-    <div className="flex items-center gap-4 rounded-[12px] border border-rez-smoke bg-white p-3 shadow-md">
+    <div data-realtor-profile-card className="flex w-full max-w-[350px] items-center gap-4 rounded-[12px] border border-rez-smoke bg-white p-3 shadow-md [@media(max-width:430px)]:max-w-none">
       <DirectoryPhoto src={person.photo} name={person.name} portrait className="size-24 min-h-0 shrink-0 overflow-hidden rounded-full bg-white p-0 sm:w-24 [&_img]:object-cover" />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-base font-semibold text-[#609fff]"><Link href={directoryPersonHref({ name: person.firmName }, person)} className="no-underline hover:no-underline">{person.name}</Link></h2>
         <p className="mt-1 truncate text-sm text-black">{person.firmName ? <Link href={directoryFirmHref({ name: person.firmName })} className="no-underline hover:no-underline">{person.firmName}</Link> : "Firm not provided"}</p>
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-rez-smoke pt-2">
           <span className="truncate text-sm text-rez-graphite">{person.maskedPhone || "Phone not provided"}</span>
-          <LeadDialog mode="contact" title="Contact the realtor" description={`Contact ${person.name}`} target={{ realtorId: person.id }} recipient={person.name}>
-            <Button size="icon" aria-label={`Contact ${person.name}`} className="size-9 shrink-0 rounded-[6px] bg-black text-white shadow-sm hover:bg-black/85"><Phone className="size-4" fill="currentColor" /></Button>
+          <LeadDialog mode="contact" title="Contact the realtor" description={listing?.name || `Contact ${person.name}`} target={{ propertyId: listing?.id, realtorId: listing?.brokerId || person.id }} recipient={person.name} listing={listing} defaultIntent="Please contact me" mobileSheet>
+            <Button size="icon" aria-label={`Contact ${person.name}`} disabled={!!listing && (!listing.firmId || !listing.brokerId)} className="size-9 shrink-0 rounded-[6px] bg-black text-white shadow-sm hover:bg-black/85"><Phone className="size-4" fill="currentColor" /></Button>
           </LeadDialog>
         </div>
       </div>
@@ -212,7 +213,7 @@ function PopupProfile({ lookupId, purpose, known }: { lookupId: string; purpose:
  * Queries mount only after opening; listing mode is passed from the card, not inferred from a URL.
  * With `known` (the listing came with its realtor) the realtor isn't looked up at all.
  */
-export function RealtorProfilePopup({ lookupId, purpose, label, known, requireSignIn = false }: { lookupId: string; purpose: "sale" | "rent"; label: string; known?: KnownRealtor; requireSignIn?: boolean }) {
+export function RealtorProfilePopup({ lookupId, purpose, label, known, listing, requireSignIn = false }: { lookupId: string; purpose: "sale" | "rent"; label: string; known?: KnownRealtor; listing?: LeadListing; requireSignIn?: boolean }) {
   const [open, setOpen] = useState(false);
   const { session } = useSession();
   const openSignIn = useOpenSignIn();
@@ -222,10 +223,17 @@ export function RealtorProfilePopup({ lookupId, purpose, label, known, requireSi
     setOpen(next);
   }}>
     <DialogTrigger asChild><button type="button" className="text-left font-semibold no-underline hover:no-underline" aria-label={`View realtor profile: ${label}`}>{label}</button></DialogTrigger>
-    <DialogContent showCloseButton={false} className="block w-full max-w-[calc(100%-2rem)] gap-0 rounded-[8px] bg-white px-6 pt-10 pb-14 sm:max-w-[400px]">
-      <DialogClose className="absolute top-4 right-4 flex size-6 items-center justify-center rounded-full text-black hover:bg-rez-cloud" aria-label="Close"><X className="size-4" /></DialogClose>
+    <DialogContent
+      showCloseButton={false}
+      overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-none"
+      className="flex h-[600px] max-h-dvh w-full max-w-lg flex-col gap-0 overflow-hidden rounded-none border border-rez-smoke bg-[#F3F0F0] p-6 sm:max-w-[400px] sm:rounded-[8px] md:h-auto [@media(max-width:430px)]:inset-x-0 [@media(max-width:430px)]:top-auto [@media(max-width:430px)]:bottom-0 [@media(max-width:430px)]:translate-none [@media(max-width:430px)]:rounded-t-[10px] [@media(max-width:430px)]:border-0 [@media(max-width:430px)]:p-0"
+    >
+      <DialogClose className="absolute top-[15px] right-[15px] z-10 flex size-4 items-center justify-center rounded-sm text-rez-graphite hover:text-black after:absolute after:-inset-2 [@media(max-width:430px)]:top-4 [@media(max-width:430px)]:right-4" aria-label="Close"><X className="size-4" aria-hidden /></DialogClose>
       <DialogHeader className="sr-only"><DialogTitle>Realtor profile</DialogTitle><DialogDescription>Realtor information and {purpose === "rent" ? "rental" : "sale"} listings.</DialogDescription></DialogHeader>
-      {open && (!requireSignIn || !!session) && <PopupProfile lookupId={lookupId} purpose={purpose} known={known} />}
+      <div aria-hidden className="mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full bg-[#e4e4e7] [@media(max-width:430px)]:block" />
+      <div data-realtor-profile-scroll className="h-[600px] min-h-0 overflow-y-auto pt-4 scrollbar-none [@media(max-width:430px)]:p-4">
+        {open && (!requireSignIn || !!session) && <PopupProfile lookupId={lookupId} purpose={purpose} known={known} listing={listing} />}
+      </div>
     </DialogContent>
   </Dialog>;
 }

@@ -148,14 +148,14 @@ export function DirectoryCard({
                 !person && "text-base leading-8 sm:text-xl lg:max-[1599.98px]:text-lg lg:max-[1599.98px]:leading-7",
               )}
             >
-              <Link className="hover:underline" href={profileHref}>
+              <Link className="hover:no-underline" href={profileHref}>
                 {name}
               </Link>
             </h3>
             {person && (
               <Link
                 href={directoryFirmHref(firm)}
-                className="mt-1 block text-xs leading-[17px] text-rez-graphite hover:underline font-secondary"
+                className="mt-1 block text-xs leading-[17px] text-rez-graphite hover:no-underline font-secondary"
               >
                 {firm.name}
               </Link>

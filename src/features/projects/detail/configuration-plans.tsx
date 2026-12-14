@@ -353,7 +353,7 @@ function FloorPlans({ projectId }: { projectId: string }) {
 export function ConfigurationPlans({ project: p }: { project: Project }) {
   const [kind, setKind] = useState<"unit" | "floor">("unit");
   return (
-    <section aria-labelledby="config-heading" className="flex flex-col">
+    <section aria-labelledby="config-heading" className="flex flex-col py-10">
       <div className="mb-5 grid gap-3 lg:flex lg:items-center lg:justify-between">
         <V1Title id="config-heading" className="text-left">
           <span className="lg:hidden">Plans</span>

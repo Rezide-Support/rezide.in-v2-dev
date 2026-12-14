@@ -48,7 +48,8 @@ export type BackendProjectRow = {
   saleRange?: { minimumPriceRange?: number; maximumPriceRange?: number; avgRate?: number };
   /** The sale range as worded ("1.30 Cr. - 1.62 Cr."); empty when the backend has no sale price, which its budget filter leaves out. */
   sale_range?: string;
-  rentRange?: { minimumPriceRange?: number; maximumPriceRange?: number };
+  rentRange?: { minimumPriceRange?: number; maximumPriceRange?: number; rentalYield?: number };
+  rent_range?: string;
   projectBrochureId?: string | null;
 };
 
@@ -174,6 +175,10 @@ export function toProject(row: BackendProjectRow, city: string, statusOverride?:
     ratePerSqft: Math.round(row.saleRange?.avgRate ?? 0),
     rentFrom: row.rentRange?.minimumPriceRange || undefined,
     rentTo: row.rentRange?.maximumPriceRange || undefined,
+    areaRangeLabel: row.area?.trim() || undefined,
+    saleRangeLabel: row.sale_range?.trim() || undefined,
+    rentRangeLabel: row.rent_range?.trim() || undefined,
+    rentalYield: row.rentRange?.rentalYield,
     areaMin,
     areaMax,
     acres: firstNumber(row.acres),
@@ -331,7 +336,8 @@ export function withProjectDetail(base: Project, detail: BackendProjectDetail): 
   // Photos: the project's own images only (rezide.in leaves the sample flats out), each with its label as the caption.
   const photoMedia = images.filter((m) => !isPlan(m) && m.url?.trim());
   const photos = urls(photoMedia);
-  const planImages = urls(images.filter(isPlan));
+  const amenityMedia = (p.media?.amenities ?? []).filter((m) => m.url?.trim());
+  const planMedia = images.filter((m) => isPlan(m) && m.url?.trim());
   return {
     ...base,
     city,
@@ -346,8 +352,10 @@ export function withProjectDetail(base: Project, detail: BackendProjectDetail): 
     imageCaptions: photos.length === photoMedia.length && photos.length ? photoMedia.map((m) => m.label?.trim() ?? "") : undefined,
     // The list row only carries some of them.
     amenities: p.amenities?.length ? p.amenities.map((x) => x.trim()).filter(Boolean) : base.amenities,
-    amenityImages: urls(p.media?.amenities),
-    planImages,
+    amenityImages: urls(amenityMedia),
+    amenityImageCaptions: amenityMedia.map((m) => m.label?.trim() ?? ""),
+    planImages: urls(planMedia),
+    planImageCaptions: planMedia.map((m) => m.label?.trim() ?? ""),
     region: address?.region?.trim() || undefined,
     subRegion: address?.sub_region?.trim() || undefined,
     projectType: p.general_information?.project_type?.name?.trim() || undefined,

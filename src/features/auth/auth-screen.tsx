@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { Icon, type IconName } from "@/components/brand/icon";
 import { Logo } from "@/components/brand/logo";
+import { cn } from "@/lib/utils";
 import { AuthCard, type Audience, type AuthMode } from "./auth-card";
 
-const BLOCKS: Record<"seeker" | "owner" | "realtor", { eyebrow: string; headline: string; bold?: string; points: [IconName, string][] }> = {
+const BLOCKS: Record<"seeker" | "realtor", { eyebrow: string; headline: string; bold?: string; points: [IconName, string][] }> = {
   seeker: {
     eyebrow: "For property seekers",
     headline: "Genuine listings only.",
@@ -19,6 +18,7 @@ const BLOCKS: Record<"seeker" | "owner" | "realtor", { eyebrow: string; headline
       ["star", "Save properties and track visits in one place"],
     ],
   },
+  /* Property owner section is temporarily hidden.
   owner: {
     eyebrow: "For property owners",
     headline: "List it. Manage it. Close it.",
@@ -28,6 +28,7 @@ const BLOCKS: Record<"seeker" | "owner" | "realtor", { eyebrow: string; headline
       ["user", "Realtor assistance, only if you choose"],
     ],
   },
+  */
   realtor: {
     eyebrow: "For realtors",
     headline: "Run your real estate business.",
@@ -44,13 +45,17 @@ const BLOCKS: Record<"seeker" | "owner" | "realtor", { eyebrow: string; headline
 };
 
 export function AuthScreen({ mode }: { mode: AuthMode }) {
-  const params = useSearchParams();
-  const [audience, setAudience] = useState<Audience>(params.get("role") === "realtor" ? "realtor" : "customer");
-  const keys = audience === "realtor" ? (["realtor"] as const) : (["seeker", "owner"] as const);
+  // Realtor authentication is paused, including direct links with ?role=realtor.
+  // const [audience, setAudience] = useState<Audience>(params.get("role") === "realtor" ? "realtor" : "customer");
+  const audience = "customer" as Audience;
+  const keys = audience === "realtor" ? (["realtor"] as const) : (["seeker"] as const);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#eceef5]">
-      <div className="mx-auto flex w-full max-w-[1200px] items-start px-8 pt-8">
+    <div className="relative flex min-h-dvh flex-col bg-[#eceef5]">
+      <div className={cn(
+        "mx-auto flex w-full max-w-[1200px] items-start px-8 pt-8",
+        mode === "signup" && "min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:top-0 min-[861px]:pt-5",
+      )}>
         <Link href="/" className="flex flex-col gap-2 text-black" aria-label="Rezide home">
           <Logo height={30} />
           <span className="text-sm font-medium">
@@ -60,7 +65,10 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       </div>
       <main
         id="main"
-        className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 items-center gap-7 px-4 pt-6 pb-12 min-[861px]:grid-cols-[minmax(0,1.1fr)_minmax(0,460px)] min-[861px]:gap-16 min-[861px]:px-8 min-[861px]:pt-10 min-[861px]:pb-16"
+        className={cn(
+          "mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 items-center gap-7 px-4 pt-6 pb-12 min-[861px]:grid-cols-[minmax(0,1.1fr)_minmax(0,460px)] min-[861px]:gap-16 min-[861px]:px-8 min-[861px]:pt-10 min-[861px]:pb-16",
+          mode === "signup" && "min-[861px]:pt-4 min-[861px]:pb-4",
+        )}
       >
         <div className="flex min-w-0 flex-col gap-7">
           {keys.map((k, i) => {
@@ -87,7 +95,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
           })}
         </div>
         <div>
-          <AuthCard mode={mode} audience={audience} onAudienceChange={setAudience} />
+          <AuthCard mode={mode} />
         </div>
       </main>
     </div>

@@ -13,11 +13,13 @@ const BADGES: { key: CredentialKey; label: string; sub: string }[] = [
 
 export function RealtorHero({ search }: { search?: ReactNode }) {
   return (
-    <section className="relative isolate flex min-h-[min(480px,75svh)] items-center overflow-clip bg-black px-5 py-8 sm:min-h-[520px] sm:px-8 sm:py-16 md:min-h-[calc(100svh-65px)] lg:py-24 short:lg:py-12">
-      <Image unoptimized src="/images/realtors/hero.png" alt="" fill priority sizes="100vw" quality={75} className="ken-burns -z-20 hidden object-cover sm:block" />
-      <div aria-hidden className="ken-burns absolute inset-0 -z-20 overflow-hidden sm:hidden">
-        <Image unoptimized src="/images/realtors/hero-mobile-base.png" alt="" fill priority sizes="640px" className="object-cover object-bottom" />
-        <div className="absolute top-[-440px] left-[calc(50%-482px)] h-[1400px] w-[1114px]"><Image unoptimized src="/images/realtors/hero-mobile.png" alt="" fill priority sizes="1114px" className="object-cover object-bottom" /></div>
+    <section className="relative z-10 isolate flex min-h-[min(480px,75svh)] items-center bg-black px-5 py-8 sm:min-h-[520px] sm:px-8 sm:py-16 md:min-h-[calc(100svh-65px)] lg:py-24 short:lg:py-12">
+      <div aria-hidden className="absolute inset-0 -z-20 overflow-hidden">
+        <Image unoptimized src="/images/realtors/hero.png" alt="" fill priority sizes="100vw" quality={75} className="ken-burns hidden object-cover sm:block" />
+        <div className="ken-burns absolute inset-0 overflow-hidden sm:hidden">
+          <Image unoptimized src="/images/realtors/hero-mobile-base.png" alt="" fill priority sizes="640px" className="object-cover object-bottom" />
+          <div className="absolute top-[-440px] left-[calc(50%-482px)] h-[1400px] w-[1114px]"><Image unoptimized src="/images/realtors/hero-mobile.png" alt="" fill priority sizes="1114px" className="object-cover object-bottom" /></div>
+        </div>
       </div>
       <div aria-hidden className="absolute inset-0 -z-10 bg-black/24 sm:bg-black/55" />
       <div className="mx-auto flex w-full max-w-[860px] flex-col items-center gap-5 md:max-w-[clamp(700px,50vw,860px)] md:gap-[clamp(20px,1.6vw,28px)]">

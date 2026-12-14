@@ -4,7 +4,6 @@ import Image from "next/image";
 import { isRezideMediaUrl } from "@/lib/listing-media";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
-import { SectionHeading } from "@/features/properties/detail/detail-ui";
 import { formatAreaRange, formatPriceRange, formatRupees } from "@/features/properties/detail/format";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { formatNumber } from "@/lib/format";
@@ -18,10 +17,12 @@ export { ConfigurationPlans } from "./configuration-plans";
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="flex flex-col items-center gap-1 text-center">
-      <dt className="text-[13px] text-rez-graphite">{label}</dt>
-      <dd className="text-base font-semibold sm:text-xl">{value}</dd>
-      {note && <dd className="text-[11px] font-semibold text-rez-graphite">{note}</dd>}
+    <div className="flex items-center justify-between gap-2 sm:flex-col sm:justify-start sm:gap-1 sm:text-center">
+      <dt className="text-sm text-rez-graphite">{label}</dt>
+      <dd className="text-right text-sm font-semibold sm:text-center lg:text-xl">
+        {value}
+        {note && <span className="block text-[11px] text-rez-graphite">{note}</span>}
+      </dd>
     </div>
   );
 }
@@ -52,23 +53,24 @@ export function ProjectSummary({ project: p }: { project: Project }) {
   const yieldPct = p.rentFrom && p.priceFrom ? ((p.rentFrom * 12) / p.priceFrom) * 100 : undefined;
   const badges = summaryBadges(p);
   const badge = cn("w-auto rounded-lg bg-gradient-to-r px-3 py-1 text-sm font-medium text-white", badges.ready ? SUMMARY_GRADIENT.ready : SUMMARY_GRADIENT.building);
+  const card = "my-3 grid gap-6 rounded-2xl border border-[#BDBDBD] px-6 py-8 sm:grid-cols-2";
   return (
-    <section aria-labelledby="summary-heading" className="flex flex-col gap-6 sm:gap-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionHeading id="summary-heading">Project summary</SectionHeading>
-        <div className="flex h-fit gap-2">
+    <section aria-labelledby="summary-heading" className="py-10">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <V1Title id="summary-heading">Project summary</V1Title>
+        <div className="flex flex-wrap gap-2">
           <span className={badge}>{badges.status}</span>
           <span className={badge}>{badges.date}</span>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-xl border border-rez-smoke px-4 py-8 sm:px-8 sm:py-10">
+      <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:mt-10 lg:gap-6">
+        <dl className={card}>
           <Stat label="Plot area" value={`${p.acres} Acre${p.acres === 1 ? "" : "s"}`} />
           <Stat label="Recreation" value={`${p.amenities.length} Amenities`} />
           <Stat label="No. of towers" value={`${p.towers} Tower${p.towers === 1 ? "" : "s"}`} />
           <Stat label="No. of units" value={`${formatNumber(p.units)} Units`} />
         </dl>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-xl border border-rez-smoke px-4 py-8 sm:px-8 sm:py-10">
+        <dl className={card}>
           <Stat label="Unit config" value={p.configurations} />
           <Stat label="Size range" value={formatAreaRange(p.areaMin, p.areaMax)} />
           <Stat label="Sale range" value={formatPriceRange(p.priceFrom, p.priceTo)} note={`Rate: ${formatRupees(p.ratePerSqft)} psf`} />
@@ -96,7 +98,7 @@ export function ProjectAmenities({ project: p }: { project: Project }) {
   const hasMore = all.length > AMENITY_PREVIEW;
   const shown = showAll ? all : all.slice(0, AMENITY_PREVIEW);
   return (
-    <section aria-labelledby="amen-heading" className="flex flex-col">
+    <section aria-labelledby="amen-heading" className="flex flex-col py-5">
       <V1Title id="amen-heading" className="mb-2 lg:my-10">
         Project Amenities
       </V1Title>

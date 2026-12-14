@@ -3,7 +3,7 @@
 import { forwardRef, type ComponentProps } from "react";
 import type { CountryIso2 } from "react-international-phone";
 import { cn } from "@/lib/utils";
-import { CountryCodeSelect } from "./country-code-select";
+import { CountryCodeSelect, dialCodeOf } from "./country-code-select";
 import { useFieldControl } from "./form-field";
 
 /**
@@ -16,7 +16,8 @@ export const PhoneInput = forwardRef<HTMLInputElement, Omit<ComponentProps<"inpu
   onChange: (digits: string) => void;
   country?: CountryIso2;
   onCountryChange?: (iso2: CountryIso2) => void;
-}>(function PhoneInput({ value, onChange, country, onCountryChange, className, ...props }, ref) {
+  dialCodeAfterPicker?: boolean;
+}>(function PhoneInput({ value, onChange, country, onCountryChange, className, dialCodeAfterPicker = false, ...props }, ref) {
   const field = useFieldControl();
   const picker = country !== undefined && onCountryChange !== undefined;
   const india = !picker || country === "in";
@@ -29,7 +30,10 @@ export const PhoneInput = forwardRef<HTMLInputElement, Omit<ComponentProps<"inpu
       )}
     >
       {picker ? (
-        <CountryCodeSelect value={country} onChange={onCountryChange} className="rounded-full pl-3 text-[15px] font-semibold hover:bg-rez-cloud data-[size=default]:h-[38px]" />
+        <>
+          <CountryCodeSelect value={country} onChange={onCountryChange} showDialCode={!dialCodeAfterPicker} className={cn("rounded-full pl-3 text-[15px] font-semibold data-[size=default]:h-[38px]", dialCodeAfterPicker ? "rounded-none data-[size=default]:h-[calc(100%-4px)]" : "hover:bg-rez-cloud")} />
+          {dialCodeAfterPicker && <span aria-hidden className="shrink-0 text-sm">+{dialCodeOf(country)}</span>}
+        </>
       ) : (
         <>
           {/* India flag image, as the old site (a flag emoji shows as "IN" on Windows). */}

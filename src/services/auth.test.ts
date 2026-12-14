@@ -2,6 +2,7 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api, ApiError } from "@/lib/api/client";
 import {
+  fetchSalutations,
   fetchUser,
   fromBackendPhone,
   withBackendUser,
@@ -66,6 +67,11 @@ describe("backend OTP flows", () => {
     expect(err.message).toBe("Invalid OTP");
   });
 
+  it("loads salutation labels with string backend IDs", async () => {
+    backend.onGet("/repository/salutation/").reply(200, { data: [{ _id: 12, name: "Ms." }] });
+    await expect(fetchSalutations()).resolves.toEqual([{ label: "Ms.", value: "12" }]);
+  });
+
   it("signs up with the SMS OTP, then creates the customer", async () => {
     backend.onGet("/user/user/send/sms/otp/919820012345").reply(200, {});
     backend.onGet("/user/user/verify/sms/1234", { params: { phone: "919820012345" } }).reply(200, {});
@@ -73,6 +79,7 @@ describe("backend OTP flows", () => {
       expect(JSON.parse(config.data)).toEqual({
         user_role: "customer",
         user_group: "64b263414a6652391296cb74",
+        salutation: "salutation-id",
         phone: "919820012345",
         firstname: "Asha",
         lastname: "Rao",
@@ -84,7 +91,7 @@ describe("backend OTP flows", () => {
 
     await requestOtp("9820012345", { purpose: "signup" });
     const s = await verifyOtp(
-      { phone: "9820012345", code: "1234", role: "seeker", firstName: "Asha", lastName: "Rao", email: "a@b.in", password: "secret1" },
+      { phone: "9820012345", code: "1234", role: "seeker", salutation: "salutation-id", firstName: "Asha", lastName: "Rao", email: "a@b.in", password: "secret1" },
       { purpose: "signup" },
     );
     expect(s.user).toMatchObject({ id: "u2", firstName: "Asha", email: "a@b.in" });

@@ -91,7 +91,7 @@ export function ProfileStep({ draft, update, errors }: StepProps) {
       {draft.role && draft.role !== "Property Owner" && (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Field label="Owner name" required error={errors.ownerName}>
-            <Input value={draft.ownerName ?? ""} onChange={(e) => update({ ownerName: e.target.value })} placeholder="Registered owner" />
+            <Input autoComplete="name" value={draft.ownerName ?? ""} onChange={(e) => update({ ownerName: e.target.value })} placeholder="Registered owner" />
           </Field>
           <Field label="Owner mobile" optional error={errors.ownerMobile}>
             <PhoneInput value={draft.ownerMobile ?? ""} onChange={(v) => update({ ownerMobile: v })} />

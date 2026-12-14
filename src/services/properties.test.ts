@@ -1,4 +1,5 @@
 import { GET as getPropertyDirectory } from "@/app/api/properties/route";
+import { POST as getPropertyCards } from "@/app/api/properties/by-ids/route";
 import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultPropertyCriteria } from "@/features/search/criteria";
@@ -54,6 +55,37 @@ const listing = (over: Partial<BackendListing> = {}): BackendListing => ({
     current_occupation_status: "Vacant with keys",
   },
   ...over,
+});
+
+describe("comparison card lookup", () => {
+  let backend: MockAdapter;
+  beforeEach(() => { backend = new MockAdapter(api); });
+  afterEach(() => backend.restore());
+
+  it.each(["empty", "partial", "failed"] as const)("recovers missing cards after a %s bulk response", async (mode) => {
+    const home = listing();
+    const office = listing({ _id: "67f0e8445817e6ef8d80f823", listing_type: "office" });
+    const listingIds = [home._id, office._id];
+    backend.onPost("/Inventory/listing/ids", { listingIds }).reply(
+      mode === "failed" ? 500 : 200,
+      { data: mode === "partial" ? [home] : [] },
+    );
+    backend.onGet(`/inventory/Listing/${home._id}`).reply(200, home);
+    backend.onGet(`/inventory/Listing/${office._id}`).reply(200, office);
+
+    const response = await getPropertyCards(new Request("http://localhost/api/properties/by-ids", {
+      method: "POST",
+      body: JSON.stringify({ listingIds }),
+    }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).items).toEqual([home, office].map((row) => {
+      const { id, images, price } = toProperty(row);
+      return expect.objectContaining({ id, images, price });
+    }));
+    expect(backend.history.get.map(({ url }) => url)).toEqual(
+      (mode === "partial" ? [office] : [home, office]).map(({ _id }) => `/inventory/Listing/${_id}`),
+    );
+  });
 });
 
 describe("toProperty", () => {

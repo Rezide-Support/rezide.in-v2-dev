@@ -14,7 +14,7 @@ import { ContactBuilderDialog } from "./detail/contact-builder";
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { projectPath, type ProjectLinkable } from "@/lib/project-url";
-import { formatNumber, formatPrice, initials } from "@/lib/format";
+import { formatAreaNumber, formatNumber, formatPrice, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ProjectMediaButtons } from "./project-media";
 import { ShareProjectButton } from "./share-project";
@@ -78,6 +78,18 @@ export function logoSrc(url: string): string {
   return key ? `/api/files/${key}` : url;
 }
 
+export function ProjectLogoBadge({ project }: { project: Pick<Project, "developerLogo" | "developer"> }) {
+  const src = project.developerLogo ? logoSrc(project.developerLogo) : undefined;
+  const [failedSrc, setFailedSrc] = useState<string>();
+  return (
+    <span className="pointer-events-none absolute top-3 left-3 flex size-11 items-center justify-center overflow-hidden rounded-full border border-rez-smoke bg-white text-[13px] font-bold max-sm:top-2 max-sm:left-2 max-sm:size-10">
+      {src && src !== failedSrc ? (
+        <Image src={src} alt={`${project.developer} logo`} width={44} height={44} unoptimized className="size-full object-contain" onError={() => setFailedSrc(src)} />
+      ) : initials(project.developer)}
+    </span>
+  );
+}
+
 /** A detail row (Project Size, Configurations, Amenities): from tablets, a round icon beside its label and value. */
 const ROW = "grid grid-cols-1 gap-y-1 border-t border-rez-smoke py-3 md:grid-cols-[2.25rem_minmax(0,1fr)] md:gap-x-5";
 /** The row's round icon (36px, with a 20px glyph), shown from tablets, centred on its label and value. */
@@ -106,14 +118,19 @@ const FLUID = {
 export function ProjectCard({ project: p, priority, fluid = false }: { project: Project; priority?: boolean; fluid?: boolean }) {
   // rezide.in's "Details": the per-configuration table, opened from the Configurations row or the side panel.
   const [configOpen, setConfigOpen] = useState(false);
-  const [logoFailed, setLogoFailed] = useState(false);
   const tableId = useId();
   const ranges = p.configurationPlans ?? [];
   const hasRanges = ranges.length > 0;
   // No video and no 360 tour: no buttons under the photo.
   const noMedia = !p.videoUrl && !p.vrTourUrl;
   /** "₹18.21 L – ₹29.42 L", or null when the project has no rent range (the backend sends 0 for none). */
-  const rentRange = p.rentFrom && p.rentTo ? `${formatPrice(p.rentFrom, { compact: true })} – ${formatPrice(p.rentTo, { compact: true })}` : null;
+  const currencyLabel = (label: string) => /^₹/.test(label) ? label : `₹ ${label}`;
+  const areaRange = p.areaRangeLabel ? formatAreaNumber(p.areaRangeLabel) : p.areaMin > 0 && p.areaMax > 0
+    ? `${formatAreaNumber(p.areaMin)} – ${formatAreaNumber(p.areaMax)} sq ft` : null;
+  const saleRange = p.saleRangeLabel ? currencyLabel(p.saleRangeLabel) : p.priceFrom > 0 && p.priceTo > 0
+    ? `${formatPrice(p.priceFrom, { compact: true })} – ${formatPrice(p.priceTo, { compact: true })}` : null;
+  const rentRange = p.rentRangeLabel ? currencyLabel(p.rentRangeLabel) : p.rentFrom && p.rentTo
+    ? `${formatPrice(p.rentFrom, { compact: true })} – ${formatPrice(p.rentTo, { compact: true })}` : null;
   const hasRent = rentRange !== null;
   // The photo fills its column, so it would grow with the table: keep the height it had before opening.
   const photoRef = useRef<HTMLDivElement>(null);
@@ -126,7 +143,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
   const sizeParts = [
     p.acres ? `${p.acres} ${p.acres === 1 ? "Acre" : "Acres"}` : "",
     p.towers ? `${p.towers} ${p.towers === 1 ? "Tower" : "Towers"}` : "",
-    p.units ? `${formatNumber(p.units)} ${p.units === 1 ? "Unit" : "Units"}` : "",
+    p.units ? `${p.units} ${p.units === 1 ? "Unit" : "Units"}` : "",
   ].filter(Boolean);
   return (
     <article className="relative flex flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white transition-shadow hover:shadow-rez-md">
@@ -152,7 +169,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
           {/* As the old site: the arrows show while the photo is hovered, only → on the first photo,
               and → on the last photo opens the project. They sit a little below the middle so they
               clear the builder logo above. */}
-          <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={projectHref(p)} priority={priority} linear dots arrowClassName="top-[calc(50%+14px)]" />
+          <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={projectHref(p)} priority={priority} dots arrowClassName="top-[calc(50%+14px)]" />
           <span aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 sm:hidden" />
           {/* Phones, as rezide.in: Sale Range bottom-left and Rent Range bottom-right on the photo
               (both a little smaller when they share the row, so they fit side by side). */}
@@ -176,15 +193,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               )}
             </span>
           )}
-          <span className="pointer-events-none absolute top-3 left-3 flex size-11 items-center justify-center overflow-hidden rounded-full border border-rez-smoke bg-white text-[13px] font-bold max-sm:top-2 max-sm:left-2 max-sm:size-10">
-            {p.developerLogo && !logoFailed ? (
-              // Backend uploads come without a Content-Type, so Next's image resizer refuses SVG logos
-              // (e.g. Lodha Group's) and browsers won't show them; /api/files adds the right type.
-              <Image src={logoSrc(p.developerLogo)} alt={`${p.developer} logo`} width={44} height={44} unoptimized className="size-full object-contain" onError={() => setLogoFailed(true)} />
-            ) : (
-              initials(p.developer)
-            )}
-          </span>
+          <ProjectLogoBadge project={p} />
         </div>
         {/* rezide.in's video and 360 buttons under the photo. */}
         <ProjectMediaButtons project={p} className={cn("max-sm:px-2 max-sm:pt-2", fluid && FLUID.media)} />
@@ -282,15 +291,14 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
                 {configOpen && hasRanges ? (
                   <ConfigurationTable id={tableId} rows={ranges} />
                 ) : (
-                  <span className="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3">
-                    <span>
-                      {p.configurations}
-                      {/* Phones have no side panel: rezide.in adds the area range here, on its own line. */}
-                      {p.areaMin > 0 && <span className="block sm:hidden">• {formatNumber(p.areaMin)} – {formatNumber(p.areaMax)} sq ft</span>}
+                  <span className="max-sm:flex max-sm:min-w-0 max-sm:items-center max-sm:gap-2">
+                    <span className="max-sm:flex max-sm:min-w-0 max-sm:items-baseline max-sm:gap-1 max-[359px]:text-xs">
+                      <span className="max-sm:truncate" title={p.configurations}>{p.configurations}</span>
+                      {p.areaMin > 0 && <span className="shrink-0 whitespace-nowrap sm:hidden">· {formatAreaNumber(p.areaMin)} – {formatAreaNumber(p.areaMax)} sq ft</span>}
                     </span>
                     {/* Phones, as rezide.in: the ⓘ opens the configurations' price and area ranges. */}
                     {hasRanges && (
-                      <span className="sm:hidden">
+                      <span className="shrink-0 sm:hidden">
                         <ConfigurationRangeSheet projectName={p.name} rows={ranges} />
                       </span>
                     )}
@@ -310,22 +318,21 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
         {/* Phones show the sale range on the photo and the area under Configurations, as rezide.in does.
             Hidden below 1024px (tablets too), where it would sit below as a full-width row; the per-BHK table still opens from Configurations. */}
         <div className={cn("flex flex-col justify-center gap-4 rounded-lg bg-rez-cloud p-5 text-center max-lg:hidden lg:col-span-1 lg:max-xl:p-4", fluid && "p-[clamp(16px,1.15vw,20px)]")}>
-          <div className="flex flex-col gap-1.5">
+          {areaRange && <div className="flex flex-col gap-1.5">
             <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Area range</span>
             <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
-              {p.areaMin ? `${formatNumber(p.areaMin)} – ${formatNumber(p.areaMax)} sq ft` : "NA"}
+              {areaRange}
             </span>
-          </div>
-          {/* Price range is hidden when the project has no price (was: "Price on request"). */}
-          {p.priceFrom ? (
+          </div>}
+          {saleRange && (
             <div className="flex flex-col gap-1.5">
-              <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Price range</span>
+              <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>Sale range</span>
               <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
-                {`${formatPrice(p.priceFrom, { compact: true })} – ${formatPrice(p.priceTo, { compact: true })}`}
+                {saleRange}
               </span>
-              {p.ratePerSqft > 0 && <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>₹ {formatNumber(p.ratePerSqft)} per sq ft</span>}
+              {p.ratePerSqft > 0 && <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>(Rs {formatNumber(p.ratePerSqft)}/- psf)</span>}
             </div>
-          ) : null}
+          )}
           {/* As rezide.in: the project's rent range under its price, only when the backend has one (it sends 0 for none). */}
           {hasRent ? (
             <div className="flex flex-col gap-1.5">
@@ -333,6 +340,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               <span className={cn("text-[max(12px,calc(17px*var(--property-type-scale,1)))] font-bold", fluid && FLUID.range)}>
                 {rentRange}
               </span>
+              {!!p.rentalYield && <span className={cn("text-xs text-rez-graphite", fluid && FLUID.label)}>(Rental Yield: {p.rentalYield}%)</span>}
             </div>
           ) : null}
           {hasRanges && (
@@ -368,13 +376,13 @@ function statusInfo(p: Project) {
  * Phones only: rezide.in's "Ready to Move | Completed: Dec '23 | RERA ⓘ" line under the name.
  * The RERA ids open on tap (a hover tooltip can't), in rezide.in's black popover.
  */
-function MobileStatusLine({ project: p }: { project: Project }) {
+export function MobileStatusLine({ project: p, related = false }: { project: Project; related?: boolean }) {
   const { possessionDate, reraIds } = statusInfo(p);
   // "Dec 2023" → "Dec '23".
   const shortDate = possessionDate?.replace(/ (\d{2})(\d{2})$/, " '$2");
-  const bar = <span aria-hidden className="h-3.5 border-l border-gray-300" />;
+  const bar = <span aria-hidden className="h-3.5 shrink-0 border-l border-gray-300" />;
   return (
-    <p className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#0E0E0E] sm:hidden">
+    <p className={cn("mt-2.5 flex items-center gap-1.5 whitespace-nowrap text-[clamp(10px,2.9vw,12px)] font-medium text-[#0E0E0E] max-[359px]:gap-1", related ? "flex-wrap" : "sm:hidden")}>
       <span>{PROJECT_STATUS_LABEL[p.status]}</span>
       {shortDate && (
         <>
@@ -387,7 +395,7 @@ function MobileStatusLine({ project: p }: { project: Project }) {
       {reraIds.length > 0 && (
         <>
           {bar}
-          <span className="relative z-10 flex items-center gap-1">
+          <span className="relative z-10 flex shrink-0 items-center gap-1">
             RERA
             <Popover>
               <PopoverTrigger asChild>
@@ -405,7 +413,7 @@ function MobileStatusLine({ project: p }: { project: Project }) {
 }
 
 /** rezide.in's project card footer: status and possession badges, RERA ids in a tooltip, Brochure and Contact. */
-export function ProjectCardFooter({ project: p, backendBadges = false, fluid = false }: { project: Project; backendBadges?: boolean; fluid?: boolean }) {
+export function ProjectCardFooter({ project: p, backendBadges = false, fluid = false, related = false }: { project: Project; backendBadges?: boolean; fluid?: boolean; related?: boolean }) {
   const { possessionDate: labelDate, reraIds } = statusInfo(p);
   const statusLabel = backendBadges ? p.backendStatus?.trim() : PROJECT_STATUS_LABEL[p.status];
   const parsedDate = p.possessionDate?.trim() ? new Date(p.possessionDate) : null;
@@ -413,7 +421,7 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
   return (
   <div className={cn("relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-gray-300 bg-gray-100 p-4 max-sm:p-3", fluid && FLUID.footer)}>
     {/* Phones show this as a text line under the name instead (MobileStatusLine), as rezide.in does. */}
-    <div className="flex flex-wrap items-center gap-4 max-sm:hidden">
+    <div className={cn("flex flex-wrap items-center gap-4 max-sm:hidden", related && "max-[992px]:hidden")}>
       {statusLabel && <span className={cn(BADGE, backendBadges ? "rounded-[6px] from-[#2ECC71] to-[#17A855]" : STATUS_GRADIENT[p.status], fluid && FLUID.meta)}>
         {statusLabel}
       </span>}
@@ -445,7 +453,7 @@ export function ProjectCardFooter({ project: p, backendBadges = false, fluid = f
         </>   
       )}
     </div>
-    <div className="flex items-center gap-4 max-sm:w-full max-sm:gap-2 max-sm:[&>*]:flex-1">
+    <div className={cn("flex items-center gap-4 max-sm:w-full max-sm:gap-2 max-sm:[&>*]:flex-1", related && "max-[992px]:w-full max-[992px]:[&>*]:flex-1")}>
       <ProjectBrochureButton
         variant="outline"
         className={cn("h-10 rounded-md border-black bg-white px-10 text-black hover:bg-white max-sm:w-full max-sm:px-3", fluid && FLUID.button)}

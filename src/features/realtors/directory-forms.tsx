@@ -10,11 +10,12 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
 import { PhoneInput } from "@/components/common/phone-input";
 import { Field, FormError } from "@/components/common/form-field";
+import { personalNameText } from "@/lib/validation";
 import { directoryRequest } from "@/services/realtor-directory";
 import { cn } from "@/lib/utils";
 import { realtorContactInput, type RealtorContactInput } from "./contact-input";
 
-const formSchema = z.object({ firstName: z.string().trim().min(2, "Enter at least 2 characters."), lastName: z.string().trim(), email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: z.string().trim() });
+const formSchema = z.object({ firstName: personalNameText.min(2, "Enter at least 2 characters."), lastName: personalNameText, email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: z.string().trim() });
 const empty = { firstName: "", lastName: "", email: "", mobile: "", realtorName: "" };
 type Values = typeof empty;
 
@@ -145,7 +146,10 @@ function InvitationForm({ embedded = false }: Pick<DirectoryLeadFormProps, "embe
           ))}
           </div>
           {mutation.isError && <FormError>{mutation.error.message}</FormError>}
-          <div className={cn("grid grid-cols-2 gap-3 sm:gap-5", embedded && "max-sm:border-t max-sm:border-rez-cloud max-sm:pt-3")}><Button type="button" variant="outline" className="h-11 border-black uppercase sm:h-[52px] sm:normal-case" disabled={mutation.isPending} onClick={() => { setValues(empty); setErrors({}); mutation.reset(); }}>Reset</Button><Button type="submit" className="h-11 uppercase sm:h-[52px] sm:normal-case" disabled={mutation.isPending}>{mutation.isPending ? "Sending…" : "Request invitation"}</Button></div>
+          <div className={cn("grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-3 sm:grid-cols-2 sm:gap-5", embedded && "max-sm:border-t max-sm:border-rez-cloud max-sm:pt-3")}>
+            <Button type="button" variant="outline" className="h-auto min-h-11 border-black uppercase sm:h-[52px] sm:normal-case" disabled={mutation.isPending} onClick={() => { setValues(empty); setErrors({}); mutation.reset(); }}>Reset</Button>
+            <Button type="submit" className="h-auto min-h-11 text-center uppercase max-sm:px-2 max-sm:py-2 max-sm:text-xs max-sm:whitespace-normal sm:h-[52px] sm:normal-case" disabled={mutation.isPending}>{mutation.isPending ? "Sending…" : "Request invitation"}</Button>
+          </div>
           <p className="text-xs text-rez-graphite">By submitting, you consent to being contacted about this request.</p>
         </form>
       )}

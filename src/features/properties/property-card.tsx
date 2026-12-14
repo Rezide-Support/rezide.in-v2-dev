@@ -10,7 +10,7 @@ export { priceLabel } from "./price-label";
 import { Bath, BedDouble, Building2, Car, Sofa, Store } from "lucide-react";
 import { CoverImage } from "@/components/common/cover-image";
 import { Button } from "@/components/ui/button";
-import { formatArea, formatDate, formatRate, formatNumber } from "@/lib/format";
+import { formatArea, formatAreaNumber, formatDate, formatRate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Property } from "@/types/models";
 import { PropertyCardImageCarousel } from "./property-card-image-carousel";
@@ -18,7 +18,7 @@ import { SaveIconButton } from "./detail/save-actions";
 import { ShareButton } from "./share-button";
 import { BrochureButton } from "./detail/brochure-button";
 import { LeadDialog } from "./detail/lead-dialog";
-import { PROPERTY_INTENTS } from "./detail/lead-form";
+import { PROPERTY_INTENTS, type LeadListing } from "./detail/lead-form";
 import { RealtorProfilePopup, type KnownRealtor } from "@/features/realtors/person-profile";
 import { ViewedEye } from "./detail/record-view";
 import { directoryQueries } from "@/services/realtor-directory";
@@ -26,6 +26,11 @@ import { useNearViewport } from "@/lib/use-near-viewport";
 
 import { propertyHref } from "@/lib/property-url";
 export { propertyHref } from "@/lib/property-url";
+
+function listingFactLabel(value: string) {
+  const label = value.trim();
+  return !label || /^[-\u2013\u2014\u2212]+$|^0\s+baths?$/i.test(label) ? "NA" : label;
+}
 
 function propertyCardLocation(p: Pick<Property, "localityName" | "locality" | "city">) {
   const parts = [p.localityName, p.locality]
@@ -63,12 +68,11 @@ function RealtorAvatar({ name, photo }: { name: string; photo?: string }) {
   </div>;
 }
 
-function PropertyCardRealtorFooter({ property: p, path, realListing, canContact }: {
+function PropertyCardRealtorFooter({ property: p, listing, canContact }: {
   property: Property;
-  path: string;
-  realListing: boolean;
+  listing?: LeadListing;
   canContact: boolean;
-}) {
+}) { 
   // The realtor loads when the card is near the screen, not for every card at once (a project page
   // renders up to 200 cards in one rail). A realtor already loaded for another card shows at once.
   const footer = useRef<HTMLDivElement>(null);
@@ -85,13 +89,13 @@ function PropertyCardRealtorFooter({ property: p, path, realListing, canContact 
     <div className="flex min-w-0 items-center gap-2.5">
       <RealtorAvatar name={realtorName} photo={photo} />
       <div className="min-w-0">
-        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} known={known} /></p>
-        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} /></p>
+        <p className="truncate text-sm leading-5 font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={realtorName} known={known} listing={listing} /></p>
+        <p className="truncate text-xs leading-4 text-rez-graphite [&_button]:block [&_button]:max-w-full [&_button]:truncate [&_button]:font-normal"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={firmName} known={known} listing={listing} /></p>
       </div>
     </div>
     {/* Contact enquiries are available to guests as well as signed-in visitors. */}
-    <LeadDialog pendingFor={p.id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={p.title} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} intents={PROPERTY_INTENTS} listing={realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined} mobileSheet>
-      <Button variant="outline" className="h-9 min-w-[100px] shrink-0 rounded-full border-[#D1D5DB] bg-white px-5 text-xs font-semibold text-[#18181B] shadow-none hover:bg-[#F3F4F6]" disabled={realListing && !canContact} title={realListing && !canContact ? "Broker details are unavailable" : undefined}>Connect</Button>
+    <LeadDialog pendingFor={p.id} defaultIntent="Please contact me" mode="contact" title="Contact the realtor" description={p.title} target={{ propertyId: p.id, realtorId: p.realtorId }} recipient={p.realtorFirm || "the realtor"} intents={PROPERTY_INTENTS} listing={listing} mobileSheet>
+      <Button variant="outline" className="h-9 min-w-[100px] shrink-0 rounded-full border-[#D1D5DB] bg-white px-5 text-xs font-semibold text-[#18181B] shadow-none hover:bg-[#F3F4F6]" disabled={listing && !canContact} title={listing && !canContact ? "Broker details are unavailable" : undefined}>Connect</Button>
     </LeadDialog>
   </div>;
 }
@@ -101,20 +105,21 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
   const row = layout === "row";
   const rent = p.intent === "rent", path = propertyHref(p);
   const realListing = BACKEND_ID_PATTERN.test(p.id);
+  const listing = realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined;
   const canContact = !!p.realtorId && !!p.realtorFirmId;
   const office = p.category === "offices" || /office/i.test(p.unitType || p.specs[0]?.value || "");
   const retail = p.category === "retail" || /shop|showroom/i.test(p.unitType || p.specs[0]?.value || "");
   const features = [
     { Icon: retail ? Store : office ? Building2 : BedDouble, label: retail ? "Retail type" : office ? "Office type" : "Bedrooms", value: office || retail ? p.specs[0]?.value || p.unitType || "NA" : p.bhk ? `${p.bhk} BHK` : p.specs[0]?.value || p.unitType || "NA" },
-    { Icon: Bath, label: "Bathrooms", value: p.bathrooms !== undefined ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "NA" },
-    { Icon: Car, label: "Parking", value: p.parking !== undefined ? `${p.parking} ${p.parking === 1 ? "Parking" : "Parks"}` : "NA" },
+    { Icon: Bath, label: "Bathrooms", value: p.bathrooms ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "NA" },
+    { Icon: Car, label: "Parking", value: p.parking ? `${p.parking} Parks` : "NA" },
     { Icon: Sofa, label: "Furnishing", value: p.furnishing || p.specs.find(spec => spec.label === "Furnishing")?.value || "NA" },
   ];
   return <article className={cn("group relative flex h-full w-full max-w-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-[0_1px_3px_#0000001f]", row && "md:grid md:max-w-none md:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] md:rounded-lg")}>
     <div className={cn("relative h-[calc(240px*var(--property-space-scale,1))] shrink-0 bg-rez-cloud", row && "md:h-auto md:min-h-[calc(208px*var(--property-space-scale,1))] xl:min-h-[calc(250px*var(--property-space-scale,1))] 2xl:min-h-[calc(280px*var(--property-space-scale,1))]")}>
       <PropertyCardImageCarousel key={p.id} images={p.images} label={p.title || "Property listing"} href={path} priority={priority} />
       <div className="pointer-events-none absolute inset-x-3 top-5 flex min-w-0 items-center gap-2 sm:right-5">
-        {availabilityLabel(p) && <span className="min-w-0 max-w-full flex-1 truncate whitespace-nowrap rounded-[4px] bg-black px-3 py-1 text-[11px] font-semibold text-white sm:max-w-[calc(100%-184px)] sm:flex-none sm:text-xs">{availabilityLabel(p)}</span>}
+        {availabilityLabel(p) && <span className="min-w-0 max-w-full truncate whitespace-nowrap rounded-[4px] bg-black px-3 py-1 text-[11px] font-semibold text-white sm:max-w-[calc(100%-184px)] sm:flex-none sm:text-xs">{availabilityLabel(p)}</span>}
         <ViewedEye listingId={p.id} className="size-[18px] text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
         <div className="pointer-events-auto ml-auto flex shrink-0 gap-3">
           <BrochureButton url={p.brochureUrl} listingId={realListing ? p.id : undefined} path={path} iconOnly variant="outline" size="icon" className="size-6 shrink-0 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite shadow-none hover:bg-white hover:text-black [&_svg]:size-[14px] [&_img]:size-[14px]" />
@@ -132,14 +137,14 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
         </div>
         <Link href={path} className="flex flex-wrap items-center justify-between gap-2 cursor-pointer no-underline">
           <div><p className="text-lg leading-7 font-semibold">{priceLabel(p)}</p>{!p.priceHidden && p.price > 0 && (rent ? (p.securityDeposit ? <p className="text-xs leading-4 font-medium text-rez-graphite">Deposit: {depositLabel(p.securityDeposit)}</p> : null) : <p className="text-xs leading-4 font-medium text-rez-graphite">{p.ratePerSqft ? `₹ ${formatNumber(p.ratePerSqft)} per sqft` : formatRate(p.price, p.areaSqft, rent)}</p>)}</div>
-          <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatNumber(p.areaSqft)} sqft` : "NA"}</span>
+          <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatAreaNumber(p.areaSqft)} sqft` : "NA"}</span>
         </Link>
         <dl className="grid grid-cols-4 rounded-md bg-[#F3F4F6] py-2">
-          {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{feature.value}</dd></div>)}
+          {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{listingFactLabel(feature.value)}</dd></div>)}
         </dl>
-        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
+        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} listing={listing} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
       </div>
-      {!row && <PropertyCardRealtorFooter property={p} path={path} realListing={realListing} canContact={canContact} />}
+      {!row && <PropertyCardRealtorFooter property={p} listing={listing} canContact={canContact} />}
     </div>
   </article>;
 }
@@ -188,7 +193,7 @@ export function PropertyRow({
         </span>}
         {facts.map((f) => (
           <span key={f} className="rounded-full border border-rez-smoke px-2.5 py-[5px]">
-            {f}
+            {listingFactLabel(f)}
           </span>
         ))}
       </div>
@@ -234,7 +239,7 @@ export function PropertyPhotoCard({
           {facts.map((f, i) => (
             <span key={i} className="flex items-center gap-2">
               {i > 0 && <span aria-hidden className="h-3.5 w-px bg-rez-smoke" />}
-              {f}
+              {listingFactLabel(f)}
             </span>
           ))}
         </div>

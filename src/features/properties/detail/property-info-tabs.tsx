@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAreaNumber } from "@/lib/format";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -232,7 +233,7 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
             <dl className="grid grid-cols-3 gap-4 sm:gap-11">
               <UnderlinedField label="No. of towers" value={project.listingStatistics ? project.listingStatistics.towers ?? "-" : project.towers} upper />
               <UnderlinedField label="Total units" value={project.listingStatistics ? project.listingStatistics.units == null ? "-" : formatNumber(project.listingStatistics.units) : formatNumber(project.units)} upper />
-              <UnderlinedField label="Total area" value={project.listingStatistics ? project.listingStatistics.area == null ? "-" : `${project.listingStatistics.area} ${project.listingStatistics.areaUnit || ""}`.trim() : `${project.acres} acres`} upper />
+              <UnderlinedField label="Total area" value={project.listingStatistics ? project.listingStatistics.area == null ? "-" : `${formatAreaNumber(project.listingStatistics.area)} ${project.listingStatistics.areaUnit || ""}`.trim() : `${project.acres} acres`} upper />
             </dl>
           </div>
         ) : (

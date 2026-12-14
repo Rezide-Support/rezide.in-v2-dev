@@ -10,7 +10,6 @@ import userEvent from "@testing-library/user-event";
 import { Building2, Images, LayoutGrid } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaGallery } from "./media-gallery";
-import { MobileListingNav } from "./mobile-listing-nav";
 import { useSessionStore } from "@/stores/session";
 import { BackendAmenityTile } from "./amenity-list";
 
@@ -168,57 +167,6 @@ describe("MediaGallery photo labels", () => {
   });
 });
 
-describe("mobile listing navigation", () => {
-  const renderNav = () => {
-    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) { return (this.id ? [{}] : []) as unknown as DOMRectList; });
-    Element.prototype.scrollTo = vi.fn();
-    return render(<div data-listing-detail><section id="overview">Overview content</section><section id="property">Property content</section><section id="recent">Transaction content</section><section id="compare">Comparison content</section><MobileListingNav /></div>);
-  };
-  it("hides guest-only restricted and absent sections, and opens sign-in for account and compare", async () => {
-    useSessionStore.setState({ session: null });
-    const user = userEvent.setup();
-    renderNav();
-    const strip = screen.getByRole("navigation", { name: "Listing sections" });
-    await waitFor(() => expect(within(strip).getByRole("button", { name: "Property" })).toBeInTheDocument());
-    expect(within(strip).queryByRole("button", { name: "Transactions" })).not.toBeInTheDocument();
-    expect(within(strip).queryByRole("button", { name: "Compare apartments" })).not.toBeInTheDocument();
-    expect(within(strip).queryByRole("button", { name: "Dimensions" })).not.toBeInTheDocument();
-    const icons = screen.getByRole("navigation", { name: "Mobile navigation" });
-    await user.click(within(icons).getByRole("button", { name: "Compare" }));
-    await user.click(within(icons).getByRole("button", { name: "Account" }));
-    expect(push).toHaveBeenCalledTimes(2);
-    expect(push.mock.calls[0][0]).toContain("modal=signIn");
-  });
-  it("shows authenticated sections and opens an account sheet above the bottom navigation", async () => {
-    useSessionStore.getState().signIn({ user: { id: "u1", role: "seeker", firstName: "Asha", lastName: "Rao", phone: "9820012345" }, expiresAt: new Date(Date.now() + 60_000).toISOString() });
-    const user = userEvent.setup();
-    renderNav();
-    const strip = screen.getByRole("navigation", { name: "Listing sections" });
-    await waitFor(() => expect(within(strip).getByRole("button", { name: "Transactions" })).toBeInTheDocument());
-    expect(within(strip).getByRole("button", { name: "Compare apartments" })).toBeInTheDocument();
-    await user.click(within(screen.getByRole("navigation", { name: "Mobile navigation" })).getByRole("button", { name: "Account" }));
-    expect(screen.getByRole("dialog", { name: "Your account" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Viewed properties" })).toHaveAttribute("href", "/dashboard/my-searches/viewed");
-  });
-  it("scrolls below the header and updates the active section as the page scrolls", async () => {
-    useSessionStore.setState({ session: null });
-    const user = userEvent.setup();
-    renderNav();
-    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    let propertyTop = 1000;
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      return { top: this.id === "property" ? propertyTop : -100, bottom: 0, height: 100, width: 100, left: 0, right: 100, x: 0, y: 0, toJSON() {} };
-    });
-    const strip = screen.getByRole("navigation", { name: "Listing sections" });
-    const property = await within(strip).findByRole("button", { name: "Property" });
-    await user.click(property);
-    expect(scroll).toHaveBeenCalledWith({ top: 928, behavior: "smooth" });
-    propertyTop = 40;
-    fireEvent.scroll(window);
-    await waitFor(() => expect(property).toHaveAttribute("aria-current", "location"));
-  });
-});
-
 vi.mock("./locality-map", () => ({ LocalityMap: () => <div data-testid="marker-map">Marker map</div> }));
 
 describe("Listing locality", () => {
@@ -259,6 +207,17 @@ describe("Listing locality", () => {
   expect(screen.queryByTestId("marker-map")).not.toBeInTheDocument();
   expect(request).toHaveBeenCalled();
   view.unmount(); client.clear();
+ });
+ it("uses the listing locality and skips project landmarks when the project is hidden", async () => {
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => null } as Response);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><ListingLocality property={{ ...property, projectHidden: true, localityName: "15th Road" }} /></QueryClientProvider>);
+  expect(await screen.findByText("Explore 15th Road")).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0]).toBe("/api/localities?page=1&pageSize=1");
+  expect(screen.queryByRole("button", { name: "Schools" })).not.toBeInTheDocument();
+  view.unmount();
+  client.clear();
  });
  it("hides locality and skips requests when no locality name is available", () => {
   const request = vi.spyOn(globalThis,"fetch");

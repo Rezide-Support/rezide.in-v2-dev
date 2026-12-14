@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { RealtorProfilePopup } from "./person-profile";
+import { api } from "@/lib/api/client";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -11,6 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const ID = "67f0e8445817e6ef8d80f824";
+const listing = { id: "67f0e8445817e6ef8d80f822", firmId: "f", brokerId: ID, name: "Oberoi Prisma", path: "/properties/oberoi-prisma" };
 const person = { lookupId: ID, id: ID, firstName: "Gautam", name: "Gautam Rao", photo: "", firmId: "f", firmName: "AssetPro", since: "1994", about: "", languages: [], specializations: [], memberOf: [], subRegions: [], localities: [], projects: [], addresses: [], socials: [], maskedPhone: "+9198210XXXXX" };
 const page = { items: [], sale: 0, rent: 0, total: 0, page: 1, perPage: 9, pageCount: 1 };
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -25,7 +28,7 @@ describe("the realtor popup on a listing card", () => {
   const open = async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <RealtorProfilePopup lookupId={ID} purpose="sale" label="Gautam Rao" />
+        <RealtorProfilePopup lookupId={ID} purpose="sale" label="Gautam Rao" listing={listing} />
       </QueryClientProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "View realtor profile: Gautam Rao" }));
@@ -36,6 +39,23 @@ describe("the realtor popup on a listing card", () => {
     await open();
     expect(await screen.findByText("+9198210XXXXX")).toBeInTheDocument();
     expect(String(fetch.mock.calls[0]![0])).toBe(`/api/brokers/person?lookupId=${ID}`);
+  });
+
+  it("submits the phone icon enquiry to the listing endpoint", async () => {
+    const backend = new MockAdapter(api);
+    const endpoint = `/api/properties/${listing.id}/enquiry`;
+    backend.onPost(endpoint).reply(200, { message: "Your enquiry has been sent successfully." });
+    try {
+      await open();
+      await userEvent.click(await screen.findByRole("button", { name: "Contact Gautam Rao" }));
+      await userEvent.type(screen.getByRole("textbox", { name: /^Name/i }), "Asha Rao");
+      await userEvent.type(screen.getByRole("textbox", { name: /mobile number/i }), "9820012345");
+      await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+      expect(await screen.findByText("Request sent.")).toBeInTheDocument();
+      expect(backend.history.post.map(({ url }) => url)).toEqual([endpoint]);
+    } finally {
+      backend.restore();
+    }
   });
 
   it("doesn't cancel the listings request when the list mounts twice (React's development double mount)", async () => {

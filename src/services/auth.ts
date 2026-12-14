@@ -32,6 +32,7 @@ export type VerifyOtpInput = {
   phone: string;
   code: string;
   role: UserRole;
+  salutation?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -137,6 +138,11 @@ export async function updateUserName(id: string, name: { firstName: string; last
   return { ...current, ...body, ...(saved.firstname || saved.lastname ? saved : {}), _id: current._id ?? id };
 }
 
+export async function fetchSalutations(): Promise<{ label: string; value: string }[]> {
+  const { data } = await api.get<{ data: { _id: string | number; name: string }[] }>("/repository/salutation/");
+  return data.data.map(({ _id, name }) => ({ label: name, value: String(_id) }));
+}
+
 /** Sends an OTP: the login OTP for sign-in, an SMS OTP otherwise. */
 export async function requestOtp(phone: string, { purpose = "signin", role }: OtpOptions = {}): Promise<OtpChallenge> {
   if (purpose === "signup" && role === "realtor") {
@@ -172,6 +178,7 @@ export async function verifyOtp(input: VerifyOtpInput, { purpose = "signin" }: O
 
   const { data } = await api.post(`${USER_URL}/add/customer`, {
     ...CUSTOMER_ACCOUNT,
+    salutation: input.salutation ?? "",
     phone,
     firstname: input.firstName?.trim(),
     lastname: input.lastName?.trim(),

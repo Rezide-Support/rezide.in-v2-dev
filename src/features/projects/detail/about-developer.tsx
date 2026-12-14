@@ -45,7 +45,7 @@ export function AboutDeveloper({ project: p, stats }: { project: Project; stats?
 
   return (
     // `id="enquire"`: project cards' "Contact" link lands here, next to Contact Builder.
-    <section id="enquire" aria-labelledby="dev-heading" className="flex scroll-mt-24 flex-col">
+    <section id="enquire" aria-labelledby="dev-heading" className="flex scroll-mt-24 flex-col py-10">
       <V1Title id="dev-heading" className="mb-2 lg:my-10">
         About developer
       </V1Title>

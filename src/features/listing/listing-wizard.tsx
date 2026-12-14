@@ -8,7 +8,7 @@ import { FormError } from "@/components/common/form-field";
 import { Button } from "@/components/ui/button";
 import { AccountSidebar } from "@/features/account/account-sidebar";
 import { errorMessage } from "@/lib/api/client";
-import { formatNumber } from "@/lib/format";
+import { formatAreaNumber, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { submitListing } from "@/services/mutations";
 import { useListingDraftStore } from "@/stores/listing-draft";
@@ -49,7 +49,7 @@ function Preview({ draft }: { draft: ListingDraft }) {
   const title = [draft.configuration, draft.unitType ?? "Property", draft.projectName ? `in ${draft.projectName}` : ""].filter(Boolean).join(" ");
   const specs = [
     [draft.configuration ?? "—", "Config"],
-    [area ? formatNumber(area) : "—", "Sq ft"],
+    [area ? formatAreaNumber(area) : "—", "Sq ft"],
     [draft.floor ? `${draft.floor}${draft.totalFloors ? ` / ${draft.totalFloors}` : ""}` : "—", "Floor"],
     [draft.facing ?? "—", "Facing"],
     [draft.furnishing?.split(" ")[0] ?? "—", "Furnishing"],

@@ -69,6 +69,7 @@ const row = {
   images: [{ url: "photo1" }],
   saleRange: { minimumPriceRange: 16191928, maximumPriceRange: 65000000, avgRate: 34305.4 },
   sale_range: "1.62 Cr. - 6.50 Cr.",
+  rent_range: "50K - 1.78L",
   rentRange: { minimumPriceRange: 50000, maximumPriceRange: 177867 },
   projectBrochureId: "doc1",
 };
@@ -239,7 +240,7 @@ describe("project detail", () => {
     amenityList: ["Pool", "Gym"],
     completionDate: "2027-06-07T05:30:00.000Z",
     reras: [{ id: "P519", link: "https://maharera.example/1", qrKey: "qr1" }],
-    gallery: { photos: [{ label: "Artist Impression - Project Elevation", key: "a" }], plans: [{ label: "Site Plan", key: "sp" }], amenities: [{ label: null, key: "c" }], sampleFlats: [{ label: null, key: "b" }], videos: [{ label: null, key: "https://youtu.be/x" }] },
+    gallery: { photos: [{ label: "Artist Impression - Project Elevation", key: "a" }], plans: [{ label: "Site Plan", key: "sp" }], amenities: [{ label: "Swimming Pool", key: "c" }], sampleFlats: [{ label: null, key: "b" }], videos: [{ label: null, key: "https://youtu.be/x" }] },
     similarProjectIds: ["66f3ca67d7f5683ae57720fb"],
     developer: { id: "d1", name: "Lodha Group", description: "A developer.", established: "1980", logo: "dev-logo", headquarters: "Mumbai, Maharashtra", cities: ["Mumbai", "Pune"] },
   });
@@ -264,6 +265,8 @@ describe("project detail", () => {
       developerProfile: { id: "d1", name: "Lodha Group", headquarters: "Mumbai, Maharashtra", established: "1980", cities: ["Mumbai", "Pune"] },
     });
     expect(d.project.planImages).toEqual(["https://cdn.rezide.in/images/sp.jpeg"]);
+    expect(d.project.planImageCaptions).toEqual(["Site Plan"]);
+    expect(d.project.amenityImageCaptions).toEqual(["Swimming Pool"]);
     expect(d.similar?.map((p) => p.name)).toEqual(["Similar One"]);
     expect(d.nearby?.map((p) => p.name)).toEqual(["Nearby One"]);
     // The backend's project endpoints aren't read for the project itself.
@@ -360,8 +363,9 @@ describe("listing search", () => {
   it("keeps a withheld price withheld, and photo fallbacks as their source", () => {
     const hidden = toServiceProperty(listingCard({ price: { amount: null, hidden: true, ratePerSqft: null, deposit: null } }));
     expect(hidden).toMatchObject({ price: 0, priceHidden: true, ratePerSqft: undefined });
-    const flats = toServiceProperty(listingCard({ photoSource: "sample-flat", images: [{ label: "2 BHK", key: "flat1" }] }));
+    const flats = toServiceProperty(listingCard({ project: null, projectName: null, photoSource: "sample-flat", images: [{ label: "2 BHK", key: "flat1" }] }));
     expect(flats).toMatchObject({ photoSource: "sample-flat", images: ["https://cdn.rezide.in/images/flat1.jpeg"] });
+    expect(flats.projectId).toBeUndefined();
     expect(toServiceProperty(listingCard({ photoSource: "none", images: [] })).photoSource).toBe("placeholder");
   });
 
@@ -455,6 +459,27 @@ describe("listing detail", () => {
     backend.onAny().reply(200, {});
     const { property, project } = await getListingDetail("67f0e8445817e6ef8d80f822");
     expect(property.projectHidden).toBe(true);
+    expect(property.projectId).toBeUndefined();
+    expect(project).toBeNull();
+  });
+
+  it("renders sample-flat photos without exposing hidden project metadata", async () => {
+    const id = "69958fc5ed3ff3634302c585";
+    service.onGet(`${SERVICE}/v2/customers/listings/${id}`).reply(200, {
+      data: detail({
+        id, project: null, projectName: null, projectInfo: null, projectHidden: true,
+        photoSource: "sample-flat",
+        images: [{ label: "3 BHK", key: "flat1" }],
+        gallery: { apartment: [], exteriorDay: [], exteriorNight: [], plans: [] },
+      }),
+    });
+    backend.onAny().reply(200, {});
+    const { property, project } = await getListingDetail(id);
+    expect(property).toMatchObject({
+      projectHidden: true,
+      photoSource: "sample-flat",
+      galleryPhotos: [{ label: "3 BHK", url: "https://cdn.rezide.in/images/flat1.jpeg" }],
+    });
     expect(property.projectId).toBeUndefined();
     expect(project).toBeNull();
   });

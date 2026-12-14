@@ -10,6 +10,7 @@ import { count, record, text } from "@/features/realtors/directory-model";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
 import { serviceRealtorListings, usesFrontendService } from "@/services/frontend-service";
 import { toBackendCity } from "@/services/locations";
+import { personalNameText } from "@/lib/validation";
 import { realtorContactInput } from "@/features/realtors/contact-input";
 
 
@@ -19,7 +20,7 @@ const phone = z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().re
 const name = z.string().trim().min(2).max(100);
 const email = z.email().max(254);
 
-export const invitationInput = z.object({ type: z.literal("listRealtors"), fullName: name, email, mobile: phone, realtorName: name, source: z.literal("Rezide.in find realtor page") });
+export const invitationInput = z.object({ type: z.literal("listRealtors"), fullName: personalNameText.min(2).max(100), email, mobile: phone, realtorName: name, source: z.literal("Rezide.in find realtor page") });
 
 function positive(value: string | null, fallback: number, max: number) {
   const n = Number(value);

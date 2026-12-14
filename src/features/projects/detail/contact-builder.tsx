@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api/client";
+import { cleanPersonalNameInput, personalNameMessage, personalNamePattern } from "@/lib/personal-name";
 import { fetchDeveloperContact, fetchProjectDeveloperContact, type DeveloperContact } from "@/services/developers";
 import { sendDeveloperContactLead, type DeveloperContactLead } from "@/services/mutations";
 import { useSession } from "@/stores/session";
@@ -46,6 +47,7 @@ type Errors = Partial<Record<"name" | "mobile" | "email" | "broker" | "reason" |
 export function validateContact(v: Values): Errors {
   const e: Errors = {};
   if (!v.name.trim()) e.name = "Name cannot be empty";
+  else if (!personalNamePattern.test(v.name.trim())) e.name = personalNameMessage;
   if (!v.mobile.trim()) e.mobile = "Mobile cannot be empty";
   if (!v.email.trim()) e.email = "Email cannot be empty";
   if (v.broker === undefined) e.broker = "Please specify if you are a broker";
@@ -207,7 +209,7 @@ function ContactForm({ project: p, developerName, developerId, onContact }: { pr
           <h3 className="text-xs font-semibold text-gray-800 lg:text-base">Fill the below form to get sponsor contact info.</h3>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Name</span>
-            <input value={v.name} onChange={(e) => set("name", e.target.value)} placeholder="Name" autoComplete="name" aria-invalid={!!errors.name} className={inputCls(errors.name)} />
+            <input value={v.name} onChange={(e) => set("name", cleanPersonalNameInput(e.currentTarget))} placeholder="Name" autoComplete="name" aria-invalid={!!errors.name} className={inputCls(errors.name)} />
             {errorText(errors.name)}
           </label>
           <label className="flex flex-col gap-1">

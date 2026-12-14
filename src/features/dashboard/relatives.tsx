@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/brand/icon";
 import { Button } from "@/components/ui/button";
+import { cleanPersonalNameInput } from "@/lib/personal-name";
 import { cn } from "@/lib/utils";
 import type { Relative } from "@/types/dashboard";
 import { RELATIONS } from "./contact-fields";
@@ -106,7 +107,7 @@ export function RelativesEditor({ value, onChange }: { value: Relative[]; onChan
                 {label}
                 <span className="relative flex">
                   {k === "mobile" && <span className="absolute top-1/2 left-3 -translate-y-1/2 text-sm font-normal text-rez-graphite">+91</span>}
-                  <input value={draft[k]} onChange={(e) => upd({ [k]: e.target.value })} placeholder={ph} inputMode={k === "mobile" ? "numeric" : undefined} className={cn(inputClass, "font-normal", k === "mobile" && "pl-11")} />
+                  <input value={draft[k]} onChange={(e) => upd({ [k]: k === "firstName" || k === "lastName" ? cleanPersonalNameInput(e.currentTarget) : e.currentTarget.value })} placeholder={ph} inputMode={k === "mobile" ? "numeric" : undefined} className={cn(inputClass, "font-normal", k === "mobile" && "pl-11")} />
                 </span>
               </label>
             ))}

@@ -2,7 +2,7 @@ import { isBackendId } from "@/lib/ids";
 import { escapeHtml } from "@/lib/html";
 export { escapeHtml } from "@/lib/html";
 import { propertyHref } from "@/features/properties/property-card";
-import { formatPrice } from "@/lib/format";
+import { formatAreaNumber, formatPrice } from "@/lib/format";
 import { itemPrice, openableListingId, type ListingItem, type MapItem, type ProjectItem } from "@/services/map-search";
 import { propertySearchHref } from "./criteria";
 import type { MapPoint } from "./leaflet-map";
@@ -30,7 +30,7 @@ function listingSpecs(i: ListingItem, property?: Property) {
   const unit = fromProperty ? "sq.ft" : i.area_unit ? (AREA_UNITS[i.area_unit] ?? i.area_unit.toLowerCase().replaceAll("_", " ")) : "";
   return [
     beds !== undefined && Number.isFinite(beds) && beds > 0 ? `${beds} ${property?.bhk ? "BHK" : "beds"}` : "",
-    area !== undefined && Number.isFinite(area) && area > 0 ? `${area.toLocaleString("en-IN")} ${unit}`.trim() : "",
+    area !== undefined && Number.isFinite(area) && area > 0 ? `${formatAreaNumber(area)} ${unit}`.trim() : "",
   ].filter(Boolean).join(" · ");
 }
 

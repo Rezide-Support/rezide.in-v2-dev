@@ -81,7 +81,7 @@ export type ServiceProjectCard = {
   units: number;
   amenities: { top: string[]; total: number };
   price: { saleMin: number | null; saleMax: number | null; ratePerSqft: number | null; label: string | null };
-  rent: { min: number | null; max: number | null; label: string | null };
+  rent: { min: number | null; max: number | null; label: string | null; rentalYield?: number | null };
   reraIds: string[];
   images: Media[];
   videoUrl: string | null;
@@ -236,7 +236,8 @@ export function toProjectRow(card: ServiceProjectCard): BackendProjectRow {
     images: mediaItems(card.images),
     ...(hasSale ? { saleRange: { minimumPriceRange: u(card.price.saleMin), maximumPriceRange: u(card.price.saleMax), avgRate: u(card.price.ratePerSqft) } } : {}),
     sale_range: card.price.label ?? "",
-    ...(card.rent.min !== null || card.rent.max !== null ? { rentRange: { minimumPriceRange: u(card.rent.min), maximumPriceRange: u(card.rent.max) } } : {}),
+    rent_range: u(card.rent.label),
+    ...(card.rent.min !== null || card.rent.max !== null || card.rent.rentalYield != null ? { rentRange: { minimumPriceRange: u(card.rent.min), maximumPriceRange: u(card.rent.max), rentalYield: u(card.rent.rentalYield) } } : {}),
     projectBrochureId: u(card.brochureKey),
   };
 }
@@ -424,7 +425,7 @@ export function toListingRecord(card: ServiceListingCard): BackendListing {
     ? {
         _id: card.project.id,
         general_information: { project_name: u(card.project.name) },
-        media: card.photoSource === "sample-flat" ? { sample_flats: photos } : card.photoSource === "project" ? { images: photos } : {},
+        media: card.photoSource === "project" ? { images: photos } : {},
       }
     : undefined;
   return {
@@ -439,7 +440,10 @@ export function toListingRecord(card: ServiceListingCard): BackendListing {
     priceHide: card.price.hidden,
     ...(card.projectName ? { property_details: { project_name: card.projectName } } : {}),
     broker_and_agent: { broker_id: u(card.realtor.brokerId), firm_id: u(card.realtor.firmId) },
-    images: { apartment: card.photoSource === "listing" ? photos : [] },
+    images: {
+      apartment: card.photoSource === "listing" ? photos : [],
+      sample_flats: card.photoSource === "sample-flat" ? photos : undefined,
+    },
     listing_address: {
       city: u(card.location.city),
       sub_region: u(card.location.locality),
@@ -535,7 +539,13 @@ export function toListingDetailRecord(d: ServiceListingDetail): BackendListing {
     key_features: d.keyFeatures,
     apartmentAmenities: d.apartmentAmenities,
     furnishingAmenities: d.furnishingAmenities,
-    images: { apartment: mediaItems(d.gallery.apartment), amenities: mediaItems(d.gallery.amenities ?? []), plans: mediaItems(d.gallery.plans), ext_view_day: mediaItems(d.gallery.exteriorDay) },
+    images: {
+      apartment: mediaItems(d.gallery.apartment),
+      sample_flats: base.images?.sample_flats,
+      amenities: mediaItems(d.gallery.amenities ?? []),
+      plans: mediaItems(d.gallery.plans),
+      ext_view_day: mediaItems(d.gallery.exteriorDay),
+    },
     listing_address: { ...base.listing_address, region: u(d.details.region) },
     listing_details: {
       ...base.listing_details,
@@ -562,7 +572,7 @@ export function toListingDetailRecord(d: ServiceListingDetail): BackendListing {
                 address: { city: u(info.city), locality: u(info.locality), sub_region: u(info.subRegion), region: u(info.region) },
                 ...(info.coordinates ? { coordinates: { latitude: info.coordinates.lat, longitude: info.coordinates.lng } } : {}),
               },
-              media: { images: mediaItems(info.photos), amenities: mediaItems(info.amenityImages), ...(d.photoSource === "sample-flat" ? { sample_flats: mediaItems(d.images) } : {}) },
+              media: { images: mediaItems(info.photos), amenities: mediaItems(info.amenityImages) },
               configuration: configId ? [{ _id: configId, layout: "Habitable", partitions: d.rooms.map((r) => ({ name: r.name, length: u(r.length), breadth: u(r.breadth), total_area: u(r.area) })) }] : [],
               amenities: info.amenities,
             },

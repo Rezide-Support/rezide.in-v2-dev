@@ -5,9 +5,8 @@ import { useEffect, useState } from "react";
 import { useUrlCriteria } from "@/features/search/use-url-criteria";
 import { directoryQueries } from "@/services/realtor-directory";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pagination } from "@/components/common/pagination";
-import { RemovableChip } from "@/components/common/chip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { directoryFilters, parseDirectoryCriteria, serializeDirectoryCriteria } from "./directory-criteria";
@@ -17,12 +16,10 @@ import { DirectoryCard } from "./directory-cards";
 import { DirectoryLeadForm } from "./directory-forms";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Icon } from "@/components/brand/icon";
-import { cn } from "@/lib/utils";
 
 export function LiveRealtorFinder() {
   const [invitationOpen, setInvitationOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [expandedFor, setExpandedFor] = useState<string | null>(null);
   const { criteria, update } = useUrlCriteria(parseDirectoryCriteria, serializeDirectoryCriteria);
   const filters = directoryFilters(criteria), byName = criteria.by === "name";
   const firms = useQuery({ ...directoryQueries.firms(filters, criteria.page), enabled: !byName });
@@ -44,8 +41,6 @@ export function LiveRealtorFinder() {
   const locations = [...new Set([...options.locations, ...criteria.subRegions])].sort();
   const specializations = [...new Set([...options.specializations, ...criteria.specializations])].sort();
   const languages = [...new Set([...options.languages, ...(criteria.language ? [criteria.language] : [])])].sort();
-  const criteriaKey = JSON.stringify(criteria);
-  const mobileExpanded = expandedFor === criteriaKey;
   const filterControls = <>
     <DirectoryFilterSelect label="Specialization" disabled={optionsQuery.isPending} value={criteria.specializations[0] || ""} options={specializations} onChange={value => update({ specializations: value ? [value] : [] })} />
     <DirectoryFilterSelect label="Location" disabled={optionsQuery.isPending} title="Areas supplied by the selected city firm directory" value={criteria.subRegions[0] || ""} options={locations} onChange={value => update({ subRegions: value ? [value] : [] })} />
@@ -54,13 +49,13 @@ export function LiveRealtorFinder() {
   </>;
   return <>
     <section id="realtor-results" className="scroll-mt-4 px-5 pt-10 sm:px-8 md:pt-20 lg:px-12 xl:px-20 lg:max-[1599.98px]:pt-12"><div className="mx-auto flex max-w-[1280px] flex-col gap-6 lg:max-[1599.98px]:gap-5">
-      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:flex lg:flex-wrap">{filterControls}</div>
+      <div className="hidden items-center gap-3 sm:flex sm:flex-wrap">{filterControls}</div>
       {optionsQuery.isError && <p className="text-xs" role="status">Filter options could not load. You can still search. <button className="underline" onClick={() => optionsQuery.refetch()}>Retry options</button></p>}
-      <div className={cn("flex items-start gap-[7px] sm:flex-wrap sm:gap-2", !anyFilter && "sm:hidden")}><Button variant="outline" className="h-8 shrink-0 gap-1 rounded-xl px-4 text-[13px] sm:hidden" onClick={() => setFiltersOpen(true)}>Filters<Icon name="chevron-left" size={16} className="-rotate-90" /></Button><div className="flex min-w-0 flex-1 flex-wrap gap-2">{(["subRegions", "locality", "projects", "broker", "specializations"] as const).flatMap(key => criteria[key].map(value => <RemovableChip key={`${key}:${value}`} label={value} className="max-sm:max-w-full max-sm:rounded-xl max-sm:border-transparent max-sm:bg-[#f3f0f0] max-sm:px-3 max-sm:text-xs max-sm:font-semibold max-sm:uppercase max-sm:[&>span]:truncate" onRemove={() => update({ [key]: criteria[key].filter(v => v !== value) })}>{value}</RemovableChip>))}{(["language", "gender"] as const).filter(key => criteria[key]).map(key => <RemovableChip key={key} label={criteria[key]} className="max-sm:rounded-xl max-sm:border-transparent max-sm:bg-[#f3f0f0] max-sm:text-xs" onRemove={() => update({ [key]: "" })}>{criteria[key]}</RemovableChip>)}</div></div>
+      <Button variant="outline" className="h-8 self-start gap-1 rounded-xl px-4 text-[13px] sm:hidden" onClick={() => setFiltersOpen(true)}>Filters<Icon name="chevron-left" size={16} className="-rotate-90" /></Button>
       <div className="flex items-baseline justify-between gap-3"><h2 className="min-w-0 text-[22px] leading-normal font-medium tracking-normal sm:text-[44px] sm:leading-none sm:tracking-[-0.02em] lg:text-[60px] lg:max-[1599.98px]:text-[46px]"><span className="font-bold text-black sm:font-semibold sm:text-rez-mocaccino">All</span> {byName ? "Realtors" : "Firms"}<span className="hidden sm:inline">.</span></h2><span aria-live="polite" className="shrink-0 text-sm text-rez-space sm:text-base">{total === undefined ? query.isError ? "Unavailable" : "Loading…" : `${total} found`}</span></div>
     </div></section>
     <section className="px-5 pt-3.5 pb-10 sm:px-8 sm:pt-6 sm:pb-12 lg:px-12 xl:px-20"><div className="mx-auto max-w-[1280px]" aria-busy={query.isFetching}>
-      {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !items ? <div className="grid gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8">{[0, 1, 2, 3].map(i => <div key={i} className="h-[246px] animate-pulse rounded-[18px] bg-rez-cloud" />)}</div> : !items.length ? <EmptyState icon="user" title={`No ${byName ? "realtors" : "firms"} match your search.`} action={anyFilter ? <Button onClick={clear}>Clear filters</Button> : undefined}>Try a different name or location.</EmptyState> : <><ul className="grid grid-cols-1 gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8 xl:max-[1599.98px]:gap-6">{items.map(({ firm, person }, index) => <li key={`${firm.id}:${person?.id || "firm"}`} className={cn(index >= 3 && !mobileExpanded && "hidden sm:list-item")}><DirectoryCard firm={firm} person={person} /></li>)}</ul>{items.length > 3 && !mobileExpanded && <div className="flex justify-center pt-6 sm:hidden"><Button variant="outline" className="h-11 w-[141px] border-black text-base" onClick={() => setExpandedFor(criteriaKey)}>View All</Button></div>}<div className={cn(!mobileExpanded && "hidden sm:block")}><Pagination page={page} pageCount={pageCount} onChange={page => update({ page })} /></div></>}
+      {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !items ? <div className="grid gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8">{[0, 1, 2, 3].map(i => <div key={i} className="h-[246px] animate-pulse rounded-[18px] bg-rez-cloud" />)}</div> : !items.length ? <EmptyState icon="user" title={`No ${byName ? "realtors" : "firms"} match your search.`} action={anyFilter ? <Button onClick={clear}>Clear filters</Button> : undefined}>Try a different name or location.</EmptyState> : <><ul className="grid grid-cols-1 gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8 xl:max-[1599.98px]:gap-6">{items.map(({ firm, person }) => <li key={`${firm.id}:${person?.id || "firm"}`}><DirectoryCard firm={firm} person={person} /></li>)}</ul><Pagination page={page} pageCount={pageCount} onChange={page => update({ page }, { scroll: true })} /></>}
     </div></section>
     <div className="px-4 pb-12 text-center md:pb-20"><Button variant="link" className="max-w-full text-sm whitespace-normal" onClick={() => setInvitationOpen(true)}>Can’t find your realtor? Request an invitation</Button></div>
     <Dialog open={invitationOpen} onOpenChange={setInvitationOpen}><DialogContent className="sm:max-w-[583px]"><DialogHeader><DialogTitle>Request a realtor invitation</DialogTitle><DialogDescription>Tell us who you’d like to see on Rezide.</DialogDescription></DialogHeader><DirectoryLeadForm invitation embedded /></DialogContent></Dialog>
@@ -71,12 +66,17 @@ export function LiveRealtorFinder() {
 function DirectoryFilterSelect({ label, title, value, options, disabled, onChange }: { label: string; title?: string; value: string; options: string[]; disabled: boolean; onChange: (value: string) => void }) {
   const allValue = "__all__";
   return <Select value={value || allValue} onValueChange={next => onChange(next === allValue ? "" : next)} disabled={disabled}>
-    <SelectTrigger aria-label={label} title={title} className="h-[48px] lg:max-[1599.98px]:h-10 w-full min-w-0 rounded-full border-rez-smoke px-5 text-sm font-semibold lg:w-[190px] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:truncate">
+    <SelectTrigger aria-label={label} title={title} className="w-full min-w-0 gap-3 rounded-full border-rez-smoke px-5 text-left text-sm font-semibold data-[size=default]:h-auto data-[size=default]:min-h-12 *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:block max-sm:whitespace-normal max-sm:*:data-[slot=select-value]:wrap-anywhere sm:w-max sm:min-w-[190px] lg:max-[1599.98px]:data-[size=default]:min-h-10">
       <SelectValue placeholder={label} />
     </SelectTrigger>
-    <SelectContent position="popper" align="start" collisionPadding={16} className="z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-0 max-w-[calc(100vw-32px)] rounded-xl bg-white p-1">
-      <SelectItem value={allValue} className="min-h-11 px-3 pr-8 text-sm whitespace-normal [overflow-wrap:anywhere]">{label}</SelectItem>
-      {options.map(option => <SelectItem key={option} value={option} className="min-h-11 px-3 pr-8 text-sm whitespace-normal [overflow-wrap:anywhere]">{option}</SelectItem>)}
+    <SelectContent position="popper" align="start" collisionPadding={16} className="z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-0 max-w-[calc(100vw-32px)] bg-white">
+      <SelectGroup>
+        {[{ value: allValue, label }, ...options.map(option => ({ value: option, label: option }))].map(item => (
+          <SelectItem key={item.value} value={item.value} className="min-h-9 py-2 pl-2.5 pr-7 whitespace-normal wrap-anywhere">
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectGroup>
     </SelectContent>
   </Select>;
 }

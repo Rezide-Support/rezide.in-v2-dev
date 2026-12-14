@@ -379,21 +379,42 @@ export async function fetchProperties(criteria: PropertySearchCriteria, area?: M
 /** Listings per request to /api/properties/by-ids (the route accepts up to three). */
 const BY_IDS_CHUNK = 3;
 
+/** Resolve card data without loading the broker, similar listings, or other page details. */
+export async function getPropertyCardsByIds(listingIds: string[]): Promise<Property[]> {
+  const { data } = await api.post<BackendListingPage>("/Inventory/listing/ids", { listingIds })
+    .catch(() => ({ data: undefined }));
+  const records = new Map(
+    (Array.isArray(data?.data) ? data.data : [])
+      .flatMap((row) => row?._id && listingIds.includes(row._id) ? [[row._id, row] as const] : []),
+  );
+
+  const missing = listingIds.filter((id) => !records.has(id));
+  const fallback = await Promise.allSettled(missing.map(async (id) => {
+    const { data: listing } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
+    if (listing?._id === id) records.set(id, listing);
+  }));
+  if (!records.size) {
+    const failure = fallback.find((result) =>
+      result.status === "rejected" && !(result.reason instanceof ApiError && result.reason.status === 404),
+    );
+    if (failure?.status === "rejected") throw failure.reason;
+  }
+  return listingIds.flatMap((id) => {
+    const listing = records.get(id);
+    return listing ? [toProperty(listing)] : [];
+  });
+}
+
 /**
  * Several listings' card data in one batched read per three (POST /api/properties/by-ids →
- * POST /Inventory/listing/ids), for places that show only a name, photo and price. They used to
- * load each listing's whole detail page: ~5 backend calls each, plus a view counted per hover
- * (API inspection G-03 / P-43). Listings that no longer exist are simply absent.
+ * POST /Inventory/listing/ids), for places that show only a name, photo and price.
  */
 export async function fetchPropertiesByIds(ids: string[]): Promise<Property[]> {
   const wanted = [...new Set(ids.filter((id) => BACKEND_ID_PATTERN.test(id)))];
   if (wanted.length === 0) return [];
   const chunks = Array.from({ length: Math.ceil(wanted.length / BY_IDS_CHUNK) }, (_, i) => wanted.slice(i * BY_IDS_CHUNK, (i + 1) * BY_IDS_CHUNK));
   const pages = await Promise.all(chunks.map(async (listingIds) => {
-    if (isServer) {
-      const { data } = await api.post<BackendListingPage>("/Inventory/listing/ids", { listingIds });
-      return (Array.isArray(data?.data) ? data.data : []).filter((row) => row && listingIds.includes(row._id ?? "")).map(toProperty);
-    }
+    if (isServer) return getPropertyCardsByIds(listingIds);
     const { data } = await api.post<{ items?: Property[] }>("/api/properties/by-ids", { listingIds }, { baseURL: "" });
     return data.items ?? [];
   }));

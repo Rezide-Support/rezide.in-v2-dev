@@ -1,3 +1,4 @@
+import { formatAreaNumber } from "@/lib/format";
 import type {
   Facing,
   Furnishing,
@@ -201,7 +202,7 @@ function describe(r: Row): string {
     r.cat === "homes"
       ? `${r.bhk === 1 && r.unit === "Studio" ? "studio" : `${r.bhk} BHK ${r.unit.toLowerCase()}`}`
       : r.unit.toLowerCase();
-  return `A ${what} in ${r.loc}, ${r.city}, listed ${r.intent === "buy" ? "for sale" : "for rent"} with ${realtor.firm}. ${r.area.toLocaleString("en-IN")} sq ft ${AREA_BASIS[r.cat].toLowerCase()} area. This is sample listing content for the prototype; details will come from the listings service.`;
+  return `A ${what} in ${r.loc}, ${r.city}, listed ${r.intent === "buy" ? "for sale" : "for rent"} with ${realtor.firm}. ${formatAreaNumber(r.area)} sq ft ${AREA_BASIS[r.cat].toLowerCase()} area. This is sample listing content for the prototype; details will come from the listings service.`;
 }
 
 const jitter = (seed: number): number => ((seed * 9301 + 49297) % 233280) / 233280 - 0.5;

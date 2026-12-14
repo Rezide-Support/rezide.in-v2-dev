@@ -101,10 +101,10 @@ describe("property search criteria ↔ URL", () => {
   });
 
   it("labels area ranges with the prototype's band names", () => {
-    expect(areaRangeLabel(500, 1_000)).toBe("500 – 1,000 sq ft");
+    expect(areaRangeLabel(500, 1_000)).toBe("500 – 1000 sq ft");
     expect(areaRangeLabel(undefined, 500)).toBe("Below 500 sq ft");
-    expect(areaRangeLabel(10_000, undefined)).toBe("Above 10,000 sq ft");
-    expect(areaRangeLabel(2_000, 3_000)).toBe("2,000 – 3,000 sq ft");
+    expect(areaRangeLabel(10_000, undefined)).toBe("Above 10000 sq ft");
+    expect(areaRangeLabel(2_000, 3_000)).toBe("2000 – 3000 sq ft");
   });
 
   it("counts active refinements but not city, intent, sort or paging", () => {

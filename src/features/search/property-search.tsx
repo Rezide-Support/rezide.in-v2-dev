@@ -648,7 +648,7 @@ function PropertyListingSearch() {
         {/* Desktop: map and results fill the screen below the header (64px + 1px border); the results scroll in their panel. */}
         {/* Dual-screen: map on one screen, results on the other (see fold-x / fold-y in globals.css). */}
         <div className="grid grid-cols-1 lg:h-[calc(100dvh-65px)] lg:grid-cols-[minmax(0,1fr)_clamp(300px,28vw,340px)] lg:grid-rows-[minmax(0,1fr)] fold-x:h-auto! fold-x:grid-cols-[var(--seg-0-width)_var(--seg-1-width)]! fold-x:grid-rows-none! fold-x:gap-x-(--hinge-width) fold-y:h-auto! fold-y:grid-cols-1! fold-y:grid-rows-none!">
-          <div className="relative isolate h-[60svh] min-h-[360px] overflow-hidden bg-rez-cloud lg:h-full lg:min-h-0 fold-x:sticky fold-x:top-0 fold-x:h-dvh! fold-x:self-start fold-y:sticky fold-y:top-0 fold-y:z-10 fold-y:h-(--seg-0-height)! fold-y:min-h-0">
+          <div className="relative isolate h-[60svh] min-h-[360px] overflow-hidden bg-rez-cloud max-sm:h-[calc(60svh+80px)] max-sm:min-h-[440px] lg:h-full lg:min-h-0 fold-x:sticky fold-x:top-0 fold-x:h-dvh! fold-x:self-start fold-y:sticky fold-y:top-0 fold-y:z-10 fold-y:h-(--seg-0-height)! fold-y:min-h-0">
             {/* Keyed by city so choosing another city re-centres the map. */}
             <MapExplorer spatialFilters={spatialFilters} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
             <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex flex-col gap-2 sm:gap-2.5">
@@ -711,24 +711,6 @@ function PropertyListingSearch() {
                 <span className="max-sm:sr-only">List View</span>
               </Button>
               {focused && <button type="button" onClick={clearFocus} aria-label="Exit area" className="pointer-events-auto flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-full bg-white px-4 text-sm font-semibold shadow-rez-md hover:bg-rez-cloud max-sm:size-11 max-sm:px-0"><span aria-hidden>×</span><span className="max-sm:sr-only">Exit area</span></button>}
-            </div>
-            {/* The applied filters, kept on the map (Homes / To Buy are at the top of the results panel). */}
-            <div className="flex flex-wrap items-center gap-2 empty:hidden">
-              {criteria.q && (
-                <RemovableChip label={`“${criteria.q}”`} onRemove={() => update({ q: "" })} className="pointer-events-auto h-10 shadow-rez-md">
-                  “{criteria.q}”
-                </RemovableChip>
-              )}
-              {chips.map((c) => (
-                <RemovableChip key={c.key} label={c.label} onRemove={c.remove} className="pointer-events-auto h-10 shadow-rez-md">
-                  {c.label}
-                </RemovableChip>
-              ))}
-              {(chips.length > 0 || criteria.q) && (
-                <button type="button" onClick={clearAll} className="pointer-events-auto h-10 rounded-full bg-white px-4 text-[13px] font-semibold underline underline-offset-4 shadow-rez-md hover:bg-rez-cloud">
-                  Clear all
-                </button>
-              )}
             </div>
             </div>
             )} />
@@ -912,7 +894,7 @@ function PropertyListingSearch() {
         </div>
 
         {(chips.length > 0 || criteria.q) && (
-          <div className="flex flex-wrap items-center gap-2 [--spacing:0.25rem] [--text-sm:0.875rem]">
+          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap [--spacing:0.25rem] [--text-sm:0.875rem] [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] [&>*]:shrink-0">
             {criteria.q && (
               <RemovableChip size="sm" label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
                 “{criteria.q}”

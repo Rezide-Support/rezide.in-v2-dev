@@ -1,3 +1,4 @@
+import { formatAreaNumber } from "@/lib/format";
 import { AREA_BANDS, CATEGORIES, DEFAULT_CITY } from "@/lib/constants";
 import type {
   Intent,
@@ -46,9 +47,9 @@ export type AreaBand = (typeof AREA_BANDS)[number];
 export { AREA_BANDS };
 
 export const PLOT_SIZE_BANDS: AreaBand[] = [
-  { label: "Under 2,400 sq ft", max: 2_400 },
-  { label: "2,400 – 5,000 sq ft", min: 2_400, max: 5_000 },
-  { label: "5,000 sq ft – 1 acre", min: 5_000, max: ACRE },
+  { label: "Under 2400 sq ft", max: 2_400 },
+  { label: "2400 – 5000 sq ft", min: 2_400, max: 5_000 },
+  { label: "5000 sq ft – 1 acre", min: 5_000, max: ACRE },
   { label: "1 acre+", min: ACRE },
 ];
 
@@ -59,7 +60,7 @@ export const areaBandsFor = (category: PropertyCategory) =>
 export function areaRangeLabel(min: number | undefined, max: number | undefined): string {
   const band = [...AREA_BANDS, ...PLOT_SIZE_BANDS].find((b) => b.min === min && b.max === max);
   if (band) return band.label;
-  const n = (v: number) => v.toLocaleString("en-IN");
+  const n = formatAreaNumber;
   if (min !== undefined && max !== undefined) return `${n(min)} – ${n(max)} sq ft`;
   if (min !== undefined) return `From ${n(min)} sq ft`;
   if (max !== undefined) return `Below ${n(max)} sq ft`;

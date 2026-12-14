@@ -187,18 +187,8 @@ export async function getCompareListings(ids: string[]): Promise<{ roomLabels: s
     if (!Array.isArray(response.data?.data)) throw new Error("Invalid listing comparison response");
     return response.data.data.filter((record): record is BackendCompareListing => !!record && !!record._id);
   };
-  const loadRecords = async () => {
-    if (!wanted.length) return [];
-    try {
-      return await fetchRecords(wanted);
-    } catch {
-      // Sale and rental share the detail fallback below. Do not retry the broken
-      // bulk endpoint once per ID before asking the working detail endpoint.
-      return [];
-    }
-  };
   const [records, labels] = await Promise.all([
-    loadRecords(),
+    wanted.length ? fetchRecords(wanted).catch((): BackendCompareListing[] => []) : Promise.resolve<BackendCompareListing[]>([]),
     // The room-label master barely changes: shared by every visitor for an hour (it was read on every load).
     pickerSearches
       .get("partition-labels", 60 * 60_000, () =>
@@ -208,7 +198,7 @@ export async function getCompareListings(ids: string[]): Promise<{ roomLabels: s
       )
       .catch(() => [] as string[]),
   ]);
-  // The bulk endpoint can omit a live listing that the detail endpoint still returns.
+  // Recover only the listings the bulk endpoint did not supply.
   const missing = wanted.filter(id => !records.some(record => String(record._id) === id));
   const recovered = await Promise.allSettled(missing.map(async id => {
     const { data } = await api.get<BackendCompareListing>(`/inventory/Listing/${encodeURIComponent(id)}`);

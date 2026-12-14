@@ -6,7 +6,7 @@ import { ApplyContent } from "@/components/common/multi-select-dialog";
 import { Icon } from "@/components/brand/icon";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { pluralize } from "@/lib/format";
+import { formatAreaNumber, pluralize } from "@/lib/format";
 import type { ProjectSearchCriteria } from "@/types/models";
 
 /*
@@ -29,7 +29,7 @@ export const PROJECT_MEDIA_OPTIONS = ["Video", "VR Tour"];
 export const PROJECT_AREA_MIN = [250, 300, 400, 500, 1000, 1500, 2000, 3000, 4000, 5000];
 export const PROJECT_AREA_MAX = [...PROJECT_AREA_MIN, 10000];
 
-export const formatSqft = (n: number) => `${n.toLocaleString("en-IN")} sq. ft`;
+export const formatSqft = (n: number) => `${formatAreaNumber(n)} sq. ft`;
 
 type ArrayKey = "projectTypes" | "unitTypes" | "bhk" | "media";
 const GROUPS: { key: ArrayKey; label: string; options: { value: string; label: string }[] }[] = [
@@ -59,7 +59,7 @@ export const countDrawerFilters = (c: ProjectSearchCriteria) =>
 
 const areaLabel = (min?: number, max?: number) =>
   min !== undefined && max !== undefined
-    ? `${min.toLocaleString("en-IN")} - ${formatSqft(max)}`
+    ? `${formatAreaNumber(min)} - ${formatSqft(max)}`
     : min !== undefined
       ? `Above ${formatSqft(min)}`
       : `Up to ${formatSqft(max ?? 0)}`;
@@ -137,7 +137,7 @@ export function ProjectFilterDrawer({
         <div className="flex-1 overflow-y-auto px-5 pb-4">
           {GROUPS.map(renderGroup)}
           <fieldset className="border-b border-rez-smoke py-4">
-            <legend className="eyebrow float-left mb-2.5 w-full text-black">Area range (250 - 10,000 sq. ft)</legend>
+            <legend className="eyebrow float-left mb-2.5 w-full text-black">Area range (250 - 10000 sq. ft)</legend>
             <div className="clear-both grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-1.5">
                 <span className="sr-only">Minimum area</span>

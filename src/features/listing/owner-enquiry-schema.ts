@@ -1,5 +1,7 @@
 import { z } from "zod";
-const name = (label: string) => z.string().trim().min(2, label + " must have at least 2 characters.").max(50, label + " must have at most 50 characters.");
+import { personalNameText } from "@/lib/validation";
+
+const name = (label: string) => personalNameText.min(2, label + " must have at least 2 characters.").max(50, label + " must have at most 50 characters.");
 export const ownerEnquirySchema = z.object({
   first_name: name("Full name"),
   mobile: z.string().regex(/^[0-9]{10}$/, "Enter a 10-digit mobile number."),

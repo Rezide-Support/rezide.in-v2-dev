@@ -151,7 +151,7 @@ describe("home rails", () => {
       expect((await loadPropertyRail("buy", "Mumbai", "offices", "type")).unitTypes).toEqual([{ label: "Showroom", count: 9, plus: false }, { label: "Shop", count: 2, plus: false }]);
       const size = await loadPropertyRail("buy", "Mumbai", "offices", "size");
       expect(size.bhks).toEqual([]);
-      expect(size.areas[0]).toMatchObject({ label: "Above 10,000 sq ft", count: 3 });
+      expect(size.areas[0]).toMatchObject({ label: "Above 10000 sq ft", count: 3 });
       expect(size.areas).toHaveLength(6);
     });
 

@@ -197,9 +197,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           className="w-full max-w-md border-solid bg-white"
           action={
             <>
-              <Button asChild size="lg">
+              {/* <Button asChild size="lg">
                 <Link href={`/login?role=realtor&next=${encodeURIComponent("/dashboard")}`}>Realtor sign in</Link>
-              </Button>
+              </Button> */}
               <Button asChild size="lg" variant="secondary">
                 <Link href="/">Back to Rezide</Link>
               </Button>

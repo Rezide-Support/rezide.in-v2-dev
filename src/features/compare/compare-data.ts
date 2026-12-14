@@ -63,7 +63,7 @@ export function useCompareEntries(items: SavedItem[], enabled = true, { cardsOnl
         group: compareGroupOf({ kind: item.kind, intent: item.intent ?? property?.intent }),
         property,
         loading: cards.isPending && enabled,
-        // A listing the batch doesn't return no longer exists (its detail page would be a 404).
+        // A listing can be unavailable even after the server's per-ID fallback.
         failed: cards.isError || (cards.isSuccess && !property),
       };
     }

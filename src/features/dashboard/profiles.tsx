@@ -398,8 +398,8 @@ function MeForm({ saved, firm }: { saved: MyProfile; firm?: FirmProfile }) {
           <FileField className="sm:col-span-2" label="Profile Photo" value={v.photo} onChange={set("photo")} hint="Upload a square photo" />
           <SelectField label="Salutation" required value={v.salutation} onChange={set("salutation")} options={["Mr.", "Ms.", "Mrs.", "Dr."]} />
           <SelectField label="Operating Since" value={v.since} onChange={set("since")} options={YEARS} />
-          <TextField label="First Name" required value={v.firstName} onChange={set("firstName")} error={!v.firstName.trim() ? "Add your first name." : undefined} />
-          <TextField label="Last Name" required value={v.lastName} onChange={set("lastName")} error={!v.lastName.trim() ? "Add your last name." : undefined} />
+          <TextField personalName label="First Name" required value={v.firstName} onChange={set("firstName")} error={!v.firstName.trim() ? "Add your first name." : undefined} />
+          <TextField personalName label="Last Name" required value={v.lastName} onChange={set("lastName")} error={!v.lastName.trim() ? "Add your last name." : undefined} />
           <TextField label="Contact No." required prefix="+91" inputMode="numeric" value={v.mobile} onChange={set("mobile")} error={v.mobile && !validMobile(v.mobile) ? "Enter a valid 10-digit mobile number." : undefined} />
           <TextField label="Email ID" required type="email" value={v.email} onChange={set("email")} error={v.email && !validEmail(v.email) ? "Enter a valid email address." : undefined} />
         </FormGroup>

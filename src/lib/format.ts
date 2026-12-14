@@ -16,7 +16,10 @@ export function formatPrice(value: number, opts: { monthly?: boolean; compact?: 
 
 export const formatNumber = (n: number) => n.toLocaleString("en-IN");
 
-export const formatArea = (sqft: number) => `${formatNumber(sqft)} sq ft`;
+export const formatAreaNumber = (value: number | string) =>
+  typeof value === "number" ? value.toLocaleString("en-IN", { useGrouping: false }) : value.replace(/(?<=\d),(?=\d)/g, "");
+
+export const formatArea = (sqft: number) => `${formatAreaNumber(sqft)} sq ft`;
 
 export function formatRate(price: number, sqft: number, monthly = false) {
   if (!sqft) return "";

@@ -3,10 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect } from "react";
-import { Tabs } from "radix-ui";
+// import { Tabs } from "radix-ui";
 import { Icon } from "@/components/brand/icon";
 import { cn } from "@/lib/utils";
-import { HERO_IMAGE, SOLUTIONS, TEAM, type SolutionCard } from "./about-content";
+import { HERO_IMAGE, TEAM } from "./about-content";
+// import { SOLUTIONS, type SolutionCard } from "./about-content";
 import { SectionDots, useSectionPager } from "./section-pager";
 import { Slider } from "./slider";
 
@@ -16,10 +17,10 @@ import { Slider } from "./slider";
  * normally with a fixed logo and no site header or footer.
  */
 
-const BLUE = "text-[#4561ec]";
+// const BLUE = "text-[#4561ec]";
 
 type SectionRef = { sectionRef: (el: HTMLElement | null) => void };
-const SECTIONS = ["Who We Are", "Our Core Principles", "Solutions", "The Team"];
+const SECTIONS = ["Who We Are", "Our Core Principles", /* "Solutions", */ "The Team"];
 /** On desktop each section fills the window, as rezide.in's full-screen slides do. */
 const FULL = "min-[992px]:min-h-dvh min-[992px]:flex min-[992px]:items-center";
 
@@ -38,8 +39,8 @@ export function AboutView() {
       </Link>
       <WhoWeAre sectionRef={register(0)} />
       <CorePrinciples sectionRef={register(1)} />
-      <Solutions sectionRef={register(2)} />
-      <Team sectionRef={register(3)} />
+      {/* <Solutions sectionRef={register(2)} /> */}
+      <Team sectionRef={register(2)} />
       <SectionDots labels={SECTIONS} active={active} onSelect={goTo} />
     </div>
   );
@@ -69,17 +70,16 @@ function WhoWeAre({ sectionRef }: SectionRef) {
             </h1>
             <div className="text-base text-[#999999] [&_strong]:font-semibold [&_strong]:text-[#cccccc]">
               <p className="mb-4">
-                Rezide Solutions was founded in Dec 2023, with the vision to make home buying and renting <strong>seamless</strong> and{" "}
-                <strong>efficient</strong>.
+                Rezide Solutions was founded in December 2023 to remove the <strong>friction</strong> from real estate transactions.
               </p>
               <p className="mb-4">
-                Unlike most technology solutions, looking to <strong>eliminate</strong> or <strong>replace</strong> the real estate realtor, we
-                are a realtor-centric platform, <strong>empowering</strong> the realtors.
+                While others build technology to replace real estate brokers, we build it to <strong>empower</strong> them.
               </p>
               <p className="mb-4">
-                We believe that a <strong>professional</strong> and <strong>empowered</strong> realtor adds great value to a home transaction,
-                as technology and human touch combine to create a <strong>seamless</strong> and <strong>efficient</strong> home buying and
-                renting experience for customers.
+                Rezide is a <strong>realtor-first platform</strong> that gives real estate professionals the <strong>data, AI and tools</strong> to close transactions efficiently.
+              </p>
+              <p className="mb-4">
+                We believe the <strong>human touch</strong> in real estate is irreplaceable. When technology powers a professional realtor, every transaction becomes <strong>seamless</strong> for the customer.
               </p>
             </div>
           </div>
@@ -175,6 +175,7 @@ function CorePrinciples({ sectionRef }: SectionRef) {
   );
 }
 
+/* hidden from the About page.
 function Solutions({ sectionRef }: SectionRef) {
   return (
     <section ref={sectionRef} aria-label="Rezide solutions" className={cn("bg-black", FULL)}>
@@ -249,6 +250,8 @@ function SolutionSlide({ card }: { card: SolutionCard }) {
     </div>
   );
 }
+
+*/
 
 function Team({ sectionRef }: SectionRef) {
   return (

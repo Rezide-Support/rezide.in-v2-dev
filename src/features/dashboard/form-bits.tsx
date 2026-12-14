@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/brand/icon";
 import { cn } from "@/lib/utils";
+import { cleanPersonalNameInput } from "@/lib/personal-name";
 import { DashSelect } from "./ui";
 
 /** Small form primitives in the prototype's style: 8px-radius inputs, 13px semibold labels. */
@@ -43,6 +44,7 @@ export function TextField({
   disabled,
   className,
   inputMode,
+  personalName,
   type = "text",
 }: {
   label: string;
@@ -56,6 +58,7 @@ export function TextField({
   disabled?: boolean;
   className?: string;
   inputMode?: "numeric" | "email" | "text";
+  personalName?: boolean;
   type?: string;
 }) {
   const id = useId();
@@ -68,7 +71,7 @@ export function TextField({
           id={id}
           type={type}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(personalName ? cleanPersonalNameInput(e.currentTarget) : e.currentTarget.value)}
           placeholder={placeholder}
           disabled={disabled}
           inputMode={inputMode}

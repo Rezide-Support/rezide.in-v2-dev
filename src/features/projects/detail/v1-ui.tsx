@@ -15,13 +15,10 @@ import { cn } from "@/lib/utils";
  * plan viewer.
  */
 
-/**
- * rezide.in's section title. Its sizes are what that site renders: 20px on phones,
- * 36px from tablet width, 20px on small laptops and 36px from 1280px.
- */
+/** Shared project section title. */
 export function V1Title({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
   return (
-    <h2 id={id} className={cn("text-xl font-semibold text-black uppercase md:text-left md:text-4xl lg:text-xl xl:text-4xl", className)}>
+    <h2 id={id} className={cn("text-xl font-semibold text-black uppercase md:text-left md:text-4xl", className)}>
       {children}
     </h2>
   );

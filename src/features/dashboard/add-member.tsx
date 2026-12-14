@@ -147,8 +147,8 @@ function Form({ data, initialTeam }: { data: TeamData; initialTeam?: string }) {
           <FormGroup title="Who" onSaveExit={saveExit}>
             <SelectField label="Salutation" value={v.salutation} onChange={set("salutation")} options={["Mr.", "Ms.", "Mrs.", "Dr."]} />
             <TextField label="Email" required type="email" value={v.email} onChange={set("email")} placeholder="name@buildstone.in" error={errors.email} />
-            <TextField label="First Name" required value={v.firstName} onChange={set("firstName")} placeholder="Enter first name" error={errors.firstName} />
-            <TextField label="Last Name" required value={v.lastName} onChange={set("lastName")} placeholder="Enter last name" error={errors.lastName} />
+            <TextField personalName label="First Name" required value={v.firstName} onChange={set("firstName")} placeholder="Enter first name" error={errors.firstName} />
+            <TextField personalName label="Last Name" required value={v.lastName} onChange={set("lastName")} placeholder="Enter last name" error={errors.lastName} />
             <TextField label="Contact No." required prefix="+91" inputMode="numeric" value={v.mobile} onChange={set("mobile")} placeholder="Enter contact no." error={errors.mobile} />
           </FormGroup>
           <OptionalSection id="am-kyc" title="KYC & RERA" sub="Aadhaar, documents, RERA no. Optional" open={kycOpen} onToggle={() => setKycOpen((o) => !o)}>

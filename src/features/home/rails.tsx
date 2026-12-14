@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAreaNumber } from "@/lib/format";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -148,7 +149,7 @@ export function PropertyRails({ category, intent }: { category: PropertyCategory
       return s.unitTypes.map((u) => ({ label: u.label, count: u.count, plus: u.plus, href: propertySearchHref({ ...base, unitTypes: [u.label] }) }));
     return category === "homes"
       ? s.bhks.map((b) => ({ label: b.label, count: b.count, plus: b.plus, href: propertySearchHref({ ...base, bhk: [b.label] }) }))
-      : s.areas.map((a) => ({ label: a.label, count: a.count, plus: a.plus, href: propertySearchHref({ ...base, areaMin: a.min, areaMax: a.max }) }));
+      : s.areas.map((a) => ({ label: formatAreaNumber(a.label), count: a.count, plus: a.plus, href: propertySearchHref({ ...base, areaMin: a.min, areaMax: a.max }) }));
   };
 
   const cards = railCards();

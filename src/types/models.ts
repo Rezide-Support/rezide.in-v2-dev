@@ -259,16 +259,22 @@ export interface Project {
   highlights?: string[];
   /** Monthly rent range in INR, when units are offered on rent. */
   rentFrom?: number;
+  areaRangeLabel?: string;
+  saleRangeLabel?: string;
+  rentRangeLabel?: string;
+  rentalYield?: number;
   rentTo?: number;
   configurationPlans?: ProjectConfiguration[];
   /** RERA registrations with a real id (v1 "Project RERA details"). */
   reras?: ProjectRera[];
   /** Amenity / clubhouse photos (v1 "Amenities" gallery tab). */
   amenityImages?: string[];
+  amenityImageCaptions?: string[];
   /** View photos (v1 "Views" gallery tab). */
   viewImages?: string[];
   /** Master / site plan images. None in the sample data. */
   planImages?: string[];
+  planImageCaptions?: string[];
   /** The project's video: a YouTube link or a CDN file key (rezide.in's card button and Video tab). */
   videoUrl?: string;
   /** The project's 360° virtual tour (an https page shown in a frame), as rezide.in's "360" button. */

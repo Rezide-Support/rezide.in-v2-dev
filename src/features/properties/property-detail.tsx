@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/common/feedback";
 import { formatDate, formatPrice } from "@/lib/format";
 import { propertyQueries } from "@/lib/queries";
 import { AgentCard } from "./detail/agent-card";
+import { MobileListingNav } from "./detail/mobile-listing-nav";
 import { CardTitle, Chip, DetailCard, SectionHeading, UnderlinedField } from "./detail/detail-ui";
 import { formatRupees } from "./detail/format";
 import { MediaGallery } from "./detail/media-gallery";
@@ -16,7 +17,6 @@ import { PropertyInfoTabs } from "./detail/property-info-tabs";
 import { KeyFeaturesList } from "./detail/key-features-list";
 import { RecordView, ViewedEye } from "./detail/record-view";
 import { SaveActions, SaveIconButton } from "./detail/save-actions";
-import { MobileListingNav } from "./detail/mobile-listing-nav";
 import { MobileListingOverview } from "./detail/mobile-listing-overview";
 import { Transactions } from "./detail/transactions";
 import { Rail } from "./detail/rail";
@@ -45,7 +45,7 @@ export function PropertyDetailView({ id }: { id: string }) {
   const leadListing = { id: p.id, firmId: p.realtorFirmId ?? "", brokerId: p.contactPersonId ?? "", name: p.title, path };
 
   return (
-    <div data-listing-detail className="property-page min-w-0 px-2 pt-3 pb-[calc(140px+env(safe-area-inset-bottom))] sm:px-4 md:px-8 lg:pt-5 lg:pb-20">
+    <div data-listing-detail className="property-page min-w-0 px-2 pt-3 pb-[calc(84px+env(safe-area-inset-bottom))] sm:px-4 md:px-8 lg:pt-5 lg:pb-20">
       <ResumeListingAction property={p} />
 
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6">

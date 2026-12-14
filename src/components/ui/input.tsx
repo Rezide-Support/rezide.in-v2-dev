@@ -1,8 +1,10 @@
 import * as React from "react"
 import { cn } from "cn"
+import { cleanPersonalNameInput } from "@/lib/personal-name"
 
 /** Rezide field: pill-shaped, smoke border, mocaccino focus ring. */
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, autoComplete, onChange, ...props }: React.ComponentProps<"input">) {
+  const isPersonalName = autoComplete === "name" || autoComplete === "given-name" || autoComplete === "family-name";
   return (
     <input
       type={type}
@@ -12,6 +14,11 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className
       )}
       {...props}
+      autoComplete={autoComplete}
+      onChange={isPersonalName ? (event) => {
+        cleanPersonalNameInput(event.currentTarget);
+        onChange?.(event);
+      } : onChange}
     />
   )
 }

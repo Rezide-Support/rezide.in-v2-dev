@@ -100,15 +100,15 @@ export const FACING_OPTIONS = ["East", "West", "North", "South", "North East", "
 
 /**
  * Carpet-area bands (sq ft) for the home "Size" rail and the area filter.
- * Contiguous, unlike the prototype's list, which skipped 2,000–3,000 sq ft.
+ * Contiguous, unlike the prototype's list, which skipped 2000–3000 sq ft.
  * `min` is inclusive, `max` exclusive.
  */
 export const AREA_BANDS: { label: string; min?: number; max?: number }[] = [
-  { label: "Above 10,000 sq ft", min: 10000 },
-  { label: "5,000 – 10,000 sq ft", min: 5000, max: 10000 },
-  { label: "2,000 – 5,000 sq ft", min: 2000, max: 5000 },
-  { label: "1,000 – 2,000 sq ft", min: 1000, max: 2000 },
-  { label: "500 – 1,000 sq ft", min: 500, max: 1000 },
+  { label: "Above 10000 sq ft", min: 10000 },
+  { label: "5000 – 10000 sq ft", min: 5000, max: 10000 },
+  { label: "2000 – 5000 sq ft", min: 2000, max: 5000 },
+  { label: "1000 – 2000 sq ft", min: 1000, max: 2000 },
+  { label: "500 – 1000 sq ft", min: 500, max: 1000 },
   { label: "Below 500 sq ft", max: 500 },
 ];
 

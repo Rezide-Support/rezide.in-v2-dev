@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CountryIso2 } from "react-international-phone";
 import { Controller, useForm } from "react-hook-form";
@@ -13,15 +14,17 @@ import { NativeSelect } from "@/components/common/native-select";
 import { OtpInput } from "@/components/common/otp-input";
 import { PhoneInput } from "@/components/common/phone-input";
 import { dialCodeOf } from "@/components/common/country-code-select";
-import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { OTP_LENGTH } from "@/lib/constants";
 import { formatPhone } from "@/lib/format";
 import { indianMobile, optionalEmail, otpCode, personName, reraId, requiredEmail } from "@/lib/validation";
 import { useSessionStore } from "@/stores/session";
+import { fetchSalutations } from "@/services/auth";
 import type { Session, UserRole } from "@/types/models";
+import { cn } from "@/lib/utils";
 import { useOtpFlow } from "./use-otp-flow";
 
 export type AuthMode = "signin" | "signup";
@@ -39,6 +42,7 @@ const signinSchema = (phone: PhoneRule) => z.object({ phone });
 // `add/customer` fails with 500 "Illegal arguments: undefined, string". Sign-in itself stays OTP-only.
 const customerSignupSchema = (phone: PhoneRule) => z
   .object({
+    salutation: z.string(),
     firstName: personName("first name"),
     lastName: personName("last name"),
     email: optionalEmail,
@@ -60,6 +64,7 @@ const realtorSignupSchema = (phone: PhoneRule) => z.object({
 
 type DetailsValues = {
   phone: string;
+  salutation?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -94,6 +99,13 @@ function DetailsStep({
   pending: boolean;
   error: unknown;
 }) {
+  const customerSignup = mode === "signup" && audience === "customer";
+  const salutations = useQuery({
+    queryKey: ["signup", "salutations"],
+    queryFn: fetchSalutations,
+    enabled: customerSignup,
+    staleTime: 10 * 60_000,
+  });
   // As the old site: India by default; the flag opens every country. The rule follows the country.
   const [country, setCountry] = useState<CountryIso2>("in");
   // The resolver reads the country from a ref; the handler below keeps it in step with the state.
@@ -104,7 +116,7 @@ function DetailsStep({
   };
   const { register, handleSubmit, control, formState, setError, clearErrors } = useForm<DetailsValues>({
     resolver: (values, context, options) => zodResolver(schemaFor(countryRef.current) as z.ZodType<DetailsValues, DetailsValues>)(values, context, options),
-    defaultValues: { phone: "", firstName: "", lastName: "", email: "", firm: "", reraId: "", city: "", association: "", password: "", confirmPassword: "" },
+    defaultValues: { phone: "", salutation: "", firstName: "", lastName: "", email: "", firm: "", reraId: "", city: "", association: "", password: "", confirmPassword: "" },
     mode: "onTouched",
   });
   const e = formState.errors;
@@ -119,10 +131,36 @@ function DetailsStep({
       noValidate
       // Another country's number goes with its own code ("+1 4155550123"); Indian numbers as before.
       onSubmit={handleSubmit((v) => onSubmit(country === "in" ? v : { ...v, phone: `+${dialCodeOf(country)} ${v.phone}` }))}
-      className="flex flex-col gap-3.5"
+      className={cn(
+        "flex flex-col gap-3.5",
+        mode === "signup" && "min-[861px]:gap-2.5 min-[861px]:[&_[data-slot=input]]:h-10",
+      )}
     >
       {mode === "signup" && (
         <div className="grid grid-cols-2 gap-2.5">
+          {customerSignup && (
+            <Controller
+              name="salutation"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value ?? ""} onValueChange={(value) => field.onChange(value === "__none__" ? "" : value)} disabled={salutations.isPending || salutations.isError}>
+                  <Field label="Salutation" className="col-span-2" hint={salutations.isError ? (
+                    <button type="button" onClick={() => void salutations.refetch()} className="underline">Retry loading salutations</button>
+                  ) : undefined}>
+                    <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full rounded-full border-rez-smoke bg-white px-4 data-[size=default]:h-12 min-[861px]:data-[size=default]:h-10">
+                      <SelectValue placeholder={salutations.isPending ? "Loading…" : "Select"} />
+                    </SelectTrigger>
+                  </Field>
+                  <SelectContent position="popper" className="w-(--radix-select-trigger-width) bg-white [&_[data-radix-select-viewport]]:p-1.5">
+                    <SelectItem value="__none__" className="py-2.5 pl-3 focus:bg-rez-cloud focus:text-black">Select</SelectItem>
+                    {salutations.data?.map(({ label, value }) => (
+                      <SelectItem key={value} value={value} className="py-2.5 pl-3 focus:bg-rez-cloud focus:text-black">{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          )}
           <Field label="First name" required error={e.firstName?.message}>
             <Input autoComplete="given-name" {...register("firstName")} />
           </Field>
@@ -178,6 +216,7 @@ function DetailsStep({
               ref={field.ref}
               name={field.name}
               country={country}
+              className={mode === "signup" ? "min-[861px]:h-10 min-[861px]:[&_button]:data-[size=default]:h-8" : undefined}
               onCountryChange={(iso2) => {
                 countryRef.current = iso2;
                 setCountry(iso2);
@@ -198,7 +237,7 @@ function DetailsStep({
         </div>
       )}
       {error && !(error instanceof ApiError && error.fieldErrors?.phone) ? <FormError>{errorMessage(error)}</FormError> : null}
-      <Button type="submit" size="xl" disabled={pending} className="mt-1 tracking-[0.1em] uppercase">
+      <Button type="submit" size="xl" disabled={pending} className={cn("mt-1 tracking-[0.1em] uppercase", mode === "signup" && "min-[861px]:h-10")}>
         {pending ? "Sending code…" : "Send OTP"}
       </Button>
     </form>
@@ -207,8 +246,6 @@ function DetailsStep({
 
 type AuthCardProps = {
   mode: AuthMode;
-  audience: Audience;
-  onAudienceChange: (a: Audience) => void;
 };
 
 /**
@@ -234,6 +271,7 @@ export function AuthCard(props: AuthCardProps) {
     <AuthCardFlow
       key={run}
       {...props}
+      audience="customer"
       onSignedIn={() => {
         signedIn.current = true;
       }}
@@ -244,13 +282,11 @@ export function AuthCard(props: AuthCardProps) {
 function AuthCardFlow({
   mode,
   audience,
-  onAudienceChange,
   onSignedIn,
-}: AuthCardProps & { onSignedIn: () => void }) {
+}: AuthCardProps & { audience: Audience; onSignedIn: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const signIn = useSessionStore((s) => s.signIn);
-  const setAudience = onAudienceChange;
   // As in the prototype the card has no seeker/owner picker: customers land in the seeker area unless the link
   // asks for the owner area (?as=owner), and the account page switches between the two.
   const customerRole: "seeker" | "owner" = params.get("as") === "owner" ? "owner" : "seeker";
@@ -306,29 +342,15 @@ function AuthCardFlow({
           : "Log in with your mobile number.";
 
   return (
-    <div className="flex w-full flex-col gap-4 rounded-xl bg-white p-6 shadow-rez-md sm:p-7">
-      <div className="flex flex-col items-start gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
-          <p className="text-[13px] text-rez-graphite" aria-live="polite">
-            {subtitle}
-          </p>
-        </div>
-        {!done && (
-          <Segmented
-            label="Account type"
-            value={audience}
-            onChange={(a) => {
-              setAudience(a);
-              resetFlow();
-            }}
-            options={[
-              { value: "customer", label: "Customer" },
-              { value: "realtor", label: "Realtor" },
-            ]}
-            itemClassName="min-w-[88px]"
-          />
-        )}
+    <div className={cn(
+      "flex w-full flex-col gap-4 rounded-xl bg-white p-6 shadow-rez-md sm:p-7",
+      mode === "signup" && "min-[861px]:gap-2.5 min-[861px]:px-6 min-[861px]:py-4",
+    )}>
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
+        <p className="text-[13px] text-rez-graphite" aria-live="polite">
+          {subtitle}
+        </p>
       </div>
 
       {done ? (
@@ -407,7 +429,7 @@ function AuthCardFlow({
           published.
         </p>
       )}
-      <p className="border-t border-rez-smoke pt-3.5 text-center text-sm text-rez-graphite">
+      <p className={cn("border-t border-rez-smoke pt-3.5 text-center text-sm text-rez-graphite", mode === "signup" && "min-[861px]:pt-2")}>
         {mode === "signup" ? "Already have an account?" : "Don’t have an account?"}{" "}
         <Link
           href={`${mode === "signup" ? "/login" : "/signup"}${audience === "realtor" ? "?role=realtor" : ""}`}

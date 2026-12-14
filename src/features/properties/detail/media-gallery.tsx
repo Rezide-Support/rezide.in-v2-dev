@@ -3,9 +3,8 @@
 import Image from "next/image";
 import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useEffect, useState, type ComponentType, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import { SampleBadge } from "@/components/common/feedback";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -32,7 +31,7 @@ export type GalleryTab = {
   label: string;
   /** A shorter label for phone tabs, e.g. "Plans" for "Project Plans". */
   phoneLabel?: string;
-  icon: LucideIcon;
+  icon: ComponentType<Pick<SVGProps<SVGSVGElement>, "className" | "aria-hidden">>;
   images: GalleryImage[];
   slides?: PropertyPhoto[];
   /** Each image's own caption, by index (e.g. rezide.in's "Artist Impression - Project Elevation"), when there are no `slides`. */
@@ -68,6 +67,7 @@ export function MediaGallery({
   overlay,
   showEmptyTabs = false,
   keepEmptyPhotos = false,
+  projectLayout = false,
 }: {
   tabs: GalleryTab[];
   title: string;
@@ -78,6 +78,7 @@ export function MediaGallery({
   showEmptyTabs?: boolean;
   /** Listing pages retain a Photos tab and a blank desktop area when photos are absent. */
   keepEmptyPhotos?: boolean;
+  projectLayout?: boolean;
 }) {
   const availableTabs = showEmptyTabs ? tabs : tabs.filter(tab => hasMedia(tab) || (keepEmptyPhotos && tab.value === "photos"));
   const onlyEmptyPhotos = availableTabs.length === 1 && availableTabs[0].value === "photos" && !hasMedia(availableTabs[0]) && keepEmptyPhotos;
@@ -88,25 +89,25 @@ export function MediaGallery({
   return (
     <Tabs
       defaultValue={first}
-      className={cn("gap-2 max-lg:gap-0 max-lg:overflow-hidden max-lg:rounded-none max-lg:border max-lg:border-rez-smoke", onlyEmptyPhotos && "max-lg:border-b-0", className)}
+      className={cn(projectLayout ? "gap-2" : "gap-2 max-lg:gap-0 max-lg:overflow-hidden max-lg:rounded-none max-lg:border max-lg:border-rez-smoke", onlyEmptyPhotos && "max-lg:border-b-0", className)}
     >
       <ScrollIndicator>
       <TabsList
         aria-label="Media"
-        className={cn("flex h-auto w-full justify-start gap-0 overflow-x-auto rounded-none border-b border-rez-smoke bg-white p-0 scrollbar-none group-data-horizontal/tabs:h-auto lg:gap-0 lg:rounded-[6px] lg:border lg:p-0 max-lg:border-b-0 ", onlyEmptyPhotos && "justify-center border-0 max-lg:shadow-none lg:border-0")}
+        className={cn("flex h-auto w-full justify-start gap-0 overflow-x-auto bg-white p-0 scrollbar-none group-data-horizontal/tabs:h-auto", projectLayout ? "rounded-none lg:rounded-full lg:border lg:border-black lg:p-1" : "rounded-none border-b border-rez-smoke lg:rounded-[6px] lg:border max-lg:border-b-0", onlyEmptyPhotos && "justify-center border-0 max-lg:shadow-none lg:border-0")}
       >
         {availableTabs.map((t) => (
           <TabsTrigger
             key={t.value}
             value={t.value}
-            className={cn("h-14 flex-1 flex-col gap-1 rounded-none border-0 px-3 text-xs font-medium text-rez-graphite after:hidden hover:text-black data-active:font-semibold data-active:text-black max-lg:border-b-[3px]! max-lg:border-b-[#dedede] max-lg:aria-selected:border-b-[#444]! max-lg:shadow-none! max-lg:border-x-0! max-lg:border-t-0! max-lg:focus-visible:ring-0 max-lg:focus-visible:outline-none lg:h-9 lg:min-w-[88px] lg:flex-row lg:gap-1.5 lg:rounded-[6px] lg:text-sm lg:data-active:bg-black lg:data-active:text-rez-full-white lg:data-active:shadow-none lg:data-active:hover:text-rez-full-white", onlyEmptyPhotos && "max-w-[200px] rounded-[6px] border border-rez-smoke max-lg:border-b! max-lg:aria-selected:border-b-rez-smoke! data-active:shadow-none")}
+            className={cn("h-14 flex-1 flex-col gap-1 rounded-none border-0 px-3 text-xs font-medium text-rez-graphite after:hidden hover:text-black data-active:font-semibold data-active:text-black", projectLayout ? "min-w-0 basis-0 px-1 max-md:uppercase md:h-9 md:flex-row md:gap-2 md:text-sm lg:rounded-full lg:data-active:bg-black lg:data-active:text-white lg:data-active:hover:text-white max-lg:border-b-2 max-lg:border-x-0 max-lg:border-t-0 max-lg:aria-selected:border-black max-lg:shadow-none!" : "max-lg:border-b-[3px]! max-lg:border-b-[#dedede] max-lg:aria-selected:border-b-[#444]! max-lg:shadow-none! max-lg:border-x-0! max-lg:border-t-0! max-lg:focus-visible:ring-0 max-lg:focus-visible:outline-none lg:h-9 lg:min-w-[88px] lg:flex-row lg:gap-1.5 lg:rounded-[6px] lg:text-sm lg:data-active:bg-black lg:data-active:text-rez-full-white lg:data-active:shadow-none lg:data-active:hover:text-rez-full-white", onlyEmptyPhotos && "max-w-[200px] rounded-[6px] border border-rez-smoke max-lg:border-b! max-lg:aria-selected:border-b-rez-smoke! data-active:shadow-none")}
           >
-            <t.icon className="size-4" aria-hidden />
+            <t.icon className={cn("size-4", projectLayout && "text-rez-graphite")} aria-hidden />
             {t.phoneLabel ? (
               <>
-                <span className="max-lg:hidden">{t.label}</span>
+                <span className={projectLayout ? "max-md:hidden" : "max-lg:hidden"}>{t.label}</span>
                 {/* aria-hidden: the tab keeps its full name for screen readers. */}
-                <span aria-hidden className="lg:hidden">
+                <span aria-hidden className={projectLayout ? "md:hidden" : "lg:hidden"}>
                   {t.phoneLabel}
                 </span>
               </>
@@ -130,6 +131,7 @@ export function MediaGallery({
               label={`${title}: ${t.label.toLowerCase()}`}
               caption={caption}
               overlay={overlay}
+              projectLayout={projectLayout}
             />
           ) : keepEmptyPhotos && t.value === "photos" ? (
             <div aria-label="No listing photos" className="hidden aspect-[16/9] lg:block" />
@@ -147,21 +149,17 @@ export function MediaGallery({
 
 type CarouselApi = NonNullable<ReturnType<typeof useEmblaCarousel>[1]>;
 
-function GalleryArrows({ api, previous, next, className, onEnd, endLabel }: {
+function GalleryArrows({ api, previous, next, className }: {
   api?: CarouselApi;
   previous: boolean;
   next: boolean;
   /** Extra classes for both arrows (e.g. to clear a logo above them). */
   className?: string;
-  /** When set, the next arrow stays on the last slide and calls this (e.g. opens the card's page). */
-  onEnd?: () => void;
-  endLabel?: string;
 }) {
   const arrow = "pointer-events-none absolute top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:invisible disabled:pointer-events-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100";
-  const atEnd = !next && !!onEnd;
   return <>
     <button type="button" aria-label="Previous slide" disabled={!previous} onClick={() => api?.scrollPrev()} className={cn(arrow, "left-6", className)}><ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden /></button>
-    <button type="button" aria-label={atEnd ? endLabel ?? "Open" : "Next slide"} disabled={!next && !onEnd} onClick={() => (atEnd ? onEnd?.() : api?.scrollNext())} className={cn(arrow, "right-6", className)}><ArrowRight className="size-4" strokeWidth={1.5} aria-hidden /></button>
+    <button type="button" aria-label="Next slide" disabled={!next} onClick={() => api?.scrollNext()} className={cn(arrow, "right-6", className)}><ArrowRight className="size-4" strokeWidth={1.5} aria-hidden /></button>
   </>;
 }
 
@@ -182,24 +180,23 @@ function PhotoDots({ api, count, selected, label }: { api?: CarouselApi; count: 
   </div>;
 }
 
-export function Viewer({ images, slides: photoSlides, label, cardHref, priority, sample = false, caption, overlay, linear = false, arrowClassName, dots = false }: {
+export function Viewer({ images, slides: photoSlides, label, cardHref, cardTarget, priority, sample = false, caption, overlay, arrowClassName, dots = false, projectLayout = false }: {
+  projectLayout?: boolean;
   images: GalleryImage[];
   slides?: PropertyPhoto[];
   label: string;
   cardHref?: string;
+  cardTarget?: "_blank";
   priority?: boolean;
   sample?: boolean;
   caption?: string;
   overlay?: ReactNode;
   reserveBadgeSpace?: boolean;
-  /** Card only: next on the last photo opens `cardHref` (the project card, as the old site's project search). */
-  linear?: boolean;
   /** Card only: extra classes for the two arrows (e.g. to clear a logo above them). */
   arrowClassName?: string;
   /** Card only: dots under the photo showing which one is on screen. */
   dots?: boolean;
 }) {
-  const router = useRouter();
   const slides = labelledSlides(photoSlides ?? images);
   const n = slides.length;
   const [mainRef, mainApi] = useEmblaCarousel({ loop: false });
@@ -232,28 +229,28 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, priority,
   const source = (url: string) => failed.has(url) ? FALLBACK_SRC : url;
   const fail = (url: string) => { if (!failed.has(url)) setFailed(previous => new Set(previous).add(url)); };
   return <div className={cardHref ? "h-full w-full" : "flex min-w-0 flex-col gap-2"}>
-    <div role="region" aria-roledescription="carousel" aria-label={label} tabIndex={0} onKeyDown={event => keyboardScroll(event, mainApi)} className={cn("group/carousel relative overflow-hidden bg-rez-cloud outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino", cardHref ? "h-full w-full" : "rounded-none max-lg:h-[230px] lg:aspect-[21/10]")}>
+    <div role="region" aria-roledescription="carousel" aria-label={label} tabIndex={0} onKeyDown={event => keyboardScroll(event, mainApi)} className={cn("group/carousel relative overflow-hidden bg-rez-cloud outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino", cardHref ? "h-full w-full" : projectLayout ? "h-[230px] lg:h-[470px]" : "rounded-none max-lg:h-[230px] lg:aspect-[21/10]")}>
       <div ref={mainRef} className="h-full overflow-hidden">
         <div className="flex h-full touch-pan-y">
           {slides.map((slide, i) => <div key={slide.url + ":" + i} role="group" aria-roledescription="slide" aria-label={(i + 1) + " of " + n} aria-hidden={i !== selected} className="relative h-full min-w-0 flex-[0_0_100%]">
-            {cardHref ? <Link href={cardHref} tabIndex={i === selected ? 0 : -1} className="relative block h-full w-full" aria-label={"View " + label}><Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1280px) 420px, 50vw" priority={priority && i === 0} className="object-cover" /></Link> : <Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1024px) 66vw, 100vw" quality={70} loading={i === 0 ? "eager" : "lazy"} className="object-cover" />}
-            {!cardHref && (slide.label?.trim() || caption) && <p className="absolute inset-x-0 bottom-0 bg-[rgba(84,84,84,0.7)] p-2 text-sm text-white">{slide.label?.trim() ? slide.label : caption}</p>}
+            {cardHref ? <Link href={cardHref} target={cardTarget} rel={cardTarget ? "noopener noreferrer" : undefined} tabIndex={i === selected ? 0 : -1} className="relative block h-full w-full" aria-label={"View " + label}><Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1280px) 420px, 50vw" priority={priority && i === 0} className="object-cover" /></Link> : <Image src={source(slide.url)} unoptimized={isRezideMediaUrl(source(slide.url))} onError={() => fail(slide.url)} alt={label + (slide.label?.trim() ? " – " + slide.label.trim() : "") + ", photo " + (i + 1) + " of " + n} fill sizes="(min-width: 1024px) 66vw, 100vw" quality={70} loading={i === 0 ? "eager" : "lazy"} className="object-cover" />}
+            {!cardHref && (slide.label?.trim() || caption) && <p className={cn("absolute inset-x-0 bottom-0 bg-[rgba(84,84,84,0.7)] p-2 text-sm text-white", projectLayout && "lg:text-base")}>{slide.label?.trim() ? slide.label : caption}</p>}
           </div>)}
         </div>
       </div>
-      {!cardHref && <div className="absolute top-3 right-3 z-10 flex items-center gap-3">
+      {!cardHref && <div className={cn("absolute z-10 flex items-center gap-3", projectLayout ? "top-2 right-2" : "top-3 right-3")}>
         {overlay && <div className="lg:hidden">{overlay}</div>}
-        <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white tabular-nums max-lg:bg-black/40 max-lg:px-2 max-lg:text-[11px] max-lg:font-normal" aria-live="polite">{n ? selected + 1 : 0}/{n}</span>
+        <span className={cn("rounded-full bg-black/60 py-1 font-semibold text-white tabular-nums", projectLayout ? "px-3 text-sm" : "px-2.5 text-xs max-lg:bg-black/40 max-lg:px-2 max-lg:text-[11px] max-lg:font-normal")} aria-live="polite">{n ? selected + 1 : 0}/{n}</span>
       </div>}
       {sample && <SampleBadge className="absolute top-3 left-3">Sample photo</SampleBadge>}
       {cardHref && overlay && <div className="absolute top-3 right-[3.75rem] z-10 lg:hidden">{overlay}</div>}
-      {n > 1 && <GalleryArrows api={mainApi} previous={main.previous} next={main.next} className={arrowClassName} onEnd={linear && cardHref ? () => router.push(cardHref) : undefined} endLabel={"View " + label} />}
+      {n > 1 && <GalleryArrows api={mainApi} previous={main.previous} next={main.next} className={arrowClassName} />}
       {dots && cardHref && n > 1 && <PhotoDots api={mainApi} count={n} selected={selected} label={label} />}
     </div>
-    {!cardHref && n > 0 && <div role="region" aria-roledescription="carousel" aria-label={label + " thumbnails"} tabIndex={0} onKeyDown={event => keyboardScroll(event, thumbApi)} className="group/carousel relative min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino max-lg:hidden">
+    {!cardHref && n > 0 && <div role="region" aria-roledescription="carousel" aria-label={label + " thumbnails"} tabIndex={0} onKeyDown={event => keyboardScroll(event, thumbApi)} className={cn("group/carousel relative min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino", !projectLayout && "max-lg:hidden")}>
       <div ref={thumbRef} className="overflow-hidden">
         <div className="flex touch-pan-y gap-4">
-          {slides.map((slide, i) => <div key={slide.url + ":" + i} className="min-w-0 flex-[0_0_33.333%] md:flex-[0_0_50%] lg:flex-[0_0_25%]">
+          {slides.map((slide, i) => <div key={slide.url + ":" + i} className={cn("min-w-0", projectLayout ? "flex-[0_0_calc((100%-2rem)/3)] md:flex-[0_0_calc((100%-1rem)/2)] lg:flex-[0_0_calc((100%-3rem)/4)]" : "flex-[0_0_33.333%] md:flex-[0_0_50%] lg:flex-[0_0_25%]")}>
             <button type="button" onClick={() => mainApi?.scrollTo(i)} aria-label={"Show photo " + (i + 1) + " of " + n} aria-current={i === selected ? "true" : undefined} className={cn("relative block h-[50px] w-full overflow-hidden bg-rez-cloud transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-rez-mocaccino lg:h-[calc(117px*var(--property-space-scale,1))]", i === selected ? "opacity-100" : "opacity-50")}>
               <Image src={failed.has(slide.url) ? FALLBACK_SRC : thumbnailSrc(slide.url)} unoptimized={isRezideMediaUrl(slide.url)} onError={() => fail(slide.url)} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 33vw" quality={70} className="object-cover" />
             </button>

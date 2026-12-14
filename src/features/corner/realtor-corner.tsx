@@ -22,7 +22,7 @@ import { useOtpFlow } from "@/features/auth/use-otp-flow";
 import { API_MOCKING, ApiError, errorMessage } from "@/lib/api/client";
 import { applyFieldErrors, hasFieldErrors } from "@/lib/api/form-errors";
 import { OTP_LENGTH } from "@/lib/constants";
-import { indianMobile, optionalEmail, otpCode, personName } from "@/lib/validation";
+import { indianMobile, optionalEmail, otpCode, personName, personalNameText } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { HERO_IMAGES, unsplash } from "@/content/media";
 import { requestCallback } from "@/services/mutations";
@@ -656,9 +656,9 @@ function AppBand() {
             <h2 id="app-heading" className="text-[22px] leading-tight font-semibold">
               Download Rezide.
             </h2>
-            <Button asChild variant="inverse" className="self-start">
+            {/* <Button asChild variant="inverse" className="self-start">
               <Link href="/signup?role=realtor">Register</Link>
-            </Button>
+            </Button> */}
           </div>
         </div>
         <div className="flex max-w-[520px] flex-col gap-3.5">
@@ -699,7 +699,7 @@ const FAQS = [
 
 const callbackSchema = z.object({
   firstName: personName("first name"),
-  lastName: z.string().trim().max(60),
+  lastName: personalNameText.max(60),
   mobile: indianMobile,
   email: optionalEmail,
   firm: z.string().trim().max(80),
