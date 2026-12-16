@@ -12,7 +12,8 @@ import { searchListings, searchListingsInArea } from "@/services/properties";
  * returns listings in the UI's shape, so withheld prices and the backend's
  * internal fields never reach the browser (as rezide.in's /api/listings does).
  * The query is read with the page's own parser, so it is validated the same way.
- * `bbox=west,south,east,north` keeps the listings in that part of the map (the map view's list).
+ * `bbox=west,south,east,north` keeps the listings in that part of the map (the map view's list), and
+ * `cityBoundary=<city>` or `polygon=lng,lat;…` keeps them inside the map's active boundary.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -21,13 +22,18 @@ export async function GET(request: Request) {
   if (focus && (focus.length > 2000 || !/^[a-zA-Z0-9_.:-]+(?:>[a-zA-Z0-9_.:-]+)*$/.test(focus))) return Response.json({ message: "Invalid map focus." }, { status: 400 });
   const mapZoom = searchParams.has("mapZoom") ? Number(searchParams.get("mapZoom")) : undefined;
   if (mapZoom !== undefined && (!Number.isInteger(mapZoom) || mapZoom < 0 || mapZoom > 18)) return Response.json({ message: "Invalid map zoom." }, { status: 400 });
+  // The map's active area (city boundary or drawn shape), passed on to the Spatial Search service, which validates it fully.
+  const cityBoundary = searchParams.get("cityBoundary")?.trim() || undefined;
+  if (cityBoundary && (cityBoundary.length > 80 || !/^[\p{L}\p{M} .'()-]{2,}$/u.test(cityBoundary))) return Response.json({ message: "Invalid city boundary." }, { status: 400 });
+  const polygon = searchParams.get("polygon")?.trim() || undefined;
+  if (polygon && (polygon.length > 12_000 || !/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?(?:;-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?){2,}$/.test(polygon))) return Response.json({ message: "Invalid map area." }, { status: 400 });
   const parsed = parsePropertyCriteria(searchParams);
   // The map view's list loads MAP_PAGE_SIZE at a time; the page's own sizes (9, 18…) stay as they are.
   const criteria = area && Number(searchParams.get("per")) === MAP_PAGE_SIZE ? { ...parsed, perPage: MAP_PAGE_SIZE } : parsed;
   // No full-city listing download here: a plain search needs one page from the backend.
   // The city index loads only when a feature needs it (area sort, map list, drawer localities).
   try {
-    return Response.json(await (area ? searchListingsInArea(criteria, area, focus, mapZoom) : searchListings(criteria)), { headers: publicCache(60) });
+    return Response.json(await (area ? searchListingsInArea(criteria, area, focus, mapZoom, { cityBoundary, polygon }) : searchListings(criteria)), { headers: publicCache(60) });
   } catch (error) {
     if (!(error instanceof ApiError)) console.error("GET /api/properties failed", error);
     // 503: the map list is busy or rate limited (src/services/map-search.ts), so the browser can retry.

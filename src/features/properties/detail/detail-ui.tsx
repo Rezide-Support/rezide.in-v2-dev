@@ -7,6 +7,13 @@ import { cn } from "@/lib/utils";
 
 /* Small building blocks shared by the property and project detail pages (v1 layout). */
 
+/**
+ * Segmented detail tabs show no focus marker (as rezide.in): the default tan ring and outline
+ * are clipped by the tab row to two side bars that look like borders, and browsers show them
+ * after a click too. The selected tab's black fill marks the tab instead.
+ */
+export const TAB_FOCUS = "focus-visible:ring-0 focus-visible:outline-0";
+
 /** v1 section heading: large, uppercase, tight. */
 export function SectionHeading({ id, children, className, as: As = "h2" }: { id?: string; children: ReactNode; className?: string; as?: "h2" | "h3" }) {
   return (

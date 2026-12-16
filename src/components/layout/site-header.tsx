@@ -175,7 +175,7 @@ function MobileNav({ onNavigate }: { onNavigate: () => void }) {
 function RealtorMobileHeader({ openMenu }: { openMenu: () => void }) {
   if (usePathname() !== "/realtors") return null;
   return <div className="realtor-mobile-header sm:hidden">
-    <div className="flex min-h-16 items-center justify-between gap-3 border-b border-[#eaeaea] px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]"><Link href="/" aria-label="Rezide home" className="flex h-11 min-w-0 max-w-[119px] flex-1 items-center"><Image src="/images/realtors/logo-mobile.png" alt="Rezide" width={119} height={44} priority /></Link><div className="flex shrink-0 items-center gap-2"><AccountButton textOnly /><Button className="size-9 rounded-full p-0" aria-label="Open menu" aria-haspopup="dialog" onClick={openMenu}><Image src="/images/realtors/menu-mobile.svg" alt="" width={18} height={18} /></Button></div></div>
+    <div className="flex min-h-16 items-center justify-between gap-3 border-b border-[#eaeaea] px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]"><Link href="/" aria-label="Rezide home" className="flex h-11 min-w-0 max-w-[119px] flex-1 items-center"><Image src="/images/realtors/logo-mobile.png" alt="Rezide" width={119} height={44} priority /></Link><div className="flex shrink-0 items-center gap-2"><AccountButton textOnly /><Button className="size-9 rounded-full p-0" aria-label="Open menu" aria-haspopup="dialog" onClick={openMenu}><MenuIcon className="size-[18px]" aria-hidden /></Button></div></div>
   </div>;
 }
 
@@ -184,16 +184,21 @@ function PhoneCity() {
   return <HeaderCity variant="bar" phoneFullWidth={usePathname() === "/realtors"} />;
 }
 
+function TeamProfileHeaderMarker() {
+  return usePathname().startsWith("/team/") ? <span hidden data-team-profile-header /> : null;
+}
+
 export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
 
   return (
     <>
-    <header data-dashboard-compact={compact || undefined} className="group/realtor-header sticky top-0 z-50 border-b border-rez-smoke bg-white max-sm:has-[.realtor-mobile-header]:border-0">
+    <header data-dashboard-compact={compact || undefined} className="peer group/realtor-header sticky top-0 z-50 border-b border-rez-smoke bg-white max-sm:has-[.realtor-mobile-header]:border-0">
       {/* /realtors on phones has its own logo row (logo, sign in, menu); it hides the standard bar below. */}
       <Suspense fallback={null}>
         <RealtorMobileHeader openMenu={() => setMenuOpen(true)} />
+        <TeamProfileHeaderMarker />
       </Suspense>
       <div className="mx-auto flex h-16 max-w-[1344px] items-center gap-2 px-4 max-sm:group-has-[.realtor-mobile-header]/realtor-header:hidden sm:gap-5 md:h-16 md:px-8 lg:gap-3 xl:gap-5">
         <Link href="/" scroll={false} aria-label="Rezide home" className="flex shrink-0 items-center text-black">
@@ -201,7 +206,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
           <Logo height={20} className="hidden sm:block" />
         </Link>
 
-        <div className="flex min-w-0 shrink items-center gap-3 max-md:hidden sm:-ml-2">
+        <div className="flex min-w-0 shrink items-center gap-3 max-md:hidden max-lg:group-has-[[data-team-profile-header]]/realtor-header:hidden sm:-ml-2">
           <Suspense fallback={<CityFallback />}>
             <HeaderCity />
           </Suspense>
@@ -215,7 +220,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
         </nav>
 
         {/* Account first in the DOM so phones show it before the menu, as in the design; desktop moves it last. */}
-        <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-lg:group-has-[[data-team-profile-header]]/realtor-header:hidden lg:ml-0">
           <AccountButton />
           <div className="max-lg:hidden md:order-1">
             <CompareMenu />
@@ -258,7 +263,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
     </header>
     {/* Phone city bar, outside the sticky header so it scrolls away while the logo row stays pinned.
         On /realtors phones it sits under the realtor logo row, with that header's rounder corners. */}
-    <div className="relative z-40 rounded-b-[20px] bg-white px-4 shadow-rez-sm max-sm:[body:has(.realtor-mobile-header)_&]:rounded-b-3xl md:hidden">
+    <div className="relative z-40 rounded-b-[20px] bg-white px-4 shadow-rez-sm max-sm:[body:has(.realtor-mobile-header)_&]:rounded-b-3xl peer-has-[[data-team-profile-header]]:hidden md:hidden">
       <Suspense fallback={<CityFallback />}>
         <PhoneCity />
       </Suspense>

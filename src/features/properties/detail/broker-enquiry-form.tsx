@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { Field, FormError } from "@/components/common/form-field";
 import { COUNTRIES, dialCodeOf } from "@/components/common/country-code-select";
 import { PhoneInput } from "@/components/common/phone-input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/client";
@@ -41,9 +41,26 @@ export function BrokerEnquiryForm({ listing, defaultIntent = "" }: { listing?: L
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
+  const visit = useRef(0);
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { fname: "", phone: "", country: "in", interest: defaultIntent as Values["interest"] }, mode: "onTouched" });
   const { register, control, handleSubmit, getValues, setValue, reset, formState: { errors } } = form;
   const country = useWatch({ control, name: "country" }) as CountryIso2;
+  useLayoutEffect(() => {
+    const clearResult = () => {
+      visit.current += 1;
+      setSent(false);
+      setError("");
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) clearResult();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      // Next.js Activity preserves state but runs effect cleanup on navigation.
+      clearResult();
+    };
+  }, []);
   useEffect(() => {
     if (!session) return;
     if (!getValues("fname")) setValue("fname", `${session.user.firstName ?? ""} ${session.user.lastName ?? ""}`.trim());
@@ -60,14 +77,17 @@ export function BrokerEnquiryForm({ listing, defaultIntent = "" }: { listing?: L
     if (sending.current) return;
     if (!listing?.id || !listing.firmId || !listing.brokerId) { setError("Broker details are unavailable right now. Please try again."); return; }
     sending.current = true;
+    const submittedVisit = visit.current;
     setPending(true);
     setError("");
     try {
       const enquiryType = values.interest === PROPERTY_INTENTS[0] ? "I would like to request the price for this property" : values.interest === "I want to visit the property" ? " I want to visit the property" : values.interest;
       const result = await sendBrokerEnquiry({ name: values.fname, phone: `+${dialCodeOf(values.country as CountryIso2)}${values.phone}`, firmId: listing.firmId, brokerId: listing.brokerId, listingId: listing.id, enquiryType });
+      reset({ ...getValues(), interest: "" as Values["interest"] });
+      if (visit.current !== submittedVisit) return;
       setSent(true);
       if (result.message) toast.success(result.message);
-    } catch (reason) { setError(errorMessage(reason)); }
+    } catch (reason) { if (visit.current === submittedVisit) setError(errorMessage(reason)); }
     finally { sending.current = false; setPending(false); }
   }
 
@@ -76,7 +96,6 @@ export function BrokerEnquiryForm({ listing, defaultIntent = "" }: { listing?: L
     <h3 className="text-xl font-semibold leading-snug">Request sent<br />successfully</h3>
     <p className="text-sm leading-relaxed text-rez-graphite">Thank you for your request. The broker will contact you shortly.</p>
     <Button variant="outline" className="mt-2 rounded-lg" onClick={() => {
-      reset({ ...getValues(), interest: "" as Values["interest"] });
       setError("");
       setSent(false);
     }}>Send another request</Button>
@@ -92,8 +111,10 @@ export function BrokerEnquiryForm({ listing, defaultIntent = "" }: { listing?: L
     <Field label="Interest" required error={errors.interest?.message} labelClassName="sr-only">
       <Controller name="interest" control={control} render={({ field }) => <Select name={field.name} value={field.value} onValueChange={field.onChange} disabled={pending}>
         <SelectTrigger aria-label="Interest" aria-invalid={!!errors.interest} ref={field.ref} onBlur={field.onBlur} className="h-10 w-full rounded-[6px] border-rez-smoke bg-white px-3 text-sm data-[size=default]:h-10"><SelectValue placeholder="Select interest" /></SelectTrigger>
-        <SelectContent position="popper" align="start" className="z-[70] w-[var(--radix-select-trigger-width)] rounded-lg border border-rez-smoke bg-white p-1 [--spacing:0.25rem]">
-          {PROPERTY_INTENTS.map(option => <SelectItem key={option} value={option} className="min-h-9 rounded-md px-3 py-2 text-sm whitespace-normal data-highlighted:bg-rez-cloud">{option}</SelectItem>)}
+        <SelectContent position="popper" align="start" className="z-[70] w-[var(--radix-select-trigger-width)] rounded-lg border border-rez-smoke bg-white [--spacing:0.25rem]">
+          <SelectGroup className="p-1.5">
+            {PROPERTY_INTENTS.map(option => <SelectItem key={option} value={option} className="min-h-9 rounded-md py-2 pr-8 pl-3 text-sm whitespace-normal data-highlighted:bg-rez-cloud">{option}</SelectItem>)}
+          </SelectGroup>
         </SelectContent>
       </Select>} />
     </Field>

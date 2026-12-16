@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { Building2, Images, LayoutGrid } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MediaGallery } from "./media-gallery";
+import { MediaGallery, Viewer } from "./media-gallery";
 import { useSessionStore } from "@/stores/session";
 import { BackendAmenityTile } from "./amenity-list";
 
@@ -79,6 +79,16 @@ describe("MediaGallery photo labels", () => {
     expect(screen.getByText("1/2")).toBeInTheDocument();
     expect(within(gallery).getByRole("button", { name: "Previous slide" })).toBeDisabled();
     expect(screen.getByRole("group", { name: "1 of 2" })).toHaveTextContent("Kitchen");
+  });
+  it("shows touch screens arrows on project cards only, not on the detail gallery (as rezide.in)", () => {
+    const touch = "[@media(hover:none)]:opacity-100";
+    const { unmount } = render(<MediaGallery title="Apartment" tabs={[{ value: "photos", label: "Photos", icon: Images, images: ["/a.jpg", "/b.jpg"], empty: "" }]} />);
+    for (const name of ["Apartment: photos", "Apartment: photos thumbnails"])
+      for (const arrow of within(screen.getByRole("region", { name })).getAllByRole("button", { name: /^(Previous|Next) slide$/ }))
+        expect(arrow).not.toHaveClass(touch);
+    unmount();
+    render(<Viewer images={["/a.jpg", "/b.jpg"]} label="Card" cardHref="/projects/card" />);
+    for (const arrow of screen.getAllByRole("button", { name: /^(Previous|Next) slide$/ })) expect(arrow).toHaveClass(touch);
   });
   it("scrolls thumbnails independently, synchronizes selection, and removes listeners", async () => {
     const user = userEvent.setup();
@@ -208,14 +218,19 @@ describe("Listing locality", () => {
   expect(request).toHaveBeenCalled();
   view.unmount(); client.clear();
  });
- it("uses the listing locality and skips project landmarks when the project is hidden", async () => {
-  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => null } as Response);
+ it.each([undefined, "67f0e8445817e6ef8d80f822"])("uses the listing locality for a hidden project with ID %s", async projectId => {
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => [] } as Response);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><ListingLocality property={{ ...property, projectHidden: true, localityName: "15th Road" }} /></QueryClientProvider>);
+  const view = render(<QueryClientProvider client={client}><ListingLocality property={{ ...property, projectId, projectHidden: true, localityName: "15th Road" }} /></QueryClientProvider>);
   expect(await screen.findByText("Explore 15th Road")).toBeInTheDocument();
-  expect(request).toHaveBeenCalledTimes(1);
   expect(request.mock.calls[0][0]).toBe("/api/localities?page=1&pageSize=1");
-  expect(screen.queryByRole("button", { name: "Schools" })).not.toBeInTheDocument();
+  if (projectId) {
+   expect(request).toHaveBeenCalledWith(`/api/localities/landmarks?projectId=${projectId}&category=school`, undefined);
+   expect(screen.getByRole("button", { name: "Schools" })).toBeInTheDocument();
+  } else {
+   expect(request).toHaveBeenCalledTimes(1);
+   expect(screen.queryByRole("button", { name: "Schools" })).not.toBeInTheDocument();
+  }
   view.unmount();
   client.clear();
  });
@@ -241,6 +256,19 @@ it("defaults to the Property panel on desktop and displays only the selected tab
   expect(screen.getByRole("tab",{name:"Amenities"})).toHaveAttribute("aria-selected","true");
   expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   expect(screen.getByText("Fans")).toBeInTheDocument();
+ } finally {window.matchMedia=original;}
+});
+
+it("shows no focus border, outline or underline on the detail tabs", () => {
+ const original = window.matchMedia;
+ window.matchMedia = vi.fn().mockImplementation(() => ({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
+ try {
+  render(<PropertyInfoTabs property={toProperty({_id:"67f0e8445817e6ef8d80f822",apartmentAmenities:["Fans"]})}/>);
+  render(<MediaGallery title="Apartment" tabs={[{ value: "photos", label: "Photos", icon: Images, images: ["/a.jpg"], empty: "" }, { value: "plans", label: "Plans", icon: LayoutGrid, images: ["/plan.jpg"], empty: "" }]} />);
+  for (const tab of screen.getAllByRole("tab")) {
+   expect(tab).toHaveClass("focus-visible:ring-0", "focus-visible:outline-0");
+   expect(tab.className).not.toMatch(/focus-visible:(ring-\[3px\]|outline-1|underline)/);
+  }
  } finally {window.matchMedia=original;}
 });
 

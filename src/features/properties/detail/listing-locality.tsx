@@ -16,8 +16,8 @@ function usableCoordinates(coords?: Property["coords"]) {
 }
 
 function listingLocalityData(property: Property): ListingLocalityData | null {
-  const projectId = !property.projectHidden && /^[a-f0-9]{24}$/i.test(property.projectId ?? "") ? property.projectId : undefined;
-  const projectLocality = projectId ? property.projectLocality : undefined;
+  const projectId = /^[a-f0-9]{24}$/i.test(property.projectId ?? "") ? property.projectId : undefined;
+  const projectLocality = projectId && !property.projectHidden ? property.projectLocality : undefined;
   const name = projectLocality?.name.trim() || property.localityName?.trim() || property.locality?.trim();
   if (!name) return null;
   return {

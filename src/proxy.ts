@@ -3,6 +3,7 @@ import { API_SERVER_BASE_URL } from "@/lib/api/origins";
 import { developerPath, developerRecordSlug, type DeveloperSlugRecord } from "@/lib/developer-url";
 import { localityPath, localityRowSlug, type LocalitySlugRow } from "@/lib/locality-url";
 import { projectPath } from "@/lib/project-url";
+import { serviceDeveloper, usesFrontendService } from "@/services/frontend-service";
 import { isProjectCityIndexReady } from "@/services/project-city-index";
 import { getProjectsByIds } from "@/services/projects";
 import { sharedCache } from "@/lib/shared-cache";
@@ -85,7 +86,9 @@ async function localitySeoPath(id: string): Promise<string | undefined> {
  * record also holds bank details; only those two fields are read.)
  */
 async function developerSeoPath(id: string): Promise<string | undefined> {
-  const body = await getJson<DeveloperSlugRecord & { data?: DeveloperSlugRecord }>(`${API_SERVER_BASE_URL}/repository/developer/${encodeURIComponent(id)}`);
+  const body: (DeveloperSlugRecord & { data?: DeveloperSlugRecord }) | undefined = usesFrontendService("developer-detail")
+    ? await serviceDeveloper<DeveloperSlugRecord>(id)
+    : await getJson(`${API_SERVER_BASE_URL}/repository/developer/${encodeURIComponent(id)}`);
   const record = body?.general_information ? body : body?.data;
   if (!record?.general_information?.developer_name?.trim()) return undefined;
   const slug = developerRecordSlug(record);

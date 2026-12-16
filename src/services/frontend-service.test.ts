@@ -24,7 +24,7 @@ import {
 import { toProject } from "@/services/project-mapper";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
 import { countProjects, findListingProject, getProjectDetail, listingExtras, resetProjectCache, searchProjects } from "@/services/projects";
-import { clearListingSearchCache, getListingDetail, searchListings } from "@/services/properties";
+import { clearListingSearchCache, countPropertyListings, getListingDetail, searchListings } from "@/services/properties";
 import type { Property } from "@/types/models";
 import { searchBuildingProjects } from "@/services/building-projects";
 import { buildingFilters } from "@/features/search/building-criteria";
@@ -146,7 +146,7 @@ describe("switches", () => {
     vi.stubEnv("FRONTEND_SERVICE_URL", "");
     expect(usesFrontendService("projects")).toBe(false);
     vi.stubEnv("FRONTEND_SERVICE_URL", SERVICE);
-    expect(["projects", "project-detail", "listings", "listing-detail"].every((r) => usesFrontendService(r as never))).toBe(true);
+    expect(["projects", "project-detail", "listings", "listing-detail", "developer-detail"].every((r) => usesFrontendService(r as never))).toBe(true);
     vi.stubEnv("FRONTEND_SERVICE_ROUTES", "projects, listings");
     expect(usesFrontendService("projects")).toBe(true);
     expect(usesFrontendService("listing-detail")).toBe(false);
@@ -227,6 +227,37 @@ describe("project search", () => {
   it("turns a service failure into the app's 502", async () => {
     service.onGet(`${SERVICE}/v2/customers/projects`).reply(500, { error: { code: "INTERNAL", message: "x" } });
     await expect(searchProjects(defaultProjectCriteria())).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("keeps a single search term on the service", async () => {
+    service.onGet(`${SERVICE}/v2/customers/projects`).reply((config) => {
+      expect(config.params.q).toBe("Lodha");
+      return [200, page([card()], 38)];
+    });
+    expect((await searchProjects(defaultProjectCriteria({ q: "Lodha" }))).total).toBe(38);
+    expect(backend.history.post).toHaveLength(0);
+  });
+
+  it("sends a search with several terms to the backend, which matches any of them, and keeps the cards' Details tables", async () => {
+    backend.onPost("/Inventory/project/filter/new").reply((config) => {
+      expect(JSON.parse(config.data).project_names_localities_subRegions).toEqual(["Lodha", "Oberoi"]);
+      return [200, { data: [row], result_count: 56 }];
+    });
+    backend.onPost("/Inventory/project/ids").reply(200, { data: [row] });
+    const result = await searchProjects(defaultProjectCriteria({ q: "Lodha,Oberoi" }));
+    expect(result.total).toBe(56);
+    expect(service.history.get).toHaveLength(0);
+    // The service's cards carry the Details table; backend rows need it loaded.
+    expect(backend.history.post.map((request) => request.url)).toContain("/Inventory/project/ids");
+  });
+
+  it("counts a search with several terms on the backend too", async () => {
+    backend.onPost("/Inventory/project/filter/new/count").reply((config) => {
+      expect(JSON.parse(config.data).project_names_localities_subRegions).toEqual(["Lodha", "Oberoi"]);
+      return [200, { result_count: 56 }];
+    });
+    expect(await countProjects(defaultProjectCriteria({ q: "Lodha,Oberoi" }))).toBe(56);
+    expect(service.history.get).toHaveLength(0);
   });
 });
 
@@ -401,6 +432,35 @@ describe("listing search", () => {
     const result = await searchListings(defaultPropertyCriteria({ sort: "area-asc" }));
     expect(result).toMatchObject({ total: 31, pageCount: 4 });
     expect(backend.history.post).toHaveLength(0);
+  });
+
+  it("keeps a single search term on the service", async () => {
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply((config) => {
+      expect(config.params.q).toBe("Oberoi 360 West");
+      return [200, page([listingCard()], 1)];
+    });
+    await searchListings(defaultPropertyCriteria({ q: "Oberoi 360 West" }));
+    expect(service.history.get).toHaveLength(1);
+    expect(backend.history.post).toHaveLength(0);
+  });
+
+  it("sends a search with several terms to the backend, which matches any of them (the service takes one)", async () => {
+    backend.onPost("/inventory/Listing/mobile/all").reply((config) => {
+      expect(JSON.parse(config.data).project_names_localities).toEqual(["Oberoi 360 West", "DLF The Westpark"]);
+      return [200, { data: [], result_sale: 4, result_rent: 3 }];
+    });
+    const result = await searchListings(defaultPropertyCriteria({ q: "Oberoi 360 West,DLF The Westpark" }));
+    expect(result.total).toBe(4);
+    expect(service.history.get).toHaveLength(0);
+  });
+
+  it("counts a search with several terms on the backend too", async () => {
+    backend.onPost("/inventory/Listing/mobile/filter/count").reply((config) => {
+      expect(JSON.parse(config.data).project_names_localities).toEqual(["Lodha", "Oberoi"]);
+      return [200, { result_sale: 10, result_rent: 2 }];
+    });
+    expect(await countPropertyListings(defaultPropertyCriteria({ q: "Lodha,Oberoi" }))).toBe(10);
+    expect(service.history.get).toHaveLength(0);
   });
 });
 

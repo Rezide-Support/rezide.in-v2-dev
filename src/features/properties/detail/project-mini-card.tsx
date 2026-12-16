@@ -31,7 +31,7 @@ export function ProjectMiniCard({ project: p, stock }: { project: Project; stock
   return (
     <article className="group relative overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-rez-sm">
       <div className="relative aspect-[4/3] bg-rez-cloud">
-        <PropertyCardImageCarousel key={p.id} images={p.images} maxImages={p.images.length} label={p.name} href={`/projects/${p.id}`} />
+        <PropertyCardImageCarousel key={p.id} images={p.images} maxImages={5} label={p.name} href={`/projects/${p.id}`} />
         <div className="absolute top-2 right-2 z-10 flex gap-1.5 [&_button]:size-8 [&_button]:bg-white/90 [&_button]:hover:bg-white">
           <SaveIconButton list="shortlist" kind="project" id={p.id} title={p.name} />
           <SaveIconButton list="compare" kind="project" id={p.id} title={p.name} />

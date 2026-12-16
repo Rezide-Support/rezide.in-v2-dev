@@ -147,7 +147,7 @@ export function MultiSelectDialog({
           )}
           <Button
             size="xl"
-            className="flex-1"
+            className="min-w-0 flex-1 max-sm:h-auto max-sm:min-h-[54px] max-sm:px-3 max-sm:py-2 max-sm:text-sm max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
             onClick={() => {
               setApplied(true);
               onApply(draft);

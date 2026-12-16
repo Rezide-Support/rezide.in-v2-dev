@@ -31,13 +31,17 @@ import {
   sortOptionsFor,
   areaRangeLabel,
   countActiveFilters,
+  keepsSearchAcross,
   parsePropertyCriteria,
   serializePropertyCriteria,
 } from "./criteria";
-import { mapFiltersFor, searchMap, spatialCriteriaFor } from "@/services/map-search";
+import { BoundaryNotFoundError, boundaryFilter, fetchCityBoundary, mapFiltersFor, searchMap, spatialCriteriaFor, type MapBoundary } from "@/services/map-search";
 import { FilterDrawer, filterGroups, mapFilterGroups } from "./filter-drawer";
 import { LocalityGrid, ProjectGrid, groupByLocality, groupByProject } from "./grouped-views";
-import { matchesText, type MapArea } from "./match";
+import { matchesAnyTerm, type MapArea } from "./match";
+import { joinQueryTerms, queryTerms } from "./query-terms";
+import { MatchingTerms, SearchTermChips } from "./search-term-chips";
+import { addSearchTerm } from "./search-terms";
 import type { MapView } from "./leaflet-map";
 import type { MapResultsState } from "./map-explorer";
 import { LoadMore } from "./load-more";
@@ -162,6 +166,9 @@ function usePreloadOtherViews() {
   }, []);
 }
 
+/** The map view starts limited to the chosen city's boundary. */
+const CITY_BOUNDARY: MapBoundary = { kind: "city" };
+
 export function PropertySearch() {
   const params = useSearchParams();
   usePreloadOtherViews();
@@ -171,7 +178,44 @@ export function PropertySearch() {
 function PropertyListingSearch() {
   const { criteria: urlCriteria, update } = useUrlCriteria(parsePropertyCriteria, serializePropertyCriteria);
   const criteria = useMemo(() => urlCriteria.view === "map" ? spatialCriteriaFor(urlCriteria) : urlCriteria, [urlCriteria]);
-  const spatialFilters = useMemo(() => mapFiltersFor(criteria), [criteria]);
+  // The map's one active area: the city's boundary (the default), a drawn shape, or none (the map
+  // view alone). Markers, the list beside the map and the drawer count all search within it.
+  // It belongs to a city: choosing another city starts again from that city's boundary.
+  const inMapView = criteria.view === "map";
+  const [mapBoundaryState, setMapBoundaryState] = useState<{ city: string; boundary: MapBoundary } | null>(null);
+  // Choosing a city (here or in the header) starts its map afresh: its own boundary, no drawn area,
+  // even when coming back to a city that had one. (The map itself remounts per city.)
+  const [boundaryCity, setBoundaryCity] = useState(criteria.city);
+  if (boundaryCity !== criteria.city) {
+    setBoundaryCity(criteria.city);
+    setMapBoundaryState(null);
+  }
+  const mapBoundary = mapBoundaryState?.city === criteria.city ? mapBoundaryState.boundary : CITY_BOUNDARY;
+  const cityBoundary = useQuery({
+    queryKey: ["city-boundary", criteria.city] as const,
+    queryFn: ({ signal }) => fetchCityBoundary(criteria.city, signal),
+    enabled: inMapView && !!criteria.city,
+    staleTime: Infinity,
+    gcTime: 24 * 60 * 60_000,
+    retry: (failures, error) => !(error instanceof BoundaryNotFoundError) && failures < 1,
+  });
+  const boundaryParams = useMemo(
+    () => (inMapView ? boundaryFilter(mapBoundary, criteria.city, !!cityBoundary.data) : {}),
+    [inMapView, mapBoundary, criteria.city, cityBoundary.data],
+  );
+  // Until the city's boundary has loaded (or failed), nothing is searched, so other cities' clusters never flash up.
+  const boundaryReady = !inMapView || mapBoundary.kind !== "city" || !criteria.city || !cityBoundary.isPending;
+  const boundaryNotice =
+    !inMapView || mapBoundary.kind !== "city"
+      ? null
+      : cityBoundary.isPending
+        ? `Loading the ${criteria.city} boundary…`
+        : cityBoundary.error instanceof BoundaryNotFoundError
+          ? `No official boundary for ${criteria.city}, so all nearby listings are shown.`
+          : cityBoundary.isError
+            ? `Couldn't load the ${criteria.city} boundary, so all nearby listings are shown.`
+            : null;
+  const spatialFilters = useMemo(() => ({ ...mapFiltersFor(criteria), ...boundaryParams }), [criteria, boundaryParams]);
   const [localityOptionsOpen, setLocalityOptionsOpen] = useState(false);
   const [drawerOpen, setDrawerOpenState] = useState(false);
   const [draftCriteria, setDraftCriteria] = useState<PropertySearchCriteria | null>(null);
@@ -192,7 +236,8 @@ function PropertyListingSearch() {
     useSearchSuggestions(q, { city: criteria.city, kinds: PROPERTY_SUGGESTION_KINDS });
   const setPreferredCity = usePreferencesStore((s) => s.setCity);
 
-  // The URL holds the applied search; the input is only a draft for the next search.
+  // The URL holds the applied search terms; the input is only a draft for the next term.
+  const terms = useMemo(() => queryTerms(criteria.q), [criteria.q]);
   const [lastQ, setLastQ] = useState(criteria.q);
   if (lastQ !== criteria.q) {
     setLastQ(criteria.q);
@@ -222,7 +267,7 @@ function PropertyListingSearch() {
   const area = isMap && mapArea?.city === criteria.city ? mapArea.area : undefined;
   const query = useQuery({ ...propertyQueries.search(criteria, area), enabled: !showGroups && !isMap && !isLocalities });
   // The map's list loads 10 at a time as it scrolls, rather than in numbered pages.
-  const mapQuery = useInfiniteQuery({ ...propertyQueries.mapList(criteria, area ?? [0, 0, 0, 0], mapArea?.focus, mapArea?.zoom), enabled: isMap && !!area });
+  const mapQuery = useInfiniteQuery({ ...propertyQueries.mapList(criteria, area ?? [0, 0, 0, 0], mapArea?.focus, mapArea?.zoom, boundaryParams), enabled: isMap && !!area && boundaryReady });
   const mapPages = mapQuery.data?.pages;
   const mapData = useMemo(() => {
     if (!mapPages?.length) return undefined;
@@ -261,11 +306,11 @@ function PropertyListingSearch() {
   const countSettling = JSON.stringify(propertyQueries.count(countCriteria).queryKey) !== JSON.stringify(propertyQueries.count(drawerCriteria).queryKey);
   const drawerCount = useQuery({ ...propertyQueries.count(countCriteria), enabled: drawerOpen && !isMap });
 
-  const mapDrawerFilters = mapFiltersFor(countCriteria);
+  const mapDrawerFilters = { ...mapFiltersFor(countCriteria), ...boundaryParams };
   const mapCount = useQuery({
     queryKey: ["map-filter-count", area, mapArea?.zoom, mapDrawerFilters],
     queryFn: ({ signal }) => searchMap({ bbox: area!, zoom: mapArea!.zoom, ...mapDrawerFilters }, signal),
-    enabled: drawerOpen && isMap && !!area,
+    enabled: drawerOpen && isMap && !!area && boundaryReady,
     retry: false,
     staleTime: 30_000,
   });
@@ -288,15 +333,20 @@ function PropertyListingSearch() {
     }
     setSearchOpen(false);
     setSearchActive(-1);
-    const query = q.trim();
-    setQ("");
-    update({ q: query });
+    addTerm(q);
   };
-  const pickSuggestion = (suggestion: SearchSuggestion) => {
+  // Each search adds a term, as many as the user likes; one already applied (any letter case) isn't added twice.
+  const addTerm = (input: string) => {
+    const { terms: next, status } = addSearchTerm(terms, input);
+    if (status === "empty") return;
     setQ("");
+    if (status === "added") update({ q: joinQueryTerms(next) });
+  };
+  const removeTerm = (term: string) => update({ q: joinQueryTerms(terms.filter((t) => t !== term)) });
+  const pickSuggestion = (suggestion: SearchSuggestion) => {
     setSearchOpen(false);
     setSearchActive(-1);
-    update({ q: suggestion.name });
+    addTerm(suggestion.name);
   };
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
@@ -390,12 +440,20 @@ function PropertyListingSearch() {
     });
   const changeView = (next: ResultsView) => {
     const patch: Partial<PropertySearchCriteria> = { view: next, page: 1 };
+    // Only List and Map share a search; Projects and Location open with their own, empty one.
+    if (!keepsSearchAcross(view, next)) patch.q = "";
     // Leaving a drilled group (or entering a grouped view) drops the group's own filter.
     if (drilledLoc || next === "loc") patch.localities = [];
     if (drilledProj || next === "proj") patch.projects = [];
     update(patch);
   };
   const clearAll = () => update(CLEARED);
+  const changeMapBoundary = (next: MapBoundary) => {
+    setMapBoundaryState({ city: criteria.city, boundary: next });
+    // A new area starts the list from the top, as moving the map does.
+    if (criteria.page > 1) update({ page: 1 });
+    mapList.current?.scrollTo({ top: 0 });
+  };
   const onMapView = ({ bbox, focus, zoom }: MapView) => {
     // Rounded to ~10 m, as the map's own requests are, so tiny jitters don't reload the list.
     const next = bbox.map((v) => Number(v.toFixed(4))) as MapArea;
@@ -422,12 +480,12 @@ function PropertyListingSearch() {
     const names = [...grouped.data.groups]
       .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
       .map((g) => g.key)
-      .filter((l) => matchesText(criteria.q, [l]));
+      .filter((l) => matchesAnyTerm(criteria.q, [l]));
     return groupByLocality(names, grouped.data.groups, criteria.category);
   }, [view, grouped.data, criteria.q, criteria.category]);
   const projectGroups = useMemo(() => {
     if (view !== "proj" || !grouped.data || !projects.data) return [];
-    const list = projects.data.items.filter((p) => matchesText(criteria.q, [p.name, p.developer, p.locality]));
+    const list = projects.data.items.filter((p) => matchesAnyTerm(criteria.q, [p.name, p.developer, p.locality]));
     return groupByProject(list, grouped.data.groups);
   }, [view, grouped.data, projects.data, criteria.q]);
   const drilledProject = drilledProj ? projects.data?.items.find((p) => p.id === drilledProj) : undefined;
@@ -492,12 +550,7 @@ function PropertyListingSearch() {
         <p>
           We searched {rent ? `${cat.noun.toLowerCase()} for ${cat.lease.toLowerCase()}` : `${cat.noun.toLowerCase()} for sale`} in{" "}
           <b className="text-black">{drilledName ?? criteria.city}</b>
-          {criteria.q ? (
-            <>
-              {" "}
-              matching “<b className="text-black">{criteria.q}</b>”
-            </>
-          ) : null}
+          <MatchingTerms terms={terms} />
           {filterCount ? ` with ${pluralize(filterCount, "filter")}` : ""}. Try removing a filter
           {criteria.budgetMax !== undefined && criteria.budgetMax < budgetPoints[budgetPoints.length - 1].value
             ? ", raising your budget"
@@ -650,7 +703,7 @@ function PropertyListingSearch() {
         <div className="grid grid-cols-1 lg:h-[calc(100dvh-65px)] lg:grid-cols-[minmax(0,1fr)_clamp(300px,28vw,340px)] lg:grid-rows-[minmax(0,1fr)] fold-x:h-auto! fold-x:grid-cols-[var(--seg-0-width)_var(--seg-1-width)]! fold-x:grid-rows-none! fold-x:gap-x-(--hinge-width) fold-y:h-auto! fold-y:grid-cols-1! fold-y:grid-rows-none!">
           <div className="relative isolate h-[60svh] min-h-[360px] overflow-hidden bg-rez-cloud max-sm:h-[calc(60svh+80px)] max-sm:min-h-[440px] lg:h-full lg:min-h-0 fold-x:sticky fold-x:top-0 fold-x:h-dvh! fold-x:self-start fold-y:sticky fold-y:top-0 fold-y:z-10 fold-y:h-(--seg-0-height)! fold-y:min-h-0">
             {/* Keyed by city so choosing another city re-centres the map. */}
-            <MapExplorer spatialFilters={spatialFilters} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
+            <MapExplorer spatialFilters={spatialFilters} boundary={mapBoundary} cityBoundary={cityBoundary.data} boundaryNotice={boundaryNotice} onBoundaryChange={changeMapBoundary} markersEnabled={boundaryReady} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
             <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex flex-col gap-2 sm:gap-2.5">
             <div className="flex items-center gap-2 sm:gap-2.5">
               <form
@@ -875,10 +928,8 @@ function PropertyListingSearch() {
             {q && (
               <button
                 type="button"
-                onClick={() => {
-                  setQ("");
-                  if (criteria.q) update({ q: "" });
-                }}
+                // Clears only the typed text: each applied term has its own chip.
+                onClick={() => setQ("")}
                 aria-label="Clear search text"
                 className="mr-1 flex size-9 items-center justify-center rounded-full text-rez-graphite hover:bg-rez-cloud hover:text-black"
               >
@@ -894,12 +945,8 @@ function PropertyListingSearch() {
         </div>
 
         {(chips.length > 0 || criteria.q) && (
-          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap [--spacing:0.25rem] [--text-sm:0.875rem] [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] [&>*]:shrink-0">
-            {criteria.q && (
-              <RemovableChip size="sm" label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
-                “{criteria.q}”
-              </RemovableChip>
-            )}
+          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-2 whitespace-nowrap [--spacing:0.25rem] [--text-sm:0.875rem] [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] [&>*]:shrink-0">
+            <SearchTermChips terms={terms} onRemove={removeTerm} />
             {chips.map((c) => (
               <RemovableChip size="sm" key={c.key} label={c.label} onRemove={c.remove}>
                 {c.label}
@@ -929,7 +976,7 @@ function PropertyListingSearch() {
         <div className="flex min-w-0 flex-col gap-3 border-t border-rez-smoke pt-3 lg:flex-row lg:items-center lg:justify-between [&>p]:text-sm">
           {summary}
           {!showGroups && (
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-3 sm:flex sm:items-center sm:gap-4">
+            <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:flex sm:items-center sm:gap-4">
               <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-sm">
                 Per page
                 <SearchSelect size="sm" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Results per page" className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20">
@@ -944,7 +991,7 @@ function PropertyListingSearch() {
                 Sort by
                 <SearchSelect
                   size="sm"
-                  className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto"
+                  className="w-full min-w-0 justify-between gap-2 px-3 max-sm:min-h-10 max-sm:data-[size=default]:h-auto max-sm:*:data-[slot=select-value]:line-clamp-none max-sm:*:data-[slot=select-value]:whitespace-normal sm:w-auto"
                   value={criteria.sort}
                   onValueChange={(value) => update({ sort: value as PropertySearchCriteria["sort"] })} aria-label="Sort results"
                 >

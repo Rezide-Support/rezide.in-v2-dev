@@ -128,7 +128,7 @@ export function PropertyDetailView({ id }: { id: string }) {
 
           {/* Independent sidebar stack. */}
           <aside className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4" aria-label="Enquiry, key features, visit details and project">
-            <div id="brokers" className="scroll-mt-32 max-lg:order-3">
+            <div id="brokers" className="scroll-mt-32 max-lg:order-1">
             <AgentCard
               realtor={realtor}
               propertyId={p.id}
@@ -140,12 +140,12 @@ export function PropertyDetailView({ id }: { id: string }) {
               }
             />
             </div>
-            <section id="key" className="scroll-mt-32 max-lg:order-1">
+            <section id="key" className="scroll-mt-32 max-lg:order-2">
             <h2 className="mb-4 px-2 text-sm font-semibold uppercase lg:hidden">Key features</h2>
             <DetailCard className="group/key-features flex flex-col gap-4 lg:rounded-[12px] lg:border-[#c4c4c4] lg:bg-[#fafafa] lg:p-4 lg:shadow-sm">
-              <div className="flex items-center justify-between gap-3 lg:border-b lg:border-rez-smoke lg:pb-3">
-                <CardTitle className="max-lg:hidden">Key features</CardTitle>
-                <div className="max-lg:hidden"><BrochureButton url={p.brochureUrl} listingId={p.id} path={path} className="h-8 rounded-md border border-rez-smoke bg-white px-3 text-[11px] text-black shadow-sm hover:bg-rez-cloud" /></div>
+              <div className="hidden items-center justify-between gap-3 border-b border-rez-smoke pb-3 lg:flex">
+                <CardTitle>Key features</CardTitle>
+                <div><BrochureButton url={p.brochureUrl} listingId={p.id} path={path} className="h-8 rounded-md border border-rez-smoke bg-white px-3 text-[11px] text-black shadow-sm hover:bg-rez-cloud" /></div>
               </div>
               <KeyFeaturesList items={p.keyFeatures?.length ? p.keyFeatures : p.amenities} />
               <div className="hidden justify-between gap-3 border-t border-rez-smoke pt-3 text-[12px] lg:flex">
@@ -157,7 +157,7 @@ export function PropertyDetailView({ id }: { id: string }) {
 
 
 
-            <section id="visit" className="scroll-mt-32 max-lg:order-2">
+            <section id="visit" className="scroll-mt-32 max-lg:order-3">
             <h2 className="mb-4 px-2 text-sm font-semibold uppercase lg:hidden">Visit details</h2>
             <DetailCard className="flex flex-col gap-4 lg:rounded-[12px] lg:border-[#c4c4c4] lg:bg-[#fafafa] lg:p-4 lg:shadow-sm">
               <CardTitle className="max-lg:hidden">Visit details</CardTitle>
@@ -182,7 +182,7 @@ export function PropertyDetailView({ id }: { id: string }) {
           <Transactions title={p.projectName ?? p.locality} path={path} projectId={p.projectId} initial={rent ? "rent" : "sale"} centered />
         </div>}
 
-        {similar.length > 0 && (
+        {!p.projectHidden && similar.length > 0 && (
           <section id="similar" aria-labelledby="similar-heading" className="mt-6 flex scroll-mt-32 flex-col gap-5">
             <SectionHeading id="similar-heading" className="text-center lg:text-[max(12px,calc(26px*var(--property-type-scale,1)))]">
               Other {rent ? "Rental" : "Sale"} units in {p.projectName ?? project?.name ?? p.locality}

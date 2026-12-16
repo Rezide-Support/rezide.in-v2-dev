@@ -400,7 +400,7 @@ export function PropertiesHeroView({
         tone="ink"
         wrap
         className={MOBILE_TABS}
-        itemClassName={cn(MOBILE_TAB, "sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]")}
+        itemClassName={cn(MOBILE_TAB, "max-sm:border-b-2 max-sm:border-transparent max-sm:aria-[current=page]:border-rez-mocaccino max-sm:aria-[current=page]:shadow-none sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]")}
         items={CATEGORIES.map((c) => ({
           href: propertiesHomeHref(c.id, intent),
           label: c.id === "homes" ? "Home" : c.label,

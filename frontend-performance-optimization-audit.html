@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rezide Frontend: Performance &amp; CPU Optimization Audit</title>
+<style>
+  :root {
+    --ink: #1b2230; --muted: #5b6475; --line: #e3e6eb; --bg: #f5f6f8; --card: #ffffff;
+    --accent: #1f5fbf; --code-bg: #eef1f5;
+    --crit: #b42318; --crit-bg: #fee4e2; --crit-line: #fda29b;
+    --high: #b93815; --high-bg: #ffead5; --high-line: #f9a46b;
+    --med: #8a5300; --med-bg: #fef4cd; --med-line: #f3cf5d;
+    --low: #2d47a8; --low-bg: #e3ebff; --low-line: #a9bdfb;
+    --ok: #067647; --ok-bg: #dcfae6; --risk: #6941c6; --risk-bg: #f1ebff; --prof: #344054; --prof-bg: #eaecf0;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 15px/1.62 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  code { font-size: .86em; background: var(--code-bg); padding: .08em .36em; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { font-size: 12.5px; background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 8px; overflow: auto; line-height: 1.55; margin: 6px 0 0; }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  header.top { background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #273449 100%); color: #fff; padding: 40px 24px 34px; }
+  header.top .wrap { max-width: 1360px; margin: 0 auto; }
+  header.top h1 { margin: 0 0 6px; font-size: clamp(24px, 3.2vw, 34px); letter-spacing: -.01em; }
+  header.top p.sub { margin: 0 0 18px; color: #cbd5e1; font-size: 16px; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 24px; font-size: 13.5px; color: #e2e8f0; }
+  .meta b { color: #fff; display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; max-width: 1360px; margin: 0 auto; padding: 24px; }
+  nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 14px; font-size: 13.5px; }
+  nav.toc h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 3px 0; }
+  main { min-width: 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 26px 28px; margin-bottom: 22px; }
+  section > h2 { margin: 0 0 14px; font-size: 22px; letter-spacing: -.01em; display: flex; gap: 10px; align-items: baseline; }
+  section > h2 .n { color: var(--muted); font-weight: 600; font-size: 16px; }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; border: 1px solid transparent; white-space: nowrap; vertical-align: middle; }
+  .sev-critical { background: var(--crit-bg); color: var(--crit); border-color: var(--crit-line); }
+  .sev-high { background: var(--high-bg); color: var(--high); border-color: var(--high-line); }
+  .sev-medium { background: var(--med-bg); color: var(--med); border-color: var(--med-line); }
+  .sev-low { background: var(--low-bg); color: var(--low); border-color: var(--low-line); }
+  .st { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+  .st-confirmed { background: var(--ok-bg); color: var(--ok); }
+  .st-risk { background: var(--risk-bg); color: var(--risk); }
+  .st-profile { background: var(--prof-bg); color: var(--prof); }
+  .tag { display: inline-block; padding: 0 7px; border-radius: 5px; font-size: 11.5px; background: #f2f4f7; color: #475467; border: 1px solid #e4e7ec; white-space: nowrap; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f8f9fb; font-weight: 650; font-size: 12.5px; text-transform: uppercase; letter-spacing: .03em; color: #344054; }
+  tr:last-child td { border-bottom: none; }
+  td code { font-size: .82em; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fbfcfd; }
+  .kpi .v { font-size: 26px; font-weight: 750; line-height: 1.1; }
+  .kpi .l { font-size: 12.5px; color: var(--muted); }
+  .kpi.crit .v { color: var(--crit); } .kpi.high .v { color: var(--high); } .kpi.med .v { color: var(--med); } .kpi.low .v { color: var(--low); }
+  .callout { border-left: 4px solid var(--accent); background: #f0f6ff; padding: 12px 16px; border-radius: 6px; margin: 12px 0; }
+  .callout.warn { border-color: #dc6803; background: #fffaeb; }
+  .callout.good { border-color: var(--ok); background: #effcf3; }
+  .callout.crit { border-color: var(--crit); background: #fff5f4; }
+  .callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+  details.issue { border: 1px solid var(--line); border-left: 5px solid var(--sevc, #98a2b3); border-radius: 10px; margin: 16px 0; background: #fff; }
+  details.issue[data-sev="critical"] { --sevc: var(--crit); }
+  details.issue[data-sev="high"] { --sevc: #ef6820; }
+  details.issue[data-sev="medium"] { --sevc: #eaaa08; }
+  details.issue[data-sev="low"] { --sevc: #6172f3; }
+  details.issue > summary { cursor: pointer; padding: 13px 18px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; list-style: none; }
+  details.issue > summary::-webkit-details-marker { display: none; }
+  details.issue > summary .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; font-size: 13px; color: #344054; }
+  details.issue > summary .t { font-weight: 650; font-size: 15.5px; flex: 1 1 320px; }
+  details.issue dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 18px; padding: 4px 18px 18px; margin: 0; border-top: 1px solid var(--line); }
+  details.issue dt { font-weight: 650; color: #344054; font-size: 13px; padding-top: 8px; }
+  details.issue dd { margin: 0; padding-top: 8px; min-width: 0; }
+  details.issue dd ul { margin: 2px 0; }
+  .arch { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fbfcfd; font-size: 13.5px; }
+  .box h4 { margin: 0 0 6px; font-size: 14px; }
+  .box.hot { border-color: var(--crit-line); background: #fff8f7; }
+  .flow { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: #f8f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow: auto; white-space: pre; line-height: 1.6; }
+  .roadmap-group { border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; overflow: hidden; }
+  .roadmap-group > h3 { margin: 0; padding: 10px 16px; font-size: 15.5px; background: #f8f9fb; border-bottom: 1px solid var(--line); }
+  .roadmap-group.p0 > h3 { background: #fff1f0; } .roadmap-group.p1 > h3 { background: #fff6ed; } .roadmap-group.p2 > h3 { background: #fefbe8; } .roadmap-group.p3 > h3 { background: #eef4ff; }
+  .rm { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .rm:last-child { border-bottom: none; }
+  .rm h4 { margin: 0 0 6px; }
+  .rm dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13.5px; }
+  .rm dt { font-weight: 650; color: #475467; }
+  .rm dd { margin: 0; min-width: 0; }
+  .check td:first-child { width: 110px; }
+  .yes { color: var(--ok); font-weight: 700; } .no { color: var(--crit); font-weight: 700; } .unk { color: #b54708; font-weight: 700; }
+  footer { max-width: 1360px; margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 1050px) { .layout { grid-template-columns: 1fr; } nav.toc { position: static; max-height: none; } }
+  @media (max-width: 720px) {
+    section { padding: 20px 16px; }
+    details.issue dl, .rm dl { grid-template-columns: 1fr; }
+    details.issue dt { padding-top: 10px; }
+    details.issue dd { padding-top: 0; }
+  }
+  @media print {
+    body { background: #fff; font-size: 12px; }
+    header.top { background: #fff; color: #000; padding: 0 0 12px; border-bottom: 2px solid #000; }
+    header.top p.sub, .meta, .meta b { color: #000; }
+    nav.toc { display: none; }
+    .layout { display: block; padding: 0; }
+    section { border: none; padding: 12px 0; break-inside: auto; }
+    details.issue { break-inside: avoid; }
+    pre { background: #f4f4f4; color: #000; border: 1px solid #ccc; }
+    a { color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <h1>Frontend Performance &amp; CPU Optimization Audit</h1>
+    <p class="sub">Rezide web frontend (Next.js 16): CPU, API, rendering, memory and build review</p>
+    <div class="meta">
+      <div><b>Date</b>15 December 2026</div>
+      <div><b>Codebase audited</b><code style="background:#ffffff1a;color:#fff">rezide-frontend</code>, branch <code style="background:#ffffff1a;color:#fff">module/projects</code> @ <code style="background:#ffffff1a;color:#fff">cb6c0a3</code></div>
+      <div><b>Production reference</b><code style="background:#ffffff1a;color:#fff">BhavinDivecha/rezide.in</code> main @ <code style="background:#ffffff1a;color:#fff">9c3a3c0</code> (14 Dec 2026), deploy files only</div>
+      <div><b>Method</b>Static, read-only code audit; no code, config, package or Git changes; no runtime profiling</div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#s1">Executive Summary</a></li>
+    <li><a href="#s2">Project Architecture Overview</a></li>
+    <li><a href="#s3">Current Performance Risk Assessment</a></li>
+    <li><a href="#s4">Critical CPU Optimization Issues</a></li>
+    <li><a href="#s5">Unnecessary API Calls Report</a></li>
+    <li><a href="#s6">React Re-rendering Issues</a></li>
+    <li><a href="#s7">Memory Leak &amp; Resource Management</a></li>
+    <li><a href="#s8">Large Data Handling Issues</a></li>
+    <li><a href="#s9">Routing &amp; Navigation Issues</a></li>
+    <li><a href="#s10">Bundle Size &amp; Production Build</a></li>
+    <li><a href="#s11">Component-Level Recommendations</a></li>
+    <li><a href="#s12">API-Level Recommendations</a></li>
+    <li><a href="#s13">File-by-File Issue List</a></li>
+    <li><a href="#s14">Backend Dependencies</a></li>
+    <li><a href="#s15">Prioritized Optimization Roadmap</a></li>
+    <li><a href="#s16">Production Readiness Checklist</a></li>
+    <li><a href="#s17">Testing &amp; Benchmarking</a></li>
+  </ol>
+  <h2 style="margin-top:14px">Quick links</h2>
+  <ul style="padding-left:16px;margin:0">
+    <li><a href="#summary-table">Issue summary table</a></li>
+    <li><a href="#by-status">Confirmed / risk / profiling</a></li>
+    <li><a href="#not-inspected">Areas not inspected</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- ============================================================ 1 -->
+<section id="s1">
+  <h2><span class="n">1</span> Executive Summary</h2>
+  <p>This audit reviewed the whole Next.js frontend: routing, server components, the <code>/api/*</code> route handlers (which act as a backend-for-frontend), services, TanStack Query setup, stores, map stack, listing/project/realtor pages, listeners and timers. It also covered the production Docker setup and an existing production build in <code>.next/</code> from 7 December. The aim was to explain why <strong>CPU can reach 100% with only two users</strong> and to list safe, behaviour-preserving fixes.</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">30</div><div class="l">issues recorded</div></div>
+    <div class="kpi crit"><div class="v">2</div><div class="l">Critical</div></div>
+    <div class="kpi high"><div class="v">9</div><div class="l">High</div></div>
+    <div class="kpi med"><div class="v">10</div><div class="l">Medium</div></div>
+    <div class="kpi low"><div class="v">9</div><div class="l">Low</div></div>
+    <div class="kpi"><div class="v">22 / 4 / 4</div><div class="l">confirmed / potential risk / needs profiling</div></div>
+  </div>
+
+  <h3>Most likely causes of the CPU spikes (ranked hypothesis, to be confirmed by profiling)</h3>
+  <div class="callout crit">
+    <p><strong>The strongest suspect is the server, not React rendering.</strong> Production runs a single <code>next start</code> Node.js process (prod <code>Dockerfile</code>). Several code paths do large, <em>synchronous</em> data processing inside that process. While they run, the event loop is blocked, so every other request waits and one core sits at 100%. How long that lasts depends on the data size, not on the number of visitors. Two people browsing listings, filters, maps or home tabs are enough to trigger several of these at once.</p>
+  </div>
+  <ol>
+    <li><strong>Filter-count calculation scans the listing index once per filter value</strong> (<a href="#PERF-01">PERF-01</a>). <code>propertyFacets()</code> re-filters the whole city index (up to 5,000 listings) for <em>every</em> locality, project and option value. Each check does locale-aware string normalisation. The public <code>/api/properties/facets</code> route runs it with no result cache and no rate limit.</li>
+    <li><strong>Whole-city listing downloads</strong> (<a href="#PERF-02">PERF-02</a>). Grouped views, drawer locality chips, map-area lists and some home rails load every live listing for a city × intent × category. The code's own comment says this is about 30 MB from the backend for Mumbai sale. The data is parsed and mapped on the main thread and refreshed every 10 minutes while in use. Groups and area lists are then re-computed from it on every request.</li>
+    <li><strong>Bulk project crawls</strong> (<a href="#PERF-03">PERF-03</a>, <a href="#PERF-04">PERF-04</a>). About 9,500 projects plus every locality are crawled every 3 hours just to map project ids to cities. Possession-year and multi-budget searches download up to 6,000 projects.</li>
+    <li><strong>Image optimisation bursts</strong> (<a href="#PERF-08">PERF-08</a>). Hero sources are 1.9–3.6 MB PNGs plus 2400-px Unsplash photos, re-encoded per width on demand. The optimiser cache lives inside the container, so it starts empty after every deploy.</li>
+    <li><strong>Unproven shared caching</strong> (<a href="#PERF-07">PERF-07</a>). Routes send <code>s-maxage</code>, but no caching proxy or CDN configuration exists in either repository. If none exists, repeat requests all reach Node.</li>
+  </ol>
+  <p><strong>Visitor-side CPU</strong> is highest on the listing map view (<a href="#PERF-09">PERF-09</a>, <a href="#PERF-10">PERF-10</a>, <a href="#PERF-11">PERF-11</a>). A single hover re-renders the whole 972-line search component, every card and the map. It also loops over every Leaflet marker. Loading more results, or hovering a result that sits inside a cluster, destroys and recreates every marker, popup HTML included.</p>
+
+  <h3>What is already in good shape</h3>
+  <div class="callout good">
+    <ul>
+      <li>No polling anywhere: no <code>refetchInterval</code>, and the only <code>setInterval</code> is a locality photo autoplay that cleans up. <code>refetchOnWindowFocus</code> is off, 4xx errors are never retried, and server-side retry is 0.</li>
+      <li>Search suggestions are debounced (300 ms, 5 min stale). Filter counts use a leading debounce and abort requests that have been overtaken.</li>
+      <li>All backend calls are clamped to <code>MAX_PAGE_SIZE = 100</code>. Server caches are LRU-bounded, share in-flight work and never cache failures (earlier incident fixes FE-2…FE-22 are visible in the code).</li>
+      <li>Leaflet, h3-js and the secondary search tabs are lazy-loaded. Partial prefetching means links don't trigger per-card server renders. Fonts are self-hosted, and the mock layer is excluded from production builds.</li>
+      <li>Every listener, observer and timer that was spot-checked is cleaned up correctly (see <a href="#s7">§7</a>).</li>
+    </ul>
+  </div>
+
+  <h3>Do first (P0)</h3>
+  <ol>
+    <li><strong>Measure</strong>: capture a CPU profile and event-loop-delay metrics with two simulated users (<a href="#s17">§17</a>). Every impact statement in this report is qualitative until then.</li>
+    <li><strong>Guard and cache</strong> <code>/api/properties/facets</code>, <code>/groups</code> and area search. Then make facet counting single-pass (<a href="#PERF-01">PERF-01</a>, <a href="#PERF-02">PERF-02</a>).</li>
+    <li><strong>Stop loading up to 200 project unit listings</strong> for a page section that is commented out (<a href="#PERF-05">PERF-05</a>). Nothing visible changes.</li>
+    <li><strong>Verify or add shared HTTP caching</strong>, persist the image cache across deploys, and pre-compress the hero PNGs (<a href="#PERF-07">PERF-07</a>, <a href="#PERF-08">PERF-08</a>).</li>
+  </ol>
+
+  <div class="callout warn" id="scope-note">
+    <p><strong>Scope and limits.</strong> No code was run or profiled. No CPU percentage or speed-up figure is claimed anywhere in this report; impact is rated Critical, High, Medium or Low from code evidence only. Bundle figures come from the existing 7 December build (<code>BUILD_ID OvUsDHPCTtXFXSYW_IEW5</code>), which predates the audited commit. Production environment values (for example <code>FRONTEND_SERVICE_ROUTES</code>) and the nginx/CDN configuration were not available. Production also carries at least two hotfixes this branch lacks; neither is performance-related. See <a href="#not-inspected">areas not inspected</a>.</p>
+  </div>
+</section>
+
+<!-- ============================================================ 2 -->
+<section id="s2">
+  <h2><span class="n">2</span> Project Architecture Overview</h2>
+
+  <h3>Stack</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Layer</th><th>Technology (version)</th><th>Notes relevant to performance</th></tr>
+    <tr><td>Framework</td><td>Next.js 16.4.6, App Router, Turbopack</td><td><code>cacheComponents: true</code> (static shell plus streamed dynamic parts), <code>partialPrefetching: true</code>. <code>src/proxy.ts</code> (formerly middleware) runs only for legacy 24-hex ids.</td></tr>
+    <tr><td>UI</td><td>React 19.3.0, TypeScript (strict), Tailwind CSS v4, shadcn/<code>radix-ui</code>, lucide-react, sonner, embla-carousel</td><td>React Compiler not enabled; memoisation is manual.</td></tr>
+    <tr><td>Data</td><td>TanStack Query 5.105, axios 1.21</td><td>Defaults (<code>src/lib/query-client.ts</code>): <code>staleTime 30s</code>, browser retry 1 (never for 4xx), server retry 0, no refetch on focus. All query options live in <code>src/lib/queries.ts</code>.</td></tr>
+    <tr><td>State</td><td>zustand 5 (persisted to localStorage)</td><td>Session, saved/compare lists, preferences.</td></tr>
+    <tr><td>Forms</td><td>react-hook-form, zod 4, react-international-phone</td><td>zod is in the initial JS of most routes (<a href="#PERF-25">PERF-25</a>).</td></tr>
+    <tr><td>Maps</td><td>Leaflet 1.9.4 and h3-js (lazy, <code>ssr:false</code>), Google Maps JS (custom loader)</td><td>Map search calls the spatial API (<code>NEXT_PUBLIC_SPATIAL_API_URL</code>) directly from the browser, with a token bucket and cache.</td></tr>
+    <tr><td>Tests</td><td>Vitest</td><td>About 630 tracked files; about 530 TS/TSX files (~59.6k lines, ~50k excluding tests).</td></tr>
+    <tr><td>Runtime (prod)</td><td>Docker <code>node:22-slim</code>, <code>npm ci &amp;&amp; npm run build</code>, <code>CMD npm start</code> → <code>next start</code>, port 3051</td><td>Single Node process. The whole <code>/app</code> is copied into the runtime image. Reverse proxy config is not in the repository.</td></tr>
+  </table></div>
+
+  <h3>Request flow</h3>
+<div class="flow">Browser ──(page request)──▶ Next.js (single Node process, next start)
+                                 │ server component: await connection() → QueryClient.prefetchQuery
+                                 │ → src/services/* (server branch) → axios api (keep-alive, maxSockets 64)
+                                 │ → Rezide API (API_SERVER_BASE_URL) / optional rezide-frontend-service
+                                 └─▶ HTML + dehydrated query state (HydrationBoundary)
+
+Browser (TanStack Query) ──▶ /api/* route handlers (BFF) ──▶ process caches ──▶ Rezide API
+Browser ──▶ NEXT_PUBLIC_API_BASE_URL (auth, account calls)          [direct]
+Browser ──▶ NEXT_PUBLIC_SPATIAL_API_URL (map pins, search-hybrid)   [direct, token bucket]
+Browser ──▶ cdn.rezide.in images (unoptimized)  |  /_next/image (Unsplash, local PNG heroes)</div>
+
+  <h3>Process-wide caches (all on <code>globalThis</code> via <code>Symbol.for</code>, one copy per Node process)</h3>
+  <div class="arch">
+    <div class="box hot"><h4>listingIndex</h4>Every live listing per city × intent × category; 10 min fresh, 60 min stale-while-refresh; 30 entries, plus 10 for unknown cities. <span class="muted">src/services/listing-index.ts</span></div>
+    <div class="box hot"><h4>projectCityIndex</h4>Project id → city, built by crawling all localities and projects; 3 h TTL. <span class="muted">src/services/project-city-index.ts</span></div>
+    <div class="box"><h4>sharedCache(...)</h4>listingSearches and projectSearches (60 s), homeRails (5 min), pickerSearches, countPools, cardExtras (10 min), project detail (10 min, 300 entries).</div>
+    <div class="box"><h4>upstream()</h4>LRU (300 entries) with in-flight dedupe, plus Next fetch <code>force-cache</code>. Used by the realtor and broker proxies.</div>
+    <div class="box"><h4>Others</h4>File cache (1 day, 20 MB budget), person cache (10 min, 2,000 entries), realtor directory, city master (1 h), legacy SEO paths (6 h).</div>
+  </div>
+
+  <h3>Rendering pattern</h3>
+  <p>Pages are server components. They stream inside <code>&lt;Suspense&gt;</code> and call <code>await connection()</code> before fetching, so data parts render per request. Interactive parts are client components. Detail pages (<code>properties/[id]</code>, <code>projects/[slug]</code>) prefetch on the server and dehydrate into <code>HydrationBoundary</code>, with React <code>cache()</code> sharing work between <code>generateMetadata</code> and the page. Listing detail is deliberately not cached across visitors, because the backend counts views.</p>
+
+  <h3>Auth flow</h3>
+  <p>The session lives in a persisted zustand store (<code>src/stores/session.ts</code>). <code>AuthBridge</code> in <code>src/app/providers.tsx</code> wires the axios 401 handler. <code>useSyncSessionUser</code> refreshes the user with a 5-minute stale time. Auth and account calls go from the browser straight to <code>NEXT_PUBLIC_API_BASE_URL</code>.</p>
+</section>
+
+<!-- ============================================================ 3 -->
+<section id="s3">
+  <h2><span class="n">3</span> Current Performance Risk Assessment</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Area</th><th>Risk</th><th>Why</th><th>Issues</th></tr>
+    <tr><td>Server CPU: in-process data crunching</td><td><span class="badge sev-critical">Critical</span></td><td>Synchronous whole-index scans, large JSON parsing and mapping, bulk crawls inside one Node process</td><td>01, 02, 03, 04</td></tr>
+    <tr><td>Server CPU: image optimisation</td><td><span class="badge sev-high">High</span></td><td>Multi-MB sources, per-width encoding, cold cache after each deploy</td><td>08</td></tr>
+    <tr><td>Shared caching and runtime setup</td><td><span class="badge sev-high">High</span></td><td><code>s-maxage</code> without a confirmed shared cache; single process; per-process caches</td><td>07, 19, 20</td></tr>
+    <tr><td>Backend request volume</td><td><span class="badge sev-high">High</span></td><td>Bulk downloads and unused or uncached fetches</td><td>02–06, 16–18, 29</td></tr>
+    <tr><td>Browser CPU: listing/map page</td><td><span class="badge sev-high">High</span></td><td>Page-wide re-render and marker loops on hover; full marker rebuilds</td><td>09, 10, 11, 13</td></tr>
+    <tr><td>Browser network and decode</td><td><span class="badge sev-medium">Medium</span></td><td>Unoptimised CDN originals; eager Google Maps</td><td>14, 15</td></tr>
+    <tr><td>Navigation and refetching</td><td><span class="badge sev-medium">Medium</span></td><td>Back/forward re-shows routes with stale queries (<code>&lt;Activity&gt;</code>)</td><td>21, 22</td></tr>
+    <tr><td>Memory leaks</td><td><span class="badge sev-low">Low</span></td><td>Cleanups verified; only minor timer retention</td><td>23, 24</td></tr>
+    <tr><td>Bundle and assets</td><td><span class="badge sev-low">Low</span></td><td>zod in most routes; large global CSS; no analyzer</td><td>25, 26, 30</td></tr>
+    <tr><td>Polling and refetch storms</td><td><span class="badge sev-low">Low</span></td><td>None found</td><td>none</td></tr>
+  </table></div>
+
+  <h3 id="by-status">Confirmed issues, potential risks and items that need runtime profiling</h3>
+  <div class="arch">
+    <div class="box"><h4><span class="st st-confirmed">Confirmed in code (22)</span></h4>01, 02, 03, 04, 05, 06, 09, 10, 11, 12, 13, 14, 15, 16, 17, 22, 23, 24, 25<sup>*</sup>, 28, 29, 30<br><span class="muted small">The behaviour is certain from the source. How much each one costs still has to be measured. <sup>*</sup>Seen in the 7 December build; re-check on a current build.</span></div>
+    <div class="box"><h4><span class="st st-risk">Potential risk (4)</span></h4>07, 18, 19, 26<br><span class="muted small">Depends on infrastructure or environment values that were not visible: proxy/CDN, production <code>FRONTEND_SERVICE_ROUTES</code>, container setup, compressed CSS size.</span></div>
+    <div class="box"><h4><span class="st st-profile">Needs runtime profiling (4)</span></h4>08, 20, 21, 27<br><span class="muted small">Plausible from code, but the real cost depends on traffic patterns, cache state or device. Confirm with the methods in §17.</span></div>
+  </div>
+
+  <h3 id="summary-table">Issue summary table</h3>
+  <div class="table-wrap"><table>
+    <tr><th>ID</th><th>Category</th><th>File path</th><th>Severity</th><th>Status</th><th>Problem</th><th>Recommended fix</th></tr>
+    <tr><td><a href="#PERF-01">PERF-01</a></td><td>Server CPU</td><td><code>src/features/search/match.ts:318-353</code>; <code>src/app/api/properties/facets/route.ts:14</code></td><td><span class="badge sev-critical">Critical</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Filter counts re-scan the city index once per filter value, with locale string normalisation; public route with no cache and no rate limit</td><td>Rate-limit and cache per index snapshot; pre-normalise fields; single-pass counting; backend aggregation later</td></tr>
+    <tr><td><a href="#PERF-02">PERF-02</a></td><td>Server CPU / API</td><td><code>src/services/listing-index.ts:70-95</code>; <code>src/services/properties.ts:282-343</code></td><td><span class="badge sev-critical">Critical</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Whole-city listing downloads (≤5,000 rows) refreshed every 10 min; groups and map-area lists scan them per request</td><td>Backend aggregation and area search; meanwhile cache derived results per snapshot</td></tr>
+    <tr><td><a href="#PERF-03">PERF-03</a></td><td>Server CPU / API</td><td><code>src/services/project-city-index.ts:18-27, 59-98</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Crawls every locality and ~9,500 projects (full rows) every 3 h per process to map id → city</td><td>Backend <code>{_id, city}</code> endpoint, or city on search rows</td></tr>
+    <tr><td><a href="#PERF-04">PERF-04</a></td><td>Server CPU / API</td><td><code>src/services/projects.ts:58-73, 111-133</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Possession-year, possession-after and multi-budget searches download up to 6,000 projects</td><td>Backend filter support for these criteria</td></tr>
+    <tr><td><a href="#PERF-05">PERF-05</a></td><td>API / payload</td><td><code>src/services/projects.ts:373-401, 475-489</code>; <code>src/features/projects/project-detail.tsx:101-102, 274-288</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Project detail loads up to 200 unit listings for a commented-out section; the data is cached and serialised into the HTML</td><td>Skip the fetch while the section is disabled</td></tr>
+    <tr><td><a href="#PERF-06">PERF-06</a></td><td>API</td><td><code>src/features/realtors/live-finder.tsx:28</code>; <code>src/services/realtor-directory.ts:26-41</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Every /realtors visit pages through the whole firm directory, 100 at a time in sequence, just to build filter options</td><td>A server-built, cached options response; longer stale time</td></tr>
+    <tr><td><a href="#PERF-07">PERF-07</a></td><td>Infra / caching</td><td><code>src/lib/api/cache-headers.ts</code>; prod <code>Dockerfile</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-risk">Potential risk</span></td><td><code>s-maxage</code> headers only work if a shared cache exists; none is configured in either repository</td><td>Verify; add an nginx micro-cache or CDN rules for anonymous GET APIs</td></tr>
+    <tr><td><a href="#PERF-08">PERF-08</a></td><td>Server CPU / images</td><td><code>public/images/property/*.png</code>; <code>src/content/media.ts:105-116</code>; <code>src/features/home/home-hero.tsx:58-66</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-profile">Needs profiling</span></td><td>1.9–3.6 MB PNG and 2400-px heroes optimised on demand; cache resets with every container</td><td>Pre-compress sources; persist <code>.next/cache</code>; set <code>minimumCacheTTL</code>; CDN resizing</td></tr>
+    <tr><td><a href="#PERF-09">PERF-09</a></td><td>Browser CPU</td><td><code>src/features/search/leaflet-map.tsx:183-229</code>; <code>map-explorer.tsx:51, 110, 112-121</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>All markers and their popup HTML are torn down and rebuilt whenever the point list changes</td><td>Diff markers by id; build popups lazily; separate layer for the hover pin</td></tr>
+    <tr><td><a href="#PERF-10">PERF-10</a></td><td>Browser CPU</td><td><code>src/features/search/leaflet-map.tsx:231-246</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Each hover loops over every marker (class, z-index twice, tooltip, querySelector)</td><td>Update only the previously and newly highlighted markers</td></tr>
+    <tr><td><a href="#PERF-11">PERF-11</a></td><td>React rendering</td><td><code>src/features/search/property-search.tsx:189, 540, 542-544, 660</code></td><td><span class="badge sev-high">High</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Hover state at the page root re-renders the 972-line page, every card and the map; an O(N·M) check runs per card</td><td>Small highlight store with selective subscriptions; memoised cards; precomputed lookups</td></tr>
+    <tr><td><a href="#PERF-12">PERF-12</a></td><td>API</td><td><code>src/services/map-search.ts:153</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Map requests that have been overtaken still wait for a rate-limit token and then fire</td><td>Pass the abort signal to <code>takeToken</code></td></tr>
+    <tr><td><a href="#PERF-13">PERF-13</a></td><td>React / memory</td><td><code>src/features/properties/property-card.tsx</code>; <code>detail/save-actions.tsx:112-122</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Each card mounts a carousel and about 8 interactive children; save buttons add queries and mutations; one effect has no dependency list</td><td>Add effect dependencies; share list-level queries; start carousels lazily</td></tr>
+    <tr><td><a href="#PERF-14">PERF-14</a></td><td>Images / browser</td><td><code>property-card-image-carousel.tsx:90</code>; <code>cover-image.tsx:28</code>; <code>media-gallery.tsx:243, 262</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>CDN photos are <code>unoptimized</code>, so full originals are downloaded and decoded for ~420-px slots</td><td>CDN-side width variants through a custom loader</td></tr>
+    <tr><td><a href="#PERF-15">PERF-15</a></td><td>Resources</td><td><code>src/features/properties/detail/landmarks-map.tsx:34-51</code>; <code>connectivity.tsx:106</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Google Maps JS loads and initialises on every project page, even if the map is never seen</td><td>Wait until near the viewport (<code>useNearViewport</code>)</td></tr>
+    <tr><td><a href="#PERF-16">PERF-16</a></td><td>API</td><td><code>src/app/api/projects/[id]/transaction-summary/route.ts:17, 33</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>A backend POST on every project view, marked <code>no-store</code></td><td>Server cache per project for 5–15 min</td></tr>
+    <tr><td><a href="#PERF-17">PERF-17</a></td><td>API</td><td><code>src/app/api/properties/[id]/card-resources/route.ts:33</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Two HEAD probes on every brochure click, uncached</td><td>Cache the resolved URL per listing</td></tr>
+    <tr><td><a href="#PERF-18">PERF-18</a></td><td>API / server</td><td><code>src/services/home.ts:198-199, 232-256</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-risk">Potential risk</span></td><td>When the frontend service is off, non-home rails use the whole index plus one search per area band</td><td>Backend rail endpoints; check production routing</td></tr>
+    <tr><td><a href="#PERF-19">PERF-19</a></td><td>Build / infra</td><td>prod <code>Dockerfile</code>; <code>package.json</code>; <code>next.config.ts</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-risk">Potential risk</span></td><td>Single <code>next start</code> process; full <code>/app</code> image; no standalone output; per-process caches</td><td>Standalone output, <code>node server.js</code>, heap sizing, shared cache if scaled</td></tr>
+    <tr><td><a href="#PERF-20">PERF-20</a></td><td>Routing / server CPU</td><td><code>src/app/(site)/**/page.tsx</code> (<code>await connection()</code>)</td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-profile">Needs profiling</span></td><td>Main pages render on every request, so bots and repeat views each cost a full server render</td><td>Evaluate <code>"use cache"</code>/<code>cacheLife</code> for parts that are the same for every visitor</td></tr>
+    <tr><td><a href="#PERF-21">PERF-21</a></td><td>Routing / API</td><td><code>src/lib/queries.ts:161-166, 286-291</code></td><td><span class="badge sev-medium">Medium</span></td><td><span class="st st-profile">Needs profiling</span></td><td>Back/forward re-shows hidden routes; queries older than 60 s refetch; a listing-detail refetch may hit the view-counting endpoint</td><td>Measure; tune detail stale times</td></tr>
+    <tr><td><a href="#PERF-22">PERF-22</a></td><td>API</td><td><code>src/features/compare/listing-compare.tsx:103</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td><code>refetchOnMount: "always"</code> refetches on every mount</td><td>Use a short stale time if the product allows it</td></tr>
+    <tr><td><a href="#PERF-23">PERF-23</a></td><td>Server memory</td><td><code>src/lib/api/rezide-upstream.ts:73</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Results are cached twice: in-memory LRU and the Next data cache on disk</td><td>Keep one layer</td></tr>
+    <tr><td><a href="#PERF-24">PERF-24</a></td><td>Memory</td><td><code>src/proxy.ts:53</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>The timeout timer is never cleared after the lookup wins</td><td><code>clearTimeout</code> in <code>finally</code></td></tr>
+    <tr><td><a href="#PERF-25">PERF-25</a></td><td>Bundle</td><td><code>.next/static/chunks/26bnspwm6reqe.js</code> (zod)</td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed*</span></td><td>zod (~104 KiB minified) is in the initial JS of nearly every <code>(site)</code> route</td><td>Find the import chain with an analyzer; lazy-load form bodies</td></tr>
+    <tr><td><a href="#PERF-26">PERF-26</a></td><td>Bundle / CSS</td><td><code>.next/static/chunks/0qn4s1k-iyn77.css</code>; <code>src/app/layout.tsx</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-risk">Potential risk</span></td><td>~214 KiB (uncompressed) global stylesheet on every page</td><td>Measure gzip size; scope route-only CSS</td></tr>
+    <tr><td><a href="#PERF-27">PERF-27</a></td><td>Browser GPU/CPU</td><td><code>src/app/globals.css:223-240</code>; <code>property-density.css:60-68</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-profile">Needs profiling</span></td><td>The endless Ken Burns animation with a grayscale filter keeps running when offscreen</td><td>Pause it when offscreen or the tab is hidden</td></tr>
+    <tr><td><a href="#PERF-28">PERF-28</a></td><td>Browser</td><td><code>src/features/about/section-pager.tsx:41-57, 94</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>The scroll handler reads layout without rAF throttling; a non-passive wheel listener</td><td>Throttle with rAF (the wheel handler is needed)</td></tr>
+    <tr><td><a href="#PERF-29">PERF-29</a></td><td>API</td><td><code>src/services/activity.ts:149-181, 258-280</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>Account activity makes 3 calls per tab plus per-id and per-broker fallbacks, uncached</td><td>Backend batch endpoint; short per-user cache</td></tr>
+    <tr><td><a href="#PERF-30">PERF-30</a></td><td>Build tooling</td><td><code>package.json</code></td><td><span class="badge sev-low">Low</span></td><td><span class="st st-confirmed">Confirmed</span></td><td>No bundle analyzer or performance budget; <code>axios-mock-adapter</code> is in <code>dependencies</code></td><td>Analyzer and budgets in CI; move the mock adapter to devDependencies</td></tr>
+  </table></div>
+  <p class="small muted">* Confirmed in the 7 December production build; re-check after a fresh build.</p>
+</section>
+
+<!-- ============================================================ 4 -->
+<section id="s4">
+  <h2><span class="n">4</span> Critical CPU Optimization Issues</h2>
+  <p>These are server-side: work done inside the Next.js Node process. Two facts drive every severity here: <code>next start</code> runs one process, and JavaScript work on its main thread blocks all other requests.</p>
+
+  <details class="issue" data-sev="critical" id="PERF-01" open>
+    <summary><span class="id">PERF-01</span><span class="t">Filter-count calculation scans the whole city index once per filter value</span><span class="badge sev-critical">Critical</span><span class="st st-confirmed">Confirmed</span><span class="tag">Server CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/search/match.ts:318-353</code> <code>propertyFacets()</code>; <code>match.ts:26</code> <code>norm()</code>; <code>match.ts:81+</code> <code>matchesProperty()</code>. Callers: <code>src/services/properties.ts:310-338</code> <code>listingFacets()</code>; <code>src/app/api/properties/facets/route.ts:11-19</code> (GET); <code>src/services/home.ts:240-245</code> (the home "Type" rail for non-home categories, cached 5 min).</dd>
+      <dt>How it works now</dt><dd>For each of 16 filter groups, the function collects every distinct value in the pool: every locality, every project id, every unit type and so on, plus fixed option lists. For <em>each value</em> it runs <code>pool.filter(p =&gt; matchesProperty(p, {...c, [key]: [value]}))</code>, which is a full pass over up to 5,000 listings. <code>matchesProperty</code> starts with <code>norm(p.city) !== norm(c.city)</code>, and <code>norm</code> is <code>toLocaleLowerCase("en-IN").normalize("NFKD")</code>, which allocates new strings on every call. The route has no result cache (only a <code>publicCache(60)</code> header; see <a href="#PERF-07">PERF-07</a>) and no rate guard. Only <code>/api/search</code> uses <code>search-guard</code>.</dd>
+      <dt>Why it is costly</dt><dd>Work grows as <em>(number of distinct values) × (number of listings)</em>. For illustration only, not a measurement: 1,000 distinct values over 5,000 listings is 5 million matcher calls and over 10 million locale-aware string operations for one request. All of it is synchronous on the event loop. No page currently requests <code>/api/properties/facets</code> (a code comment at <code>properties.ts:333-336</code> says so), but the route is public. A crawler, scanner or script can keep a core busy, and any value of <code>city</code> is accepted.</dd>
+      <dt>Expected impact</dt><dd>High server-CPU relief on the paths that trigger it, and it removes a cheap way to exhaust CPU. Size to be measured (<a href="#s17">§17</a>).</dd>
+      <dt>Recommendation</dt><dd><ol>
+        <li><strong>No behaviour change, low risk:</strong> apply the existing <code>search-guard</code> to <code>/api/properties/facets</code>, <code>/groups</code> and <code>/api/properties</code>. Cache facet results in a <code>sharedCache</code> keyed by <em>index snapshot time + normalised criteria</em>; the counts can only change when the index changes.</li>
+        <li><strong>Same output, less work:</strong> normalise each listing's <code>city</code>, <code>locality</code> and similar fields once, when the index is built. Normalise <code>c.city</code> once per call instead of once per comparison.</li>
+        <li><strong>Algorithmic:</strong> count in a single pass. A listing can only add to group <em>g</em>'s counts if it passes every <em>other</em> group, so find which groups each listing fails. If it fails none, add it to every group; if it fails exactly one, add it to that group only. This must be proven equal to today's output with golden tests over real index snapshots. Keep the per-value check for any group whose matcher is not a simple equality (for example locality name matching).</li>
+        <li><strong>Long term (backend):</strong> a facet/aggregation endpoint (<a href="#s14">§14</a>).</li>
+      </ol></dd>
+      <dt>Example (pseudocode)</dt><dd><pre><code>// listingFacets(): same JSON, computed once per index snapshot + criteria
+const facetResults = sharedCache&lt;PropertyFacets&gt;("listingFacets.v1", 200);
+export async function listingFacets(c: PropertySearchCriteria) {
+  const { listings, loadedAt } = await indexSnapshot(c);          // expose the entry's load time
+  const key = `${loadedAt}|${facetKey(c)}`;                        // facetKey = criteria without page/sort/view
+  return facetResults.getOrCreate(key, () =&gt; propertyFacets(listings, c, optionsFor(c)));
+}
+
+// single pass (verify against golden outputs before switching)
+for (const p of pool) {
+  if (!passesNonArrayCriteria(p, c)) continue;                     // budget, area, text…
+  const failing = groups.filter((g) =&gt; !g.matches(p, c[g.key]));
+  if (failing.length &gt; 1) continue;
+  for (const g of failing.length ? failing : groups)
+    for (const v of g.valuesMatching(p)) counts[g.key][v] = (counts[g.key][v] ?? 0) + 1;
+  if (failing.length === 0) total++;
+}</code></pre></dd>
+      <dt>Backend needed?</dt><dd>Not for steps 1–3. Optional for step 4 (aggregation endpoint).</dd>
+      <dt>Verify by</dt><dd>Snapshot tests comparing old and new <code>propertyFacets</code> output for recorded criteria per city; route latency and event-loop delay before and after; requests rejected by the guard.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="critical" id="PERF-02" open>
+    <summary><span class="id">PERF-02</span><span class="t">Whole-city listing index: bulk downloads, plus per-request scans for groups, map-area lists and area sort</span><span class="badge sev-critical">Critical</span><span class="st st-confirmed">Confirmed</span><span class="tag">Server CPU</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/listing-index.ts:13-34</code> (design notes and limits), <code>:70-95</code> <code>loadAll()</code>; <code>src/services/properties.ts:282</code> <code>indexFor</code>, <code>:285-305</code> <code>searchListingsInArea()</code>, <code>:341-343</code> <code>listingGroups()</code>, and the area-sort fallback in <code>searchListings</code>. Triggers: <code>src/features/search/property-search.tsx:238-244</code> (grouped Location/Projects views), <code>:258-262</code> (drawer locality chips, only while that section is open), map list (<code>/api/properties?bbox…</code>), <code>src/services/home.ts:232-245</code>.</dd>
+      <dt>How it works now</dt><dd>On first use of a city × intent × category, every live listing is fetched: 100 per page, 4 pages at a time, up to 5,000 rows. Each page is JSON-parsed and mapped with <code>toProperty</code>. The code notes about 30 MB from the backend for Mumbai sale, about 1 MB once mapped. Entries are fresh for 10 minutes and served stale for up to 60 minutes while a background refresh runs; up to 30 entries, plus 10 for unknown cities. <code>groupProperties()</code> filters and sorts the whole pool on every request, and area search scans it as well.</dd>
+      <dt>Why it is costly</dt><dd>Each refresh is about 50 backend page reads per combination, and parsing and mapping multi-MB JSON blocks the main thread. Several combinations refresh independently. Every grouped-view request, drawer locality fetch and map-list request then pays an O(N) or O(N log N) scan, and none of those results is cached. Backend database load from these bulk reads also counts toward the "100% CPU" symptom if that figure is measured on the API or database host.</dd>
+      <dt>Expected impact</dt><dd>High: fewer large backend reads and less main-thread parsing; lower latency on grouped views and the map list.</dd>
+      <dt>Recommendation</dt><dd><ol>
+        <li>Short term, frontend only: cache <code>listingGroups</code> and area-search results per <em>snapshot + criteria</em>, the same pattern as PERF-01. Add the rate guard.</li>
+        <li>Map list: the spatial service already answers bounding-box queries. Use it for the list too (pins plus card data), so <code>searchListingsInArea</code> no longer needs the index when the service can supply cards.</li>
+        <li>Backend: aggregation endpoints for grouped counts and facets, and a bbox listing search with filters, sort and paging (<a href="#s14">§14</a>). Then retire the index.</li>
+        <li>If the index stays: request a slim projection (only the fields cards and matchers need) to cut payload and parse time.</li>
+      </ol></dd>
+      <dt>Backend needed?</dt><dd>Yes for the full fix; partial relief is possible without it.</dd>
+      <dt>Verify by</dt><dd>Count backend calls per page view (log <code>loadAll</code> runs and pages); CPU profile frames for <code>JSON.parse</code>, <code>toProperty</code> and <code>groupProperties</code>; heap size over time.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-03" open>
+    <summary><span class="id">PERF-03</span><span class="t">Project → city index crawls every locality and ~9,500 projects every 3 hours, in each process</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">Server CPU</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/project-city-index.ts:18-27</code> (TTL 3 h, <code>MAX_PAGES = 120</code>), <code>:59</code> and <code>:79</code> (page loops), <code>:98</code> <code>build()</code>. Started by the first <code>projectCityLookup()</code>: project search, detail, by-ids and <code>src/proxy.ts</code> legacy redirects.</dd>
+      <dt>How it works now</dt><dd>It walks <code>/Repository/Locality/filter</code> for city names (cached 1 day), then every page of <code>/Inventory/project/filter/new</code> per city. Full project rows are downloaded just to read <code>_id</code> and city; the comments cite about 9,500 projects, about 6,100 of them in Mumbai. Until the first build finishes, project details are cached for only 30 seconds (a provisional TTL).</dd>
+      <dt>Why it is costly</dt><dd>Around 100+ sequential backend reads of full rows, with JSON parsing on the main thread. It repeats every 3 hours and once per process, so scaling out multiplies it. Right after a deploy it overlaps with cold caches and image optimisation.</dd>
+      <dt>Recommendation</dt><dd>Backend: return <code>city</code> (and the slug) on project search rows and detail, or expose a lightweight <code>{_id, city}</code> list. Interim frontend option: request only the needed fields if the endpoint supports projection.</dd>
+      <dt>Backend needed?</dt><dd>Yes.</dd>
+      <dt>Verify by</dt><dd>Log build duration and page count; watch CPU and backend calls just after a deploy.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-04" open>
+    <summary><span class="id">PERF-04</span><span class="t">Possession-year and multi-budget project searches download up to 6,000 projects</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">Server CPU</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/projects.ts:111-133</code> <code>allMatching()</code>; <code>:58</code> <code>MAX_FULL_DOWNLOADS = 2</code>; <code>:72-73</code> <code>withDownloadSlot()</code>; <code>:240</code>. Reached from the home project rails' possession cards (<code>src/features/home/rails.tsx:215-220</code> link with <code>years</code> or <code>possessionAfter: 2030</code>) and from budget tiers.</dd>
+      <dt>How it works now</dt><dd>The backend can't filter by these criteria, so the service downloads every matching project (up to 60 pages of 100, 3 at a time, 60 s page timeout) and filters in memory. The result is cached for 5 minutes (25 entries), and at most 2 full downloads run at once.</dd>
+      <dt>Why it is costly</dt><dd>Each miss means dozens of backend reads and a lot of parsing and mapping; a third download has to wait for a slot. The home rails link straight into these searches.</dd>
+      <dt>Recommendation</dt><dd>Backend: support possession year ranges, possession-after and several budget bands in <code>/Inventory/project/filter/new</code>. Until then, pre-warm the rail-linked criteria (they are a small fixed set) so visitors never wait for a cold download.</dd>
+      <dt>Backend needed?</dt><dd>Yes.</dd>
+      <dt>Verify by</dt><dd>Log <code>allMatching</code> misses with page counts; time to first byte of <code>/projects/search?years=…</code>.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-07" open>
+    <summary><span class="id">PERF-07</span><span class="t"><code>s-maxage</code> headers depend on a shared cache that is not configured in either repository</span><span class="badge sev-high">High</span><span class="st st-risk">Potential risk</span><span class="tag">Infra</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/lib/api/cache-headers.ts</code> <code>publicCache(s)</code>, which sends <code>public, max-age=0, s-maxage=s, stale-while-revalidate=5</code>. Used by <code>/api/properties/facets</code>, <code>/groups</code>, <code>/api/home/*</code> and others. Production <code>Dockerfile</code> on <code>origin/main</code>; no nginx, compose or CDN files exist in either repository.</dd>
+      <dt>How it works now</dt><dd>Browsers don't reuse these responses (<code>max-age=0</code>). Only a shared cache (nginx <code>proxy_cache</code>, Cloudflare and so on) would. If none sits in front of port 3051, every request reaches Node.</dd>
+      <dt>Recommendation</dt><dd>Check with <code>curl -sI https://&lt;site&gt;/api/home/…</code> for cache-status headers. If there is no shared cache, add an nginx micro-cache for anonymous <code>GET /api/*</code> that honours <code>s-maxage</code> and bypasses requests with auth cookies or headers. Leave dynamic HTML uncached unless verified safe.</dd>
+      <dt>Backend needed?</dt><dd>Infra/DevOps.</dd>
+      <dt>Verify by</dt><dd>Cache HIT ratio in proxy logs; fewer Node requests for repeated GETs.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-08" open>
+    <summary><span class="id">PERF-08</span><span class="t">Image optimiser bursts: multi-MB hero sources, per-width encoding, cache reset on every deploy</span><span class="badge sev-high">High</span><span class="st st-profile">Needs profiling</span><span class="tag">Server CPU</span><span class="tag">Images</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>public/images/property/land-hero.png</code> (3,638,625 B), <code>industrial-hero.png</code> and <code>retail-hero.png</code> (2,335,613 B each, possibly the same file; check with a checksum), <code>office-hero.png</code> (1,889,034 B); <code>public/images/realtors/hero*.png</code> (~445 KB each); <code>src/content/media.ts:105-116</code> (Unsplash heroes at 2400 px); <code>src/features/home/home-hero.tsx:58-66</code> (<code>fill</code>, <code>priority</code>, <code>sizes="100vw"</code>, <code>quality 70</code>); <code>src/components/common/cover-image.tsx</code>. <code>next.config.ts</code> images block: only <code>qualities</code> and <code>remotePatterns</code>.</dd>
+      <dt>How it works now</dt><dd>Non-Rezide images go through <code>/_next/image</code>. With <code>sizes="100vw"</code> the srcset spans the default device sizes up to 3840 px. Each (image, width, quality) miss decodes the source and encodes WebP with sharp; the lockfile includes <code>@img/sharp-linux-x64</code>. The cache lives under <code>.next/cache/images</code> inside the container, and its default TTL in Next 16 is 4 hours.</dd>
+      <dt>Why it is costly</dt><dd>Decoding a 3.6 MB PNG and encoding large WebP variants is CPU-heavy. After each deploy, or once entries expire, the first visitors to each hero trigger these encodes concurrently. sharp runs on the libuv thread pool, so it competes for all cores.</dd>
+      <dt>Recommendation</dt><dd>Re-export the hero PNGs as high-quality JPEG or WebP at ≤2560 px (pixel-identical framing, much smaller sources). Mount <code>.next/cache</code> as a persistent Docker volume. Set <code>images.minimumCacheTTL</code> to suit content that rarely changes. Optionally cap very large <code>deviceSizes</code>. Longer term, serve via CDN resizing with a custom loader (also fixes <a href="#PERF-14">PERF-14</a>).</dd>
+      <dt>Example</dt><dd><pre><code>// next.config.ts (recommendation only; not applied)
+images: {
+  qualities: [70, 75],
+  minimumCacheTTL: 60 * 60 * 24 * 30,   // 30 days; changed files should get new names
+  // deviceSizes: [640, 828, 1080, 1280, 1920, 2560],
+}
+# docker run … -v rezide-next-cache:/app/.next/cache …</code></pre></dd>
+      <dt>Backend needed?</dt><dd>Infra (volume or CDN). No API changes.</dd>
+      <dt>Verify by</dt><dd><code>x-nextjs-cache</code> header (MISS, then HIT) on hero URLs after a deploy; CPU during the first 5 minutes after deploy, before and after.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-19" open>
+    <summary><span class="id">PERF-19</span><span class="t">Production runtime: one <code>next start</code> process, full app image, per-process caches</span><span class="badge sev-medium">Medium</span><span class="st st-risk">Potential risk</span><span class="tag">Build / infra</span></summary>
+    <dl>
+      <dt>Where</dt><dd>Prod <code>Dockerfile</code> (<code>origin/main 9c3a3c0</code>): <code>COPY --from=builder /app .</code>, <code>CMD ["npm", "start"]</code>; <code>package.json</code> <code>"start": "next start"</code>; <code>next.config.ts</code> has no <code>output</code> setting.</dd>
+      <dt>How it works now</dt><dd>One Node process handles SSR, the API routes and all in-memory caches. The runtime image carries dev dependencies and source. <code>npm</code> as PID 1 forwards signals poorly, which affects graceful shutdown. No heap size is set.</dd>
+      <dt>Why it matters</dt><dd>Any synchronous hotspot (PERF-01 to PERF-04) stalls the whole site. Large caches without a heap limit tuned to the container can cause heavy garbage collection, which itself burns CPU. Adding instances would duplicate every bulk cache build.</dd>
+      <dt>Recommendation</dt><dd>Consider <code>output: "standalone"</code> and <code>node server.js</code> with <code>NODE_OPTIONS=--max-old-space-size=&lt;fit to container&gt;</code>. Add CPU and memory limits and monitoring. If you scale out, move shared results to Redis, and set <code>deploymentId</code> and a fixed server-actions encryption key as the Next 16 self-hosting docs describe.</dd>
+      <dt>Backend needed?</dt><dd>DevOps.</dd>
+      <dt>Verify by</dt><dd><code>docker stats</code>, GC time in the CPU profile, image size, restart time.</dd>
+    </dl>
+  </details>
+</section>
+
+<!-- ============================================================ 5 -->
+<section id="s5">
+  <h2><span class="n">5</span> Unnecessary API Calls Report</h2>
+  <p>The bulk downloads of PERF-02, 03 and 04 are covered in §4. This section lists the remaining calls that are unused, repeated or uncached.</p>
+
+  <details class="issue" data-sev="high" id="PERF-05" open>
+    <summary><span class="id">PERF-05</span><span class="t">Project detail loads up to 200 unit listings for a section that is commented out</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span><span class="tag">Payload</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/projects.ts:373</code> <code>MAX_LISTINGS = 100</code>; <code>:376-401</code> <code>listingsOf()</code>; <code>:475-476</code> and <code>:489</code> in <code>loadProjectDetail()</code>. Consumer: <code>src/features/projects/project-detail.tsx:101-102</code> (<code>listings</code> → <code>units</code>), used only by the commented-out "Available apartments" block at <code>:274-288</code>. Serialised by <code>src/app/(site)/projects/[slug]/page.tsx:57</code> (<code>HydrationBoundary</code>).</dd>
+      <dt>How it works now</dt><dd>Every uncached project detail load fetches sale and rent listings: 2 backend calls, or up to 4 through the frontend service, at up to 100 each. They are mapped with <code>toProperty</code>, stored in the 10-minute project-detail cache (300 entries) and dehydrated into the page HTML, then parsed in the browser on every project page view. Nothing renders them.</dd>
+      <dt>Why it is costly</dt><dd>Extra backend reads, extra mapping CPU, extra cache memory, larger HTML and more client-side JSON parsing and hydration, all for no visible output.</dd>
+      <dt>Recommendation</dt><dd>Put one switch next to the commented section and skip <code>listingsOf</code> while it is off. If the section returns, load its listings client-side when it scrolls near the viewport.</dd>
+      <dt>Example</dt><dd><pre><code>// projects.ts
+export const SHOW_PROJECT_UNITS = false; // turn on together with the "Available apartments" section
+const units = SHOW_PROJECT_UNITS
+  ? listingsOf(id, project.name).catch(orEmpty&lt;Property[]&gt;([]))
+  : Promise.resolve&lt;Property[]&gt;([]);</code></pre></dd>
+      <dt>Backend needed?</dt><dd>No.</dd>
+      <dt>Verify by</dt><dd>Backend calls per project view; HTML transfer size; the UI looks identical (visual diff).</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-06" open>
+    <summary><span class="id">PERF-06</span><span class="t">/realtors downloads the entire firm directory on every visit just to fill filter dropdowns</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/realtors/live-finder.tsx:28</code> <code>optionsQuery = useQuery(directoryQueries.people({...EMPTY_DIRECTORY_FILTERS, city}))</code> (always enabled), used at <code>:40</code> and <code>:45</code>; <code>:27</code> <code>people</code> query (name mode, different filters, so a second full download). <code>src/services/realtor-directory.ts:26-41</code> <code>loadAllFirms()</code>; <code>:50-51</code> (stale time 60 s). Server side: <code>/api/brokers</code> → <code>src/lib/api/realtor-proxy.ts</code> → <code>upstream('/brokers/filter/web', …, 60)</code>.</dd>
+      <dt>How it works now</dt><dd>The browser requests pages of 100 firms <em>one after another</em> until <code>broker_count</code> is reached, then builds specialisation and other options from all of them. Each page is cached on the server for only 60 seconds.</dd>
+      <dt>Why it is costly</dt><dd>N sequential round trips per visit (the dropdowns stay disabled until all are done), backend reads every minute under traffic, and client CPU to flatten and filter all firms. <code>directoryOptions()</code> is also recomputed on every render (<code>:40</code>).</dd>
+      <dt>Recommendation</dt><dd>Frontend and BFF only: add a server route that computes the option lists once per city from the server-side directory cache (<code>realtorDirectory()</code> already exists) and caches them for 30–60 minutes. The client then makes one small request. Raise <code>staleTime</code>/<code>gcTime</code> for the options query. Backend later: a filter-options endpoint.</dd>
+      <dt>Backend needed?</dt><dd>Optional (best fix); a BFF-only fix is possible.</dd>
+      <dt>Verify by</dt><dd>Requests per /realtors visit in a HAR; time until the dropdowns are enabled.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-12" open>
+    <summary><span class="id">PERF-12</span><span class="t">Map requests that have been overtaken still wait for a rate-limit token and then fire</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/map-search.ts:153</code> <code>await takeToken();</code> (no signal); token bucket in <code>src/services/map-request-policy.ts</code> (burst 8, then 1 per 2 s).</dd>
+      <dt>How it works now</dt><dd>While the user pans quickly, earlier viewport requests stay queued for a token. When one is granted they call the spatial API anyway, even though their results will be thrown away.</dd>
+      <dt>Recommendation</dt><dd><code>await takeToken(signal); if (signal?.aborted) throw abortError();</code>. Make the token wait abortable, and give the token back if it is aborted before the request starts.</dd>
+      <dt>Backend needed?</dt><dd>No.</dd>
+      <dt>Verify by</dt><dd>Network panel: no spatial requests should start after their query was cancelled.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-16" open>
+    <summary><span class="id">PERF-16</span><span class="t">Transaction summary is fetched from the backend on every project view, uncached</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/app/api/projects/[id]/transaction-summary/route.ts:17</code> (<code>api.post('/transaction/filter')</code>), <code>:33</code> (<code>Cache-Control: no-store</code>).</dd>
+      <dt>Recommendation</dt><dd>Cache per project id in a <code>sharedCache</code> for 5–15 minutes with in-flight dedupe; transaction data changes rarely. Use <code>publicCache</code> if the response is not user-specific (check first).</dd>
+      <dt>Backend needed?</dt><dd>No (optional ETag/Last-Modified support).</dd>
+      <dt>Verify by</dt><dd>Backend <code>/transaction/filter</code> call rate compared with project page views.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-17" open>
+    <summary><span class="id">PERF-17</span><span class="t">Brochure lookup sends two HEAD probes on every click</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/app/api/properties/[id]/card-resources/route.ts:33</code> (<code>fetch(url, { method: "HEAD", … timeout 5000 })</code> for 2 candidate URLs).</dd>
+      <dt>Recommendation</dt><dd>Cache the resolved brochure URL per listing (10–30 min), plus a short negative cache. Backend: include a brochure flag or URL in the card or detail payload.</dd>
+      <dt>Backend needed?</dt><dd>Optional.</dd>
+      <dt>Verify by</dt><dd>HEAD request count per brochure click.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-18" open>
+    <summary><span class="id">PERF-18</span><span class="t">Home rails for non-home categories fall back to the whole index and one search per area band</span><span class="badge sev-medium">Medium</span><span class="st st-risk">Potential risk</span><span class="tag">API</span><span class="tag">Server CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/home.ts:198-199</code> (frontend service branch), <code>:232-256</code>: <code>fetchPropertyGroups</code> (loc), <code>fetchPropertyFacets</code> (type, see PERF-01), and <code>AREA_BANDS.map(… fetchProperties({perPage: 1}))</code> (size).</dd>
+      <dt>How it works now</dt><dd>When <code>usesFrontendService("listings")</code> is false, offices, retail, industrial and land rails come from the full index and N area searches. Results are cached for 5 minutes per (city, intent, category, rail).</dd>
+      <dt>Why it is a risk</dt><dd>Each cache miss can trigger an index download (PERF-02) and a facet calculation (PERF-01). Whether this path runs in production depends on <code>FRONTEND_SERVICE_ROUTES</code>, which was not visible.</dd>
+      <dt>Recommendation</dt><dd>Confirm the production routing. If this path is live, ask the backend for <code>byType</code> and <code>byArea</code> rails for these categories, as homes already have <code>byBhk</code> and <code>byType</code>.</dd>
+      <dt>Backend needed?</dt><dd>Yes, if the path is live.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-22" open>
+    <summary><span class="id">PERF-22</span><span class="t"><code>refetchOnMount: "always"</code> on compare listings</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/compare/listing-compare.tsx:103</code>.</dd>
+      <dt>Recommendation</dt><dd>If the intent is "fresh prices", a <code>staleTime</code> of about 30 s gives fresh data without refetching on every remount. Check the product intent first.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-29" open>
+    <summary><span class="id">PERF-29</span><span class="t">Account activity: several backend calls per tab, plus per-item fallbacks, uncached</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/services/activity.ts:258-280</code> (3 calls per tab: sale, rent, project), <code>:149</code> (batched <code>/Inventory/listing/ids</code>), <code>:158-160</code> (one request per missing id), <code>:179-181</code> (one request per broker).</dd>
+      <dt>Recommendation</dt><dd>Backend: one endpoint returning visits or shortlist with card data. Frontend: a short per-user cache (about 30 s) in the BFF route. Only signed-in users are affected.</dd>
+      <dt>Backend needed?</dt><dd>Preferred.</dd>
+    </dl>
+  </details>
+
+  <h3>Request patterns verified as fine</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Pattern</th><th>Finding</th><th>Evidence</th></tr>
+    <tr><td>Polling</td><td>None. No <code>refetchInterval</code>; the only interval is the locality photo autoplay, with cleanup</td><td><code>src/features/localities/locality-view.tsx:34-38</code></td></tr>
+    <tr><td>Focus refetch and retries</td><td>Off; 4xx errors never retried; server retry 0</td><td><code>src/lib/query-client.ts</code></td></tr>
+    <tr><td>Typeahead</td><td>300 ms debounce, 5 min stale time, previous list kept while typing, abort signal (proxy variant)</td><td><code>src/features/search/use-search-suggestions.ts:16-47</code></td></tr>
+    <tr><td>Live counts</td><td>Leading debounce, cache-first, aborts requests that have been overtaken</td><td><code>src/features/projects/project-search.tsx:376-393</code></td></tr>
+    <tr><td>Home rails</td><td>Only the open tab is fetched; <code>staleTime/gcTime: Infinity</code> per visit</td><td><code>src/features/home/rails.tsx:121-123, 199-201</code></td></tr>
+    <tr><td>Detail pages</td><td><code>generateMetadata</code> and the page share one fetch through React <code>cache()</code>, then dehydrate</td><td><code>src/app/(site)/properties/[id]/page.tsx</code>, <code>projects/[slug]/page.tsx</code></td></tr>
+    <tr><td>Project search</td><td>Paginated (9–36 per page)</td><td><code>src/features/search/criteria.ts:27</code></td></tr>
+    <tr><td>Drawer locality chips</td><td>Loaded only while that drawer section is open</td><td><code>src/features/search/property-search.tsx:258-262</code></td></tr>
+  </table></div>
+</section>
+
+<!-- ============================================================ 6 -->
+<section id="s6">
+  <h2><span class="n">6</span> React Re-rendering Issues</h2>
+  <p>React Compiler is not enabled, so <code>memo</code>, <code>useMemo</code> and <code>useCallback</code> are manual. The recommendations below target the two places where re-renders are frequent and expensive. Blanket memoisation is <em>not</em> recommended: most components (rails, project search, detail sections) re-render rarely and cheaply.</p>
+
+  <details class="issue" data-sev="high" id="PERF-11" open>
+    <summary><span class="id">PERF-11</span><span class="t">Hover state at the page root re-renders the whole listing page, every card and the map</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">React</span><span class="tag">Browser CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/search/property-search.tsx:189</code> (<code>const [highlighted, setHighlighted] = useState</code>), <code>:542-544</code> (<code>onHover={setHighlighted}</code> on every <code>PropertyRow</code>/<code>PropertyPhotoCard</code>), <code>:540</code> (per-card check), <code>:660</code> (<code>MapExplorer</code> props).</dd>
+      <dt>How it works now</dt><dd>Every pointer enter and leave on a card, and every map-pin hover, sets state in <code>PropertyListingSearch</code> (972 lines). That re-renders the component, all visible cards (not memoised) and <code>MapExplorer</code>. Line 540 runs <code>mapResults.items.some(…)</code> and <code>data.items.findIndex(…)</code> <em>for every card</em>, which is O(N·(M+N)) per render. Line 660 passes two <code>.find()</code> results and new inline <code>onHover</code>/<code>renderToolbar</code> functions on every render. <code>JSON.stringify</code> of query keys (around line 266) also runs on every render.</dd>
+      <dt>Why it is costly</dt><dd>Hovering across a list fires many events per second; each one re-runs the hooks of every card subtree (see PERF-13) and then the map's highlight effect (PERF-10).</dd>
+      <dt>Recommendation</dt><dd>Keep the highlighted id in a tiny external store (zustand or <code>useSyncExternalStore</code>). Only the two affected cards and the map subscribe to it. Wrap <code>PropertyRow</code>/<code>PropertyPhotoCard</code> in <code>React.memo</code>; that is worthwhile now because their props become stable. Precompute the line-540 lookups once per data change.</dd>
+      <dt>Example</dt><dd><pre><code>const useHighlight = create&lt;{ id: string | null; set(id: string | null): void }&gt;((set) =&gt; ({ id: null, set: (id) =&gt; set({ id }) }));
+const Row = memo(PropertyRow);
+function HighlightableRow({ p, i }: { p: Property; i: number }) {
+  const on = useHighlight((s) =&gt; s.id === p.id);          // only 2 rows re-render per hover
+  return &lt;Row property={p} highlighted={on} onHover={useHighlight.getState().set} priority={i &lt; 3} /&gt;;
+}
+// line 540 → O(N + M) once per data change
+const projectHeads = useMemo(() =&gt; {
+  const onMap = new Set(mapResults?.items.flatMap((it) =&gt; (it.type === "project" ? [it.projectId] : [])));
+  const first = new Map&lt;string, number&gt;();
+  data?.items.forEach((it, i) =&gt; it.projectId &amp;&amp; !first.has(it.projectId) &amp;&amp; first.set(it.projectId, i));
+  return { onMap, first };
+}, [mapResults, data]);</code></pre></dd>
+      <dt>Backend needed?</dt><dd>No.</dd>
+      <dt>Verify by</dt><dd>React DevTools Profiler: commits and render time per hover. Performance panel: scripting time while sweeping the pointer over 20 cards (4× CPU throttle).</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-13" open>
+    <summary><span class="id">PERF-13</span><span class="t">Heavy per-card subtrees: carousel, save buttons with queries and mutations, an effect with no dependency list</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">React</span><span class="tag">Memory</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/properties/property-card.tsx</code> (each card mounts <code>PropertyCardImageCarousel</code>, <code>ViewedEye</code> (query), <code>BrochureButton</code>, 2× <code>SaveIconButton</code>, <code>ShareButton</code> (matchMedia), 2–3× <code>RealtorProfilePopup</code>, <code>LeadDialog</code> (<code>useSearchParams</code>) and <code>PropertyCardRealtorFooter</code> (near-viewport person query)); <code>src/features/properties/property-card-image-carousel.tsx</code> (an Embla instance per card); <code>src/features/properties/detail/save-actions.tsx:112-122</code> (<code>useEffect</code> with no dependency list, which reads sessionStorage after every render) and <code>useAccountShortlist</code> (a query plus a mutation per button).</dd>
+      <dt>Why it is costly</dt><dd>Hooks, subscriptions and effects grow linearly with the number of cards. Infinite "load more" keeps adding cards with no virtualisation. Combined with PERF-11, every hover re-runs all of them.</dd>
+      <dt>Recommendation</dt><dd><ul>
+        <li>Give the save effect explicit dependencies (<code>[session, pendingKey, accountList, ready, accountOn, device]</code>). It only needs to run when sign-in completes. Test the "tap shortlist as a guest → sign in → item added" flow.</li>
+        <li>Read the account shortlist once at list level and pass booleans down, or use a <code>select</code> so cards re-render only when their own flag changes.</li>
+        <li>Create the Embla instance on first pointer, focus or visibility (the static first slide looks identical).</li>
+        <li>Consider virtualising only if profiling shows long sessions with more than 100 cards.</li>
+      </ul></dd>
+      <dt>Backend needed?</dt><dd>No.</dd>
+      <dt>Verify by</dt><dd>Memory panel: heap and listener count after loading 5 pages. Profiler: mount cost per card.</dd>
+    </dl>
+  </details>
+</section>
+
+<!-- ============================================================ 7 -->
+<section id="s7">
+  <h2><span class="n">7</span> Memory Leak and Resource Management Issues</h2>
+  <p>No real leaks were found in client components. Every listener, observer and timer that was spot-checked is removed on cleanup. The items below are about resources loaded too early, minor retention, and server memory.</p>
+
+  <details class="issue" data-sev="medium" id="PERF-15" open>
+    <summary><span class="id">PERF-15</span><span class="t">Google Maps JS loads on every project detail view, even if the map is never seen</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">Resources</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/properties/detail/landmarks-map.tsx:34-51</code> (<code>loadGoogleMaps()</code> on mount), <code>src/features/properties/detail/connectivity.tsx:106</code>, rendered from <code>src/features/projects/project-detail.tsx:259</code>.</dd>
+      <dt>How it works now</dt><dd>The connectivity section mounts with the page, and the map script, map instance and markers load straight away. Markers are cleaned up correctly (<code>:75</code>).</dd>
+      <dt>Recommendation</dt><dd>Start loading when the section is near the viewport, using the existing <code>src/lib/use-near-viewport.ts</code>. The current "loading" placeholder stays as it is, so the design doesn't change.</dd>
+      <dt>Example</dt><dd><pre><code>const near = useNearViewport(el);           // existing hook; disconnects after the first hit
+useEffect(() =&gt; { if (!near) return; let live = true; loadGoogleMaps().then(/* as today */); return () =&gt; { live = false; }; }, [near]);</code></pre></dd>
+      <dt>Verify by</dt><dd>Network panel: <code>maps.googleapis.com</code> requests only after scrolling; main-thread time on page load.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-23" open>
+    <summary><span class="id">PERF-23</span><span class="t"><code>upstream()</code> caches each response twice</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">Server memory</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/lib/api/rezide-upstream.ts:73</code>: <code>cache: "force-cache", next: { revalidate: ttl }</code> in addition to the in-memory LRU (300 entries).</dd>
+      <dt>Recommendation</dt><dd>Keep the in-memory LRU, which already dedupes in-flight work, and use <code>no-store</code> on the fetch. Or the reverse. That avoids double memory and data-cache disk writes for POST bodies that vary.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-24" open>
+    <summary><span class="id">PERF-24</span><span class="t"><code>proxy.ts</code> timeout timer is never cleared</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">Memory</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/proxy.ts:52-53</code> <code>within()</code>: <code>Promise.race([work, new Promise((_, reject) =&gt; setTimeout(…, ms))])</code>.</dd>
+      <dt>Recommendation</dt><dd>Keep the timer id and <code>clearTimeout</code> it in <code>finally</code>. Only affects legacy-URL requests.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-27" open>
+    <summary><span class="id">PERF-27</span><span class="t">Endless Ken Burns hero animation with a grayscale filter keeps running when offscreen</span><span class="badge sev-low">Low</span><span class="st st-profile">Needs profiling</span><span class="tag">Browser GPU/CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/app/globals.css:223-240</code> (<code>rez-ken-burns 24s infinite alternate</code>, <code>will-change</code>), <code>src/features/properties/property-density.css:60-68</code>, <code>src/features/home/home-hero.tsx:58-66</code> (<code>grayscale</code> class on a full-viewport image).</dd>
+      <dt>Why</dt><dd>A <code>scale</code>/<code>translate</code> animation usually runs on the compositor, but a full-viewport filtered layer still costs GPU and battery on low-end phones, even after scrolling past the hero. Reduced-motion users are already excluded.</dd>
+      <dt>Recommendation</dt><dd>Pause it (<code>animation-play-state: paused</code>) while the hero is offscreen or the tab is hidden, using an IntersectionObserver attribute. It looks the same while visible. This is a CSS-level change, so it needs design sign-off.</dd>
+      <dt>Verify by</dt><dd>DevTools Rendering → frame rendering stats, and Performance panel GPU track on a mid-range Android device.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-28" open>
+    <summary><span class="id">PERF-28</span><span class="t">About page: unthrottled scroll handler with layout reads, and a non-passive wheel listener</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">Browser</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/about/section-pager.tsx:41-57</code> (<code>getBoundingClientRect</code> for every section on each scroll event), <code>:94</code> (<code>wheel</code>, <code>passive: false</code>, needed for the section paging).</dd>
+      <dt>Recommendation</dt><dd>Batch the scroll update into <code>requestAnimationFrame</code>, as <code>mobile-listing-nav.tsx</code> already does. Keep the wheel listener; it already returns early.</dd>
+    </dl>
+  </details>
+
+  <h3>Cleanup verification (spot-checked)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Component</th><th>Resources</th><th>Cleanup</th></tr>
+    <tr><td><code>components/layout/fold-watcher.tsx:110-126</code></td><td>Global <code>resize</code> listener (every page)</td><td><span class="yes">OK</span> removed; very cheap handler</td></tr>
+    <tr><td><code>components/common/scroll-indicator.tsx</code></td><td>ResizeObserver plus scroll</td><td><span class="yes">OK</span></td></tr>
+    <tr><td><code>features/properties/detail/mobile-listing-nav.tsx:21-52</code></td><td>MutationObserver, scroll, resize</td><td><span class="yes">OK</span> rAF-throttled, cancelled on cleanup</td></tr>
+    <tr><td><code>features/properties/detail/rail.tsx:23-33</code></td><td>ResizeObserver, glide animation</td><td><span class="yes">OK</span></td></tr>
+    <tr><td><code>features/properties/detail/key-features-list.tsx</code></td><td>ResizeObserver</td><td><span class="yes">OK</span></td></tr>
+    <tr><td><code>features/search/load-more.tsx</code></td><td>IntersectionObserver</td><td><span class="yes">OK</span> re-attached per batch, disconnected</td></tr>
+    <tr><td><code>features/compare/use-compare-on-visit.ts:44-63</code></td><td><code>beforeunload</code></td><td><span class="yes">OK</span></td></tr>
+    <tr><td><code>features/localities/locality-view.tsx:34-38</code></td><td><code>setInterval</code> autoplay</td><td><span class="yes">OK</span> cleared; paused on hover</td></tr>
+    <tr><td><code>features/search/leaflet-map.tsx</code> (init effect)</td><td>Timer, ResizeObserver, listeners, map</td><td><span class="yes">OK</span> <code>m.remove()</code> plus all removed</td></tr>
+    <tr><td><code>features/properties/detail/landmarks-map.tsx:53-75</code></td><td>Google markers</td><td><span class="yes">OK</span> <code>setMap(null)</code></td></tr>
+  </table></div>
+
+  <h3>Server memory (needs profiling)</h3>
+  <p>The process keeps up to 40 listing-index entries (the code estimates about 1 MB each once mapped, for Mumbai sale), up to 300 project details (each currently carrying up to 200 unused listings, see PERF-05), plus the search, rail, person and file caches. They are bounded, but together they can reach tens of MB and add garbage-collection CPU. Track <code>process.memoryUsage()</code> and GC time in the CPU profile (<a href="#s17">§17</a>).</p>
+</section>
+
+<!-- ============================================================ 8 -->
+<section id="s8">
+  <h2><span class="n">8</span> Large Data Handling Issues</h2>
+  <p>The server side of large-data handling (PERF-01 to PERF-04) is in §4. This section covers the browser side: the map (up to <code>MAP_LIMIT = 5000</code> points from the spatial API), long lists and listing photos.</p>
+
+  <details class="issue" data-sev="high" id="PERF-09" open>
+    <summary><span class="id">PERF-09</span><span class="t">Leaflet markers are fully rebuilt whenever the point list changes</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">Browser CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/search/leaflet-map.tsx:183-229</code> (<code>group.clearLayers()</code> at 187; a new <code>L.marker</code> + <code>L.divIcon</code> innerHTML + <code>bindTooltip</code> + <code>bindPopup</code> at 199 and 5 listeners per marker; <code>setTimeout(invalidateSize, 50)</code> at 227). <code>src/features/search/map-explorer.tsx:51</code> (<code>context</code> includes <code>properties</code>), <code>:110</code> (<code>points = toMapPoints(visible, context, …)</code>), <code>:112-121</code> (<code>displayPoints</code>). <code>src/features/search/map-popup.ts</code> (<code>toMapPoints</code> builds popup HTML for every spot, with <code>properties.find()</code> per listing).</dd>
+      <dt>Triggers</dt><dd><ul>
+        <li>Loading another list page changes <code>properties</code>, which changes <code>context</code> and <code>points</code>, so every marker is rebuilt.</li>
+        <li>Hovering a result whose pin is inside a cluster makes <code>displayPoints</code> return a new array: a full rebuild on hover-in and again on hover-out.</li>
+        <li>Every new viewport result.</li>
+      </ul></dd>
+      <dt>Why it is costly</dt><dd>Each rebuild does DOM creation, HTML-string generation and listener wiring for every marker, then a forced layout from <code>invalidateSize</code>. On a busy city view that is hundreds of markers per hover.</dd>
+      <dt>Recommendation</dt><dd>Diff markers by id, keeping a <code>Map&lt;id, {marker, signature}&gt;</code> and adding or removing only what changed. Pass a function to <code>bindPopup</code> so the HTML is built on open (Leaflet supports this). Look up popup card data through a ref-held <code>Map</code>, so <code>points</code> no longer depends on <code>properties</code>. Draw the hover-revealed pin in its own one-marker layer instead of merging it into <code>points</code>.</dd>
+      <dt>Example</dt><dd><pre><code>const live = useRef(new Map&lt;string, { marker: L.Marker; sig: string }&gt;());
+useEffect(() =&gt; {
+  const keep = new Set&lt;string&gt;();
+  for (const p of points) {
+    keep.add(p.id);
+    const sig = `${p.lat},${p.lng},${p.label},${p.kind},${p.count ?? ""}`;
+    const cur = live.current.get(p.id);
+    if (cur?.sig === sig) continue;                      // unchanged → untouched
+    cur?.marker.remove();
+    const marker = createMarker(p).bindPopup(() =&gt; popupHtml(p, lookup.current));   // lazy HTML
+    group.addLayer(marker); live.current.set(p.id, { marker, sig });
+  }
+  for (const [id, { marker }] of live.current) if (!keep.has(id)) { marker.remove(); live.current.delete(id); }
+}, [points]);</code></pre></dd>
+      <dt>Backend needed?</dt><dd>No.</dd>
+      <dt>Verify by</dt><dd><code>performance.mark</code> around the marker effect; marker creations per interaction; Performance panel scripting time for load-more and hover.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="high" id="PERF-10" open>
+    <summary><span class="id">PERF-10</span><span class="t">Each hover updates every marker</span><span class="badge sev-high">High</span><span class="st st-confirmed">Confirmed</span><span class="tag">Browser CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/search/leaflet-map.tsx:231-246</code> (effect on <code>[highlightedId, points]</code>).</dd>
+      <dt>How it works now</dt><dd>It filters all points to find the active ids, then for <em>every</em> marker toggles a CSS class, calls <code>setZIndexOffset</code> (twice), opens or closes the tooltip and runs a <code>querySelector</code>.</dd>
+      <dt>Recommendation</dt><dd>Remember the previously highlighted ids and touch only the markers whose state changes, usually two. Keep an id → marker map, which PERF-09's diffing already provides.</dd>
+      <dt>Example</dt><dd><pre><code>const prev = useRef(new Set&lt;string&gt;());
+useEffect(() =&gt; {
+  const next = activeIdsFor(highlightedId);             // via an index, not a scan
+  for (const id of prev.current) if (!next.has(id)) setHighlight(live.current.get(id)?.marker, false);
+  for (const id of next) if (!prev.current.has(id)) setHighlight(live.current.get(id)?.marker, true);
+  prev.current = next;
+}, [highlightedId]);</code></pre></dd>
+      <dt>Verify by</dt><dd>Scripting time per hover with 300+ markers (4× throttle).</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-14" open>
+    <summary><span class="id">PERF-14</span><span class="t">Rezide CDN photos render <code>unoptimized</code>, so full originals are decoded for small slots</span><span class="badge sev-medium">Medium</span><span class="st st-confirmed">Confirmed</span><span class="tag">Images</span><span class="tag">Browser</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/features/properties/property-card-image-carousel.tsx:90</code>, <code>src/components/common/cover-image.tsx:28</code>, <code>src/features/properties/detail/media-gallery.tsx:243</code> and <code>:262</code> (thumbnails: <code>thumbnailSrc()</code> only rewrites a <code>w</code> parameter, which CDN URLs don't carry). <code>src/lib/listing-media.ts</code> <code>isRezideMediaUrl</code> (deliberate: keeps the Next optimiser off the path).</dd>
+      <dt>Why it is costly</dt><dd>Cards show about 420-px slots but download and decode the original JPEG (size not measured; check in the Network panel). Decode and raster happen on the device and use memory. Mobile is affected most.</dd>
+      <dt>Recommendation</dt><dd>Keep the server optimiser off the path, but let the CDN resize (for example Cloudflare Images, an image proxy, or pre-generated widths) through a custom <code>loader</code> that maps <code>width</code> to a CDN variant.</dd>
+      <dt>Backend needed?</dt><dd>Infra/CDN.</dd>
+      <dt>Verify by</dt><dd>Network panel bytes per card image; Performance panel "Decode image" time on a listing page.</dd>
+    </dl>
+  </details>
+
+  <h3>Other large-data notes</h3>
+  <ul>
+    <li><strong>Lists:</strong> listing map-view results accumulate through infinite pages (<code>mapData</code> flattens all pages, <code>property-search.tsx:232-237</code>) with no virtualisation. Project search is paginated (9–36). Treat virtualisation as optional and decide from profiling (PERF-13).</li>
+    <li><strong>Project detail payload:</strong> see PERF-05: 200 unused listings in the dehydrated state.</li>
+    <li><strong>Not inspected in depth:</strong> <code>filter-drawer.tsx</code>, <code>localities-view.tsx</code>, <code>building-directory.tsx</code>, <code>locality-directory.tsx</code> (see <a href="#not-inspected">limits</a>).</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 9 -->
+<section id="s9">
+  <h2><span class="n">9</span> Routing and Navigation Issues</h2>
+  <div class="callout good">
+    <ul>
+      <li><code>partialPrefetching: true</code>: <code>&lt;Link&gt;</code> prefetches one shared shell per route, with no per-card server renders. There is no <code>router.prefetch</code> and no <code>prefetch={true}</code>; <code>prefetch={false}</code> is used on dense link lists.</li>
+      <li>The property hero sits in <code>(properties)/layout.tsx</code>, so switching category or intent doesn't remount it. The secondary search tabs are lazy and preloaded when idle.</li>
+      <li>The <code>src/proxy.ts</code> matcher covers only legacy 24-hex ids; legacy redirects live in <code>next.config.ts</code>.</li>
+    </ul>
+  </div>
+
+  <details class="issue" data-sev="medium" id="PERF-20" open>
+    <summary><span class="id">PERF-20</span><span class="t">Main pages render per request; crawlers and repeat views each cost a full server render</span><span class="badge sev-medium">Medium</span><span class="st st-profile">Needs profiling</span><span class="tag">Routing</span><span class="tag">Server CPU</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>await connection()</code> in <code>src/app/(site)/projects/[slug]/page.tsx:25, 42</code>, <code>src/app/(site)/properties/[id]/page.tsx:17, 36</code>, the <code>PrefetchedSearch</code> in <code>src/app/(site)/properties/page.tsx</code>, and other pages.</dd>
+      <dt>How it works now</dt><dd>Data is cached in process memory, but rendering the React tree to HTML and the RSC payload happens on every request. That's correct for personalised or view-counted pages, but project, developer and locality pages are the same for every visitor.</dd>
+      <dt>Recommendation</dt><dd>Evaluate Cache Components (<code>"use cache"</code> with <code>cacheLife</code>) for visitor-independent subtrees, such as the project detail body without session-dependent parts, sitemaps (already cached) and locality pages. Read <code>node_modules/next/dist/docs/</code> for 16.4 semantics first, as <code>AGENTS.md</code> requires. Listing detail must keep counting views.</dd>
+      <dt>Verify by</dt><dd>Server render time per route in logs or the CPU profile; share of bot traffic in access logs.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="medium" id="PERF-21" open>
+    <summary><span class="id">PERF-21</span><span class="t">Back/forward: hidden routes re-show with stale queries that refetch, which may count extra listing views</span><span class="badge sev-medium">Medium</span><span class="st st-profile">Needs profiling</span><span class="tag">Routing</span><span class="tag">API</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>src/lib/queries.ts:161-166</code> (<code>propertyQueries.detail</code>, <code>staleTime: CATALOG_STALE</code> = 60 s), <code>:286-291</code> (project detail); defaults in <code>src/lib/query-client.ts</code>. With Cache Components, Next 16 hides the previous route with React <code>&lt;Activity&gt;</code>; effects are cleaned up and re-created when it is shown again.</dd>
+      <dt>Risk</dt><dd>On going back after more than 60 s, query observers re-subscribe and refetch through <code>/api/properties/[id]</code>. That path deliberately isn't cached because the backend counts views, so it may also add a view count. Hidden routes also keep their DOM in memory.</dd>
+      <dt>Recommendation</dt><dd>Measure first: a HAR of list → detail → back → detail after 2 minutes. If refetches show up, raise <code>staleTime</code> for detail queries or set <code>refetchOnMount: false</code> for them, and confirm with the backend how views are counted.</dd>
+      <dt>Verify by</dt><dd>Network log of <code>/api/properties/*</code> during back/forward; Memory panel after 10 navigations.</dd>
+    </dl>
+  </details>
+</section>
+
+<!-- ============================================================ 10 -->
+<section id="s10">
+  <h2><span class="n">10</span> Bundle Size and Production Build Issues</h2>
+  <p class="muted small">Source: existing <code>.next</code> production build from 7 December (<code>BUILD_ID OvUsDHPCTtXFXSYW_IEW5</code>). No new build was run, to avoid changing the working tree. Sizes are minified and <em>uncompressed</em>. 81 JS chunk files total 3,171,027 bytes across all routes; that is not what one page loads.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Chunk</th><th>Bytes</th><th>Identified content</th><th>Loaded where</th></tr>
+    <tr><td><code>2l0zq-y20m4i0.js</code></td><td>234,332</td><td>react-dom</td><td>Framework (expected everywhere)</td></tr>
+    <tr><td><code>44hv7g1e_pups.js</code></td><td>225,510</td><td>Radix UI primitives</td><td>Only the <code>properties/[id]</code> route manifest</td></tr>
+    <tr><td><code>0wjrwrazjbek6.js</code></td><td>212,773</td><td>h3-js</td><td>Lazy (map only): in no route's initial manifest <span class="yes">✓</span></td></tr>
+    <tr><td><code>23lok_8phux02.js</code></td><td>160,023</td><td>Not identified</td><td>In no route manifest (runtime or lazy; check with an analyzer)</td></tr>
+    <tr><td><code>3t5w24sarimlt.js</code></td><td>153,641</td><td>Leaflet</td><td>Lazy (map only) <span class="yes">✓</span></td></tr>
+    <tr><td><code>0cz1d0mv5g_q7.js</code></td><td>112,594</td><td>Not identified</td><td>In no route manifest</td></tr>
+    <tr><td><code>26bnspwm6reqe.js</code></td><td>106,597</td><td>zod</td><td>Initial JS of nearly every <code>(site)</code> route (PERF-25)</td></tr>
+    <tr><td><code>3dfme7m1dv9tx.js</code></td><td>84,314</td><td>axios</td><td>Not checked</td></tr>
+    <tr><td><code>0qn4s1k-iyn77.css</code></td><td>218,913</td><td>Global stylesheet</td><td>All pages (PERF-26)</td></tr>
+  </table></div>
+
+  <details class="issue" data-sev="low" id="PERF-25" open>
+    <summary><span class="id">PERF-25</span><span class="t">zod (~104 KiB minified) is in the initial JS of nearly every route</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed*</span><span class="tag">Bundle</span></summary>
+    <dl>
+      <dt>Evidence</dt><dd><code>26bnspwm6reqe.js</code> appears in the client-reference manifests of <code>(site)/(properties)</code> (home), <code>about</code>, <code>privacy-policy</code>, <code>projects/(home)</code>, <code>projects/search</code>, <code>compare</code>, <code>account</code>, <code>(auth)/login</code> and more. zod is imported by <code>features/auth/auth-card.tsx</code>, <code>features/properties/detail/lead-form.tsx</code>, <code>features/enquiry/enquiry-form.tsx</code>, <code>lib/validation.ts</code> and others. The exact chain into the shared layout (for example via the header or sign-in modal) needs an analyzer.</dd>
+      <dt>Recommendation</dt><dd>Run a bundle analyzer, then <code>next/dynamic</code>-load form <em>bodies</em> (sign-in form, lead form) when their dialog opens. The dialog shell can stay, so nothing visible changes. zod/mini is another option for client-only schemas.</dd>
+      <dt>Verify by</dt><dd>First-load JS per route before and after; INP and TBT on the home page.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-26" open>
+    <summary><span class="id">PERF-26</span><span class="t">~214 KiB (uncompressed) global CSS on every page</span><span class="badge sev-low">Low</span><span class="st st-risk">Potential risk</span><span class="tag">CSS</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>.next/static/chunks/0qn4s1k-iyn77.css</code> (218,913 B); <code>src/app/layout.tsx</code> imports <code>src/features/properties/property-density.css</code> globally.</dd>
+      <dt>Recommendation</dt><dd>Measure the gzip/brotli size, which is likely much smaller. If it is significant, check for large arbitrary-value utilities and move route-only CSS imports to their layouts after a visual regression check. No styling change is intended.</dd>
+    </dl>
+  </details>
+
+  <details class="issue" data-sev="low" id="PERF-30" open>
+    <summary><span class="id">PERF-30</span><span class="t">No bundle analyzer or performance budget; mock adapter listed as a runtime dependency</span><span class="badge sev-low">Low</span><span class="st st-confirmed">Confirmed</span><span class="tag">Build tooling</span></summary>
+    <dl>
+      <dt>Where</dt><dd><code>package.json</code> (scripts: <code>dev</code>, <code>build</code>, <code>start</code>, <code>lint</code>, <code>typecheck</code>, <code>test</code>); <code>axios-mock-adapter</code> under <code>dependencies</code>. It is excluded from client bundles by a compile-time guard but still installed in the runtime image.</dd>
+      <dt>Recommendation</dt><dd>Add a bundle analyzer and a first-load-JS budget check in CI. Move <code>axios-mock-adapter</code> to <code>devDependencies</code>, making sure the production build never imports it. Check with the analyzer whether the <code>radix-ui</code> umbrella package and <code>lucide-react</code> tree-shake well before adding <code>optimizePackageImports</code>.</dd>
+    </dl>
+  </details>
+
+  <h3>Build configuration notes</h3>
+  <ul>
+    <li><span class="yes">✓</span> <code>productionBrowserSourceMaps</code> not enabled (default off); <code>poweredByHeader: false</code>; fonts self-hosted through <code>next/font</code> with <code>display: swap</code> (2 preloaded, 2 not).</li>
+    <li><span class="no">✗</span> No <code>output: "standalone"</code> (PERF-19); no image cache TTL settings (PERF-08); no analyzer (PERF-30).</li>
+    <li><span class="unk">?</span> Brotli/gzip: <code>next start</code> compresses with gzip by default; check whether nginx also compresses, to avoid doing it twice.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 11 -->
+<section id="s11">
+  <h2><span class="n">11</span> Component-Level Optimization Recommendations</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Component</th><th>File</th><th>Recommendation</th><th>Issues</th><th>Risk to behaviour</th></tr>
+    <tr><td>PropertyListingSearch</td><td><code>src/features/search/property-search.tsx</code></td><td>Move hover state to a store; precompute the line-540 lookups; stable callbacks for <code>MapExplorer</code></td><td>11</td><td>Low (tests plus profiler)</td></tr>
+    <tr><td>PropertyRow / PropertyPhotoCard</td><td><code>src/features/properties/property-card.tsx</code></td><td><code>React.memo</code> once props are stable; share list-level shortlist and viewed state</td><td>11, 13</td><td>Low</td></tr>
+    <tr><td>PropertyCardImageCarousel</td><td><code>property-card-image-carousel.tsx</code></td><td>Start Embla on first interaction or visibility; CDN width variants</td><td>13, 14</td><td>Low–Medium (swipe test)</td></tr>
+    <tr><td>useSaveToggle</td><td><code>detail/save-actions.tsx:112-122</code></td><td>Add an explicit dependency list</td><td>13</td><td>Low (sign-in resume flow test)</td></tr>
+    <tr><td>MapExplorer</td><td><code>src/features/search/map-explorer.tsx</code></td><td>Separate <code>points</code> from <code>properties</code>; hover pin in its own layer</td><td>9</td><td>Low</td></tr>
+    <tr><td>LeafletMap</td><td><code>src/features/search/leaflet-map.tsx</code></td><td>Keyed marker diffing; lazy popups; incremental highlight</td><td>9, 10</td><td>Medium (map interaction QA)</td></tr>
+    <tr><td>LiveFinder</td><td><code>src/features/realtors/live-finder.tsx</code></td><td>Options from one cached server response; memoise <code>directoryOptions</code></td><td>6</td><td>Low</td></tr>
+    <tr><td>LandmarksMap</td><td><code>detail/landmarks-map.tsx</code></td><td>Load when near the viewport</td><td>15</td><td>Low</td></tr>
+    <tr><td>ProjectDetailView</td><td><code>src/features/projects/project-detail.tsx</code></td><td>Stop loading the unused <code>listings</code> (service side)</td><td>5</td><td>None visible</td></tr>
+    <tr><td>HeroPhoto</td><td><code>src/features/home/home-hero.tsx</code></td><td>Lighter sources; pause the animation offscreen</td><td>8, 27</td><td>Low (design sign-off for CSS)</td></tr>
+    <tr><td>SectionPager</td><td><code>src/features/about/section-pager.tsx</code></td><td>rAF-batch the scroll update</td><td>28</td><td>Low</td></tr>
+    <tr><td>Auth / lead forms</td><td><code>features/auth/*</code>, <code>detail/lead-form.tsx</code></td><td>Dynamic-import the form bodies</td><td>25</td><td>Low</td></tr>
+  </table></div>
+  <p class="small muted">Not recommended: blanket <code>useMemo</code>/<code>useCallback</code> across rails, project search, detail sections or small UI components. They re-render rarely, and memoisation there adds overhead and complexity. Enabling React Compiler could be evaluated separately; it is a configuration change that needs its own test pass.</p>
+</section>
+
+<!-- ============================================================ 12 -->
+<section id="s12">
+  <h2><span class="n">12</span> API-Level Optimization Recommendations</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Endpoint / service</th><th>Current behaviour</th><th>Recommendation</th><th>Issues</th></tr>
+    <tr><td><code>GET /api/properties/facets</code></td><td>Index scan per value; no cache or guard; not used by any page</td><td>Guard; snapshot-keyed cache; single pass; or remove after checking access logs</td><td>1</td></tr>
+    <tr><td><code>GET /api/properties/groups</code></td><td>Filter and sort the whole index per request</td><td>Guard; snapshot-keyed cache; backend aggregation</td><td>2</td></tr>
+    <tr><td><code>GET /api/properties?bbox…</code></td><td>Map service plus index lookup, or an index scan</td><td>Spatial service for cards; guard</td><td>2</td></tr>
+    <tr><td>Project search (years / possession-after / budget mix)</td><td>Full download of up to 6,000</td><td>Backend filters; pre-warm rail criteria</td><td>4</td></tr>
+    <tr><td><code>projectCityLookup()</code></td><td>Crawl every 3 h</td><td>Backend city on rows</td><td>3</td></tr>
+    <tr><td>Project detail loader</td><td>About 15 calls, including unused listings</td><td>Drop the unused listings</td><td>5</td></tr>
+    <tr><td><code>/api/brokers</code> (directory)</td><td>The browser pages through every firm</td><td>Server-built options; longer TTL</td><td>6</td></tr>
+    <tr><td><code>/api/projects/[id]/transaction-summary</code></td><td><code>no-store</code> backend POST</td><td>Cache 5–15 min per id</td><td>16</td></tr>
+    <tr><td><code>/api/properties/[id]/card-resources</code></td><td>2 HEAD probes per click</td><td>Cache the resolved URL</td><td>17</td></tr>
+    <tr><td><code>/api/account/activity</code></td><td>Fan-out per tab and per id</td><td>Backend batch; short per-user cache</td><td>29</td></tr>
+    <tr><td>Spatial API (browser)</td><td>Token bucket; queued calls can't be aborted</td><td>Abortable token wait</td><td>12</td></tr>
+  </table></div>
+  <h3>Client configuration</h3>
+  <ul>
+    <li><strong>TanStack Query defaults</strong> are sensible. Per-query tweaks: compare (<a href="#PERF-22">PERF-22</a>), realtor options (<a href="#PERF-06">PERF-06</a>), and detail queries on back/forward (<a href="#PERF-21">PERF-21</a>).</li>
+    <li><strong>Abort signals:</strong> <code>propertyQueries.facets</code>/<code>groups</code> call <code>fetchPropertyFacets(c)</code>/<code>fetchPropertyGroups(c, …)</code> without forwarding TanStack's <code>signal</code>, so superseded requests are not cancelled. Forwarding it saves bandwidth. Route handlers keep computing unless they check <code>request.signal</code>, so server-side savings need that check as well.</li>
+    <li><strong>axios</strong> (<code>src/lib/api/client.ts</code>): 15 s timeout, keep-alive agents (<code>maxSockets 64</code>), page-size clamp. These are good. <code>maxContentLength</code> is 50 MB, which allows the huge index payloads; consider a lower limit once PERF-02 is fixed.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 13 -->
+<section id="s13">
+  <h2><span class="n">13</span> File-by-File Issue List</h2>
+  <div class="table-wrap"><table>
+    <tr><th>File</th><th>Lines</th><th>Issues</th><th>Note</th></tr>
+    <tr><td><code>src/features/search/match.ts</code></td><td>26, 81+, 318-353</td><td>01</td><td>Facet algorithm, <code>norm()</code></td></tr>
+    <tr><td><code>src/app/api/properties/facets/route.ts</code></td><td>11-19</td><td>01, 07</td><td>No guard or cache</td></tr>
+    <tr><td><code>src/app/api/properties/groups/route.ts</code></td><td>19</td><td>02, 07</td><td>No guard or cache</td></tr>
+    <tr><td><code>src/services/properties.ts</code></td><td>282, 285-305, 310-338, 341-343</td><td>01, 02</td><td>Index consumers</td></tr>
+    <tr><td><code>src/services/listing-index.ts</code></td><td>13-34, 70-95</td><td>02</td><td>Bulk loader</td></tr>
+    <tr><td><code>src/services/project-city-index.ts</code></td><td>18-27, 59, 79, 98</td><td>03</td><td>Crawl</td></tr>
+    <tr><td><code>src/services/projects.ts</code></td><td>58-73, 111-133, 240, 373-401, 475-489</td><td>04, 05</td><td>Full downloads; unused listings</td></tr>
+    <tr><td><code>src/features/projects/project-detail.tsx</code></td><td>101-102, 259, 274-288</td><td>05, 15</td><td>Commented section; connectivity map</td></tr>
+    <tr><td><code>src/app/(site)/projects/[slug]/page.tsx</code></td><td>25, 42, 57</td><td>05, 20</td><td>Dehydration; per-request render</td></tr>
+    <tr><td><code>src/app/(site)/properties/[id]/page.tsx</code></td><td>17, 36, 55</td><td>20, 21</td><td>Per-request render (view counting)</td></tr>
+    <tr><td><code>src/features/realtors/live-finder.tsx</code></td><td>25-28, 40, 45</td><td>06</td><td>Always-on options query</td></tr>
+    <tr><td><code>src/services/realtor-directory.ts</code></td><td>26-41, 50-51</td><td>06</td><td><code>loadAllFirms</code></td></tr>
+    <tr><td><code>src/lib/api/cache-headers.ts</code></td><td>whole file</td><td>07</td><td>Needs a shared cache</td></tr>
+    <tr><td><code>public/images/property/*.png</code>, <code>public/images/realtors/hero*.png</code></td><td>n/a</td><td>08</td><td>1.9–3.6 MB sources</td></tr>
+    <tr><td><code>src/content/media.ts</code></td><td>105-116</td><td>08</td><td>2400-px Unsplash heroes</td></tr>
+    <tr><td><code>src/features/home/home-hero.tsx</code></td><td>58-66</td><td>08, 27</td><td>Hero image and animation</td></tr>
+    <tr><td><code>next.config.ts</code></td><td>images block</td><td>08, 19</td><td>No TTL; no standalone output</td></tr>
+    <tr><td><code>src/features/search/leaflet-map.tsx</code></td><td>183-229, 231-246</td><td>09, 10</td><td>Marker rebuild and highlight loop</td></tr>
+    <tr><td><code>src/features/search/map-explorer.tsx</code></td><td>51, 110, 112-121</td><td>09</td><td>Unstable points</td></tr>
+    <tr><td><code>src/features/search/map-popup.ts</code></td><td><code>toMapPoints</code></td><td>09</td><td>Eager popup HTML</td></tr>
+    <tr><td><code>src/features/search/property-search.tsx</code></td><td>189, 238-244, 258-262, 540, 542-544, 660</td><td>02, 11</td><td>Hover state; index triggers</td></tr>
+    <tr><td><code>src/services/map-search.ts</code></td><td>153</td><td>12</td><td>Token wait can't be aborted</td></tr>
+    <tr><td><code>src/features/properties/property-card.tsx</code></td><td>whole card</td><td>13</td><td>Heavy subtree</td></tr>
+    <tr><td><code>src/features/properties/detail/save-actions.tsx</code></td><td>112-122</td><td>13</td><td>Effect with no dependency list</td></tr>
+    <tr><td><code>src/features/properties/property-card-image-carousel.tsx</code></td><td>90</td><td>13, 14</td><td>Embla per card; unoptimised CDN</td></tr>
+    <tr><td><code>src/components/common/cover-image.tsx</code></td><td>28</td><td>14</td><td>Unoptimised CDN</td></tr>
+    <tr><td><code>src/features/properties/detail/media-gallery.tsx</code></td><td>243, 262</td><td>14</td><td>Unoptimised CDN; thumbnails</td></tr>
+    <tr><td><code>src/features/properties/detail/landmarks-map.tsx</code></td><td>34-51</td><td>15</td><td>Eager Google Maps</td></tr>
+    <tr><td><code>src/app/api/projects/[id]/transaction-summary/route.ts</code></td><td>17, 33</td><td>16</td><td>Uncached POST</td></tr>
+    <tr><td><code>src/app/api/properties/[id]/card-resources/route.ts</code></td><td>33</td><td>17</td><td>HEAD probes</td></tr>
+    <tr><td><code>src/services/home.ts</code></td><td>198-199, 232-256</td><td>18</td><td>Rail fallback</td></tr>
+    <tr><td>prod <code>Dockerfile</code> (rezide.in main)</td><td>whole file</td><td>08, 19</td><td>Runtime setup</td></tr>
+    <tr><td><code>src/lib/queries.ts</code></td><td>161-166, 175-181, 286-291</td><td>21</td><td>Detail stale times; no signals</td></tr>
+    <tr><td><code>src/features/compare/listing-compare.tsx</code></td><td>103</td><td>22</td><td><code>refetchOnMount: "always"</code></td></tr>
+    <tr><td><code>src/lib/api/rezide-upstream.ts</code></td><td>73</td><td>23</td><td>Double cache</td></tr>
+    <tr><td><code>src/proxy.ts</code></td><td>52-53</td><td>24</td><td>Timer not cleared</td></tr>
+    <tr><td><code>src/app/layout.tsx</code>, <code>src/app/globals.css</code>, <code>property-density.css</code></td><td>globals 223-240; density 60-68</td><td>26, 27</td><td>Global CSS; animation</td></tr>
+    <tr><td><code>src/features/about/section-pager.tsx</code></td><td>41-57, 94</td><td>28</td><td>Scroll and wheel</td></tr>
+    <tr><td><code>src/services/activity.ts</code></td><td>149-181, 258-280</td><td>29</td><td>Fan-out</td></tr>
+    <tr><td><code>package.json</code></td><td>scripts, dependencies</td><td>30</td><td>Tooling</td></tr>
+  </table></div>
+
+  <h3 id="not-inspected">Areas not inspected, or only partly inspected</h3>
+  <div class="callout warn">
+    <ul>
+      <li><strong>Runtime behaviour:</strong> no browser or Node profiling, load test, Lighthouse or Web Vitals capture was run. Every impact rating is qualitative.</li>
+      <li><strong>Production infrastructure:</strong> the nginx, CDN, compose and volume configuration is not in either repository. Production environment values (including <code>FRONTEND_SERVICE_URL</code>/<code>ROUTES</code> and <code>LEAD_TRUST_PROXY</code>) were not read.</li>
+      <li><strong>Current bundle:</strong> only the 7 December build was analysed; three large chunks remain unidentified.</li>
+      <li><strong>Read only partly or not at all:</strong> <code>features/corner/realtor-corner.tsx</code> (826 lines), <code>features/listing/steps.tsx</code> (803), dashboard CRM, <code>features/account/account-view.tsx</code>, <code>services/frontend-service.ts</code> (613), <code>services/property-mapper.ts</code> (578), <code>services/compare-listings.ts</code>, <code>features/search/filter-drawer.tsx</code>, <code>localities-view.tsx</code>, <code>building-directory.tsx</code>, <code>locality-directory.tsx</code>, <code>use-url-criteria.ts</code>, the about page sections other than the pager, and realtor profile pages.</li>
+      <li><strong>Backend:</strong> the database and API host CPU were not visible. If "100% CPU" refers to the API or database host, PERF-02 to PERF-06 are the most relevant frontend-caused contributors.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ 14 -->
+<section id="s14">
+  <h2><span class="n">14</span> Backend Dependencies and Recommendations</h2>
+  <p>Frontend-only fixes can relieve much of the load (guards, caching, dropping unused fetches, the map work). Bulk downloads can only be retired once the backend offers equivalent queries. Some of these may already exist in the separate <code>rezide-frontend-service</code>; check which routes are enabled in production.</p>
+  <div class="table-wrap"><table>
+    <tr><th>#</th><th>Backend capability needed</th><th>Replaces</th><th>Issues</th><th>Priority</th></tr>
+    <tr><td>B1</td><td>Listing facet/aggregation endpoint: counts per filter value for given criteria (for example MongoDB <code>$facet</code>)</td><td>In-process <code>propertyFacets</code> over the full index</td><td>01, 18</td><td>P1</td></tr>
+    <tr><td>B2</td><td>Grouped summary per locality or project (count, min/max price, cover image, project count)</td><td><code>groupProperties</code> over the full index</td><td>02, 18</td><td>P1</td></tr>
+    <tr><td>B3</td><td>Bounding-box listing search with filters, sort and paging (or card data from the spatial service)</td><td><code>searchListingsInArea</code> index scans</td><td>02</td><td>P1</td></tr>
+    <tr><td>B4</td><td>Sort by area in listing search</td><td>Index fallback for area sort</td><td>02</td><td>P2</td></tr>
+    <tr><td>B5</td><td><code>city</code> and slug on project search rows and detail, or a slim <code>{_id, city}</code> list</td><td>Project-city crawl</td><td>03</td><td>P1</td></tr>
+    <tr><td>B6</td><td>Project filters: possession year ranges, possession-after, several budget bands</td><td><code>allMatching</code> full downloads</td><td>04</td><td>P1</td></tr>
+    <tr><td>B7</td><td>Realtor directory filter options per city; people search with paging</td><td><code>loadAllFirms</code></td><td>06</td><td>P1</td></tr>
+    <tr><td>B8</td><td>Home rail endpoints (<code>byType</code>, <code>byArea</code>) for offices, retail, industrial and land</td><td>Index and N area searches</td><td>18</td><td>P2</td></tr>
+    <tr><td>B9</td><td>Brochure availability or URL in listing payloads</td><td>HEAD probes</td><td>17</td><td>P2</td></tr>
+    <tr><td>B10</td><td>Batch activity endpoint (visits and shortlist with card data)</td><td>Per-tab and per-id fan-out</td><td>29</td><td>P3</td></tr>
+    <tr><td>B11</td><td>Clarify view counting for repeat detail fetches (idempotency per session)</td><td>Possible double counting</td><td>21</td><td>P2</td></tr>
+    <tr><td>I1</td><td>Infra: shared HTTP cache for anonymous GET APIs</td><td>Every repeat request reaching Node</td><td>07</td><td>P0</td></tr>
+    <tr><td>I2</td><td>Infra: persistent <code>.next/cache</code> volume; CDN image resizing</td><td>Cold optimiser; full-size originals</td><td>08, 14</td><td>P0/P2</td></tr>
+    <tr><td>I3</td><td>Infra: standalone runtime, heap sizing, CPU and event-loop monitoring</td><td>Blind spots; heavy image</td><td>19</td><td>P2</td></tr>
+  </table></div>
+</section>
+
+<!-- ============================================================ 15 -->
+<section id="s15">
+  <h2><span class="n">15</span> Prioritized Optimization Roadmap</h2>
+  <p class="muted">Every item must keep current user-facing behaviour. Where a change could be visible it is flagged, and it needs sign-off before work starts.</p>
+
+  <div class="roadmap-group p0">
+    <h3>P0: measure, and stop the largest server costs (frontend and infra, low risk)</h3>
+    <div class="rm"><h4>R1. Baseline measurement</h4><dl>
+      <dt>What</dt><dd>Event-loop delay and per-route timing logs; CPU profile under a 2-user scenario; backend calls per page view.</dd>
+      <dt>Why</dt><dd>To confirm which of PERF-01, 02, 03 and 08 dominates before changing code. No claims without numbers.</dd>
+      <dt>Files</dt><dd><code>src/instrumentation.ts</code>, route handlers, a staging container.</dd>
+      <dt>Dependencies</dt><dd>Staging or production log access.</dd>
+      <dt>Verify</dt><dd>A flame graph that names the top frames; baseline numbers recorded in §17's template.</dd>
+    </dl></div>
+    <div class="rm"><h4>R2. Guard and cache facets, groups and area search (PERF-01, PERF-02 short term)</h4><dl>
+      <dt>What</dt><dd><code>search-guard</code> on the three routes; result caches keyed by index snapshot and criteria; pre-normalised fields.</dd>
+      <dt>Why</dt><dd>Removes repeated synchronous scans and the public way to exhaust CPU.</dd>
+      <dt>Files</dt><dd><code>src/app/api/properties/{facets,groups}/route.ts</code>, <code>src/app/api/properties/route.ts</code>, <code>src/services/properties.ts</code>, <code>src/services/listing-index.ts</code>, <code>src/features/search/match.ts</code>.</dd>
+      <dt>Dependencies</dt><dd>None.</dd>
+      <dt>Verify</dt><dd>Golden-output tests (identical JSON); latency and event-loop delay; guard logs.</dd>
+    </dl></div>
+    <div class="rm"><h4>R3. Stop loading hidden project unit listings (PERF-05)</h4><dl>
+      <dt>What</dt><dd>Skip <code>listingsOf</code> while "Available apartments" is commented out.</dd>
+      <dt>Why</dt><dd>Fewer backend calls per project view; smaller HTML and cache.</dd>
+      <dt>Files</dt><dd><code>src/services/projects.ts</code>, <code>src/features/projects/project-detail.tsx</code>.</dd>
+      <dt>Dependencies</dt><dd>Product confirmation that the section stays hidden.</dd>
+      <dt>Verify</dt><dd>Backend call count; HTML size; identical UI.</dd>
+    </dl></div>
+    <div class="rm"><h4>R4. Shared caching and image pipeline (PERF-07, PERF-08)</h4><dl>
+      <dt>What</dt><dd>Verify or add an nginx micro-cache for anonymous GET APIs; persistent <code>.next/cache</code>; re-export hero PNGs; image cache TTL.</dd>
+      <dt>Why</dt><dd>Absorbs repeat requests; avoids post-deploy encode bursts.</dd>
+      <dt>Files</dt><dd>Proxy config (outside the repo), Docker run config, <code>public/images/property/*</code>, <code>next.config.ts</code>.</dd>
+      <dt>Dependencies</dt><dd>DevOps; design check that the re-exported heroes look identical.</dd>
+      <dt>Verify</dt><dd>Cache-status headers; <code>x-nextjs-cache: HIT</code>; CPU just after a deploy.</dd>
+    </dl></div>
+  </div>
+
+  <div class="roadmap-group p1">
+    <h3>P1: retire bulk downloads (backend) and fix the visitor-side hot path</h3>
+    <div class="rm"><h4>R5. Aggregation and area endpoints (PERF-01, 02, 18)</h4><dl>
+      <dt>What</dt><dd>Backend B1–B3; switch the services; remove index consumers one at a time.</dd>
+      <dt>Why</dt><dd>Removes whole-city downloads and in-process scans.</dd>
+      <dt>Files</dt><dd><code>src/services/properties.ts</code>, <code>listing-index.ts</code>, <code>home.ts</code>, <code>property-search.tsx</code>.</dd>
+      <dt>Dependencies</dt><dd>Backend B1–B3.</dd>
+      <dt>Verify</dt><dd>Counts and groups equal the old output for sampled criteria; no <code>loadAll</code> runs in logs.</dd>
+    </dl></div>
+    <div class="rm"><h4>R6. Project city and project filters (PERF-03, PERF-04)</h4><dl>
+      <dt>What</dt><dd>Use the city from the API; send possession and budget filters to the backend.</dd>
+      <dt>Why</dt><dd>Removes the crawls and the 6,000-project downloads.</dd>
+      <dt>Files</dt><dd><code>src/services/project-city-index.ts</code>, <code>src/services/projects.ts</code>, <code>src/proxy.ts</code>.</dd>
+      <dt>Dependencies</dt><dd>Backend B5, B6.</dd>
+      <dt>Verify</dt><dd>Same canonical URLs and the same result sets as today.</dd>
+    </dl></div>
+    <div class="rm"><h4>R7. Realtor filter options (PERF-06)</h4><dl>
+      <dt>What</dt><dd>A BFF route that returns cached options built from <code>realtorDirectory()</code>; longer stale time.</dd>
+      <dt>Why</dt><dd>One request per visit instead of N sequential ones.</dd>
+      <dt>Files</dt><dd><code>live-finder.tsx</code>, <code>realtor-directory.ts</code>, a new route under <code>src/app/api/brokers/</code>.</dd>
+      <dt>Dependencies</dt><dd>None (B7 later).</dd>
+      <dt>Verify</dt><dd>Identical dropdown contents; request count.</dd>
+    </dl></div>
+    <div class="rm"><h4>R8. Map and hover path (PERF-09, 10, 11)</h4><dl>
+      <dt>What</dt><dd>Highlight store, memoised cards, marker diffing, lazy popups, incremental highlight.</dd>
+      <dt>Why</dt><dd>Biggest visitor-side CPU cost.</dd>
+      <dt>Files</dt><dd><code>property-search.tsx</code>, <code>map-explorer.tsx</code>, <code>leaflet-map.tsx</code>, <code>map-popup.ts</code>, <code>property-card.tsx</code>.</dd>
+      <dt>Dependencies</dt><dd>None.</dd>
+      <dt>Verify</dt><dd>Profiler commits per hover; scripting time; map QA checklist (clusters, focus, popups, tooltips).</dd>
+    </dl></div>
+  </div>
+
+  <div class="roadmap-group p2">
+    <h3>P2: request hygiene, resource loading, runtime</h3>
+    <div class="rm"><h4>R9. Request hygiene (PERF-12, 16, 17, 21, 22)</h4><dl>
+      <dt>What</dt><dd>Abortable token wait; transaction and brochure caches; detail stale-time review; compare refetch.</dd>
+      <dt>Why</dt><dd>Removes wasted and duplicate calls.</dd>
+      <dt>Files</dt><dd><code>map-search.ts</code>, <code>map-request-policy.ts</code>, the two route handlers, <code>queries.ts</code>, <code>listing-compare.tsx</code>.</dd>
+      <dt>Dependencies</dt><dd>B9 and B11 (optional).</dd>
+      <dt>Verify</dt><dd>HAR request counts per flow.</dd>
+    </dl></div>
+    <div class="rm"><h4>R10. Resource loading (PERF-13, 14, 15)</h4><dl>
+      <dt>What</dt><dd>Lazy Google Maps; effect dependencies and shared shortlist state; lazy carousel start; CDN width variants.</dd>
+      <dt>Why</dt><dd>Less visitor CPU, memory and data.</dd>
+      <dt>Files</dt><dd><code>landmarks-map.tsx</code>, <code>save-actions.tsx</code>, <code>property-card*.tsx</code>, image components.</dd>
+      <dt>Dependencies</dt><dd>CDN resizing (I2).</dd>
+      <dt>Verify</dt><dd>Network bytes; decode time; heap after load-more.</dd>
+    </dl></div>
+    <div class="rm"><h4>R11. Runtime and rendering (PERF-19, 20)</h4><dl>
+      <dt>What</dt><dd>Standalone output, direct <code>node server.js</code>, heap sizing, monitoring; evaluate <code>"use cache"</code> for visitor-independent pages.</dd>
+      <dt>Why</dt><dd>Resilience and less SSR work.</dd>
+      <dt>Files</dt><dd><code>next.config.ts</code>, prod <code>Dockerfile</code>, page files.</dd>
+      <dt>Dependencies</dt><dd>DevOps; the Next 16 docs in <code>node_modules/next/dist/docs/</code>.</dd>
+      <dt>Verify</dt><dd>Image size, start time, render time per route.</dd>
+    </dl></div>
+  </div>
+
+  <div class="roadmap-group p3">
+    <h3>P3: polish</h3>
+    <div class="rm"><h4>R12. Minor items (PERF-23 to 30)</h4><dl>
+      <dt>What</dt><dd>Single cache layer in <code>upstream()</code>; clear the proxy timer; lazy-load form bodies (zod); CSS scoping check; pause the offscreen animation; rAF-batch the about page scroll; activity batching; analyzer and budgets; move the mock adapter to devDependencies.</dd>
+      <dt>Why</dt><dd>Small, steady gains and guardrails against regressions.</dd>
+      <dt>Files</dt><dd>See the §13 rows for 23–30.</dd>
+      <dt>Dependencies</dt><dd>Design sign-off for any CSS-level change; B10.</dd>
+      <dt>Verify</dt><dd>Bundle report per route; Rendering panel; unit tests.</dd>
+    </dl></div>
+  </div>
+</section>
+
+<!-- ============================================================ 16 -->
+<section id="s16">
+  <h2><span class="n">16</span> Production Readiness Checklist</h2>
+  <div class="table-wrap"><table class="check">
+    <tr><th>Status</th><th>Item</th><th>Reference</th></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>No polling; no <code>refetchInterval</code></td><td>§5</td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Focus refetch off; no retries on 4xx; server retry 0</td><td><code>lib/query-client.ts</code></td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Debounced typeahead and counts; overtaken count requests cancelled</td><td>§5</td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Page-size clamp (<code>MAX_PAGE_SIZE = 100</code>) on every backend call</td><td><code>lib/api/page-size.ts</code></td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Bounded process caches with in-flight dedupe; failures not cached</td><td>§2</td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Heavy map libraries lazy-loaded (Leaflet, h3-js)</td><td>§10</td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Self-hosted fonts; mocks excluded from production</td><td>§10</td></tr>
+    <tr><td><span class="yes">✓ In place</span></td><td>Listener, observer and timer cleanup (spot-checked)</td><td>§7</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>CPU, event-loop delay and memory monitoring with alerts</td><td>R1, R11</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>Rate guard and result cache on facets, groups and area routes</td><td>R2</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>Backend replacements for bulk downloads</td><td>§14</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>Load test (2, 5 and 10 concurrent users) in staging</td><td>§17</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>Bundle analyzer and performance budgets in CI</td><td>PERF-30</td></tr>
+    <tr><td><span class="no">✗ Missing</span></td><td>Standalone, minimal runtime image</td><td>PERF-19</td></tr>
+    <tr><td><span class="unk">? Unknown</span></td><td>Shared HTTP cache that honours <code>s-maxage</code></td><td>PERF-07</td></tr>
+    <tr><td><span class="unk">? Unknown</span></td><td>Image cache persisted across deploys</td><td>PERF-08</td></tr>
+    <tr><td><span class="unk">? Unknown</span></td><td>Per-IP rate limiting active in production (<code>LEAD_TRUST_PROXY</code> must be set behind the proxy)</td><td><code>lib/api/search-guard.ts</code>, <code>lead-guard.ts</code></td></tr>
+    <tr><td><span class="unk">? Unknown</span></td><td>Which <code>FRONTEND_SERVICE_ROUTES</code> are enabled in production</td><td>PERF-18</td></tr>
+    <tr><td><span class="unk">? Unknown</span></td><td>Multi-instance readiness (<code>deploymentId</code>, encryption key, shared caches), needed only if you scale out</td><td>PERF-19</td></tr>
+  </table></div>
+</section>
+
+<!-- ============================================================ 17 -->
+<section id="s17">
+  <h2><span class="n">17</span> Testing and Benchmarking Recommendations</h2>
+  <div class="callout"><p>Run every measurement before and after a change on the same machine, data and build. Do at least 3 runs and report medians. Only then quote any CPU or latency change.</p></div>
+
+  <h3>Server (the main suspect)</h3>
+  <ol>
+    <li><strong>CPU profile</strong> of the production build in staging, while reproducing the two-user scenario (listing map view, filter drawer, grouped views, home tabs, a project page, /realtors):
+<pre><code>NODE_OPTIONS="--cpu-prof --cpu-prof-dir=./profiles" npx next start -p 3051
+# stop the server, then open the .cpuprofile in Chrome DevTools → Performance
+# look for: propertyFacets / matchesProperty / norm, JSON.parse, toProperty, groupProperties, sharp</code></pre></li>
+    <li><strong>Event-loop delay</strong>, logged every minute (a recommendation only; not applied):
+<pre><code>// src/instrumentation.ts (Node runtime)
+import { monitorEventLoopDelay } from "node:perf_hooks";
+const h = monitorEventLoopDelay({ resolution: 20 }); h.enable();
+setInterval(() =&gt; { console.log(JSON.stringify({ evtLoopP99ms: h.percentile(99) / 1e6, maxMs: h.max / 1e6 })); h.reset(); }, 60_000).unref();</code></pre></li>
+    <li><strong>Load test</strong> with k6 or autocannon at 2, 5 and 10 virtual users over realistic flows. Record container CPU (<code>docker stats</code>), p95 latency, event-loop p99 and backend calls (log the <code>upstream</code>, <code>loadAll</code> and <code>allMatching</code> hits and misses).</li>
+    <li><strong>Targeted hotspot benchmarks:</strong> time <code>propertyFacets</code> on a captured index snapshot for the largest city, then compare the cached and single-pass versions in a Vitest bench.</li>
+    <li><strong>After a deploy:</strong> CPU over the first 10 minutes; count <code>/_next/image</code> MISS responses.</li>
+  </ol>
+
+  <h3>Browser</h3>
+  <ol>
+    <li>Chrome Performance panel with 4× CPU slowdown on <code>/properties</code> (map view). Sweep the pointer over 10 cards, load 3 more pages, pan 5 times. Record scripting time, long tasks over 50 ms and INP (Web Vitals).</li>
+    <li>React DevTools Profiler with "highlight updates": commits and component counts per hover (PERF-11).</li>
+    <li><code>performance.mark</code>/<code>measure</code> around the Leaflet marker and highlight effects (PERF-09, PERF-10).</li>
+    <li>Memory panel: heap snapshots after 10 route navigations, including back/forward; check for detached map DOM and listener counts (PERF-21).</li>
+    <li>Network HAR per flow: request counts and bytes for /realtors, project detail and listing detail (PERF-05, 06, 14, 15).</li>
+  </ol>
+
+  <h3>Build</h3>
+  <ul>
+    <li>Analyzer report per route (first-load JS); track it in CI with a budget. Identify the three unknown chunks.</li>
+    <li>Compressed CSS and JS sizes as served by the production proxy.</li>
+  </ul>
+
+  <h3>Regression safety</h3>
+  <ul>
+    <li>Golden-output tests for <code>propertyFacets</code> and <code>groupProperties</code> before any algorithm change (outputs must match exactly).</li>
+    <li>Map QA script: clusters, focus, popups, tooltips, hover sync with the list, load-more, city switch.</li>
+    <li>Run Vitest from <code>C:\rezide-frontend</code> with an uppercase drive letter, since a lowercase <code>c:\</code> breaks the suites in this repo. Account-deletion tests need <code>--testTimeout=30000</code>.</li>
+    <li>Visual regression snapshots for the home hero, listing cards and project detail when touching images or CSS imports.</li>
+  </ul>
+
+  <h3>Results template</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Scenario</th><th>Metric</th><th>Baseline (median)</th><th>After (median)</th><th>Runs</th><th>Notes</th></tr>
+    <tr><td>2 users, mixed flows, 10 min</td><td>Container CPU p95 / event-loop p99</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td><code>/api/properties/facets</code> (largest city)</td><td>Server time per request</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Map view hover sweep</td><td>Scripting ms / commits per hover</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Project detail</td><td>Backend calls / HTML bytes</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>/realtors first view</td><td>Requests / time until dropdowns enabled</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>First 10 min after deploy</td><td>CPU / image MISS count</td><td></td><td></td><td></td><td></td></tr>
+  </table></div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  This report was produced from a read-only static audit. No project code, configuration, dependency or Git state was changed. Line numbers refer to <code>rezide-frontend</code> @ <code>cb6c0a3</code>.
+</footer>
+
+</body>
+</html>

@@ -8,7 +8,6 @@ import { ProxyError, upstream } from "./rezide-upstream";
 import { z } from "zod";
 import { count, record, text } from "@/features/realtors/directory-model";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
-import { serviceRealtorListings, usesFrontendService } from "@/services/frontend-service";
 import { toBackendCity } from "@/services/locations";
 import { personalNameText } from "@/lib/validation";
 import { realtorContactInput } from "@/features/realtors/contact-input";
@@ -39,7 +38,8 @@ export async function directoryRoute(request: Request) {
     // most firms have no office city on record, so the office alone hid nearly all of them).
     const city = z.string().trim().max(100).parse(params.get("city") || "");
     const upstreamParams = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(city ? { city: toBackendCity(city), cityMatch: "listings" } : {}) });
-    const raw = record(await upstream(`/brokers/filter/web?${upstreamParams}`, { status: "complete", active_status: "active", sortBy: [1], ...filters }, 60));
+    // realtorDirectory: the backend returns (and counts) only subscribed firms, without the firms hidden from listings.
+    const raw = record(await upstream(`/brokers/filter/web?${upstreamParams}`, { status: "complete", active_status: "active", sortBy: [1], ...filters, realtorDirectory: true }, 60));
     const total = count(raw.broker_count);
     if (!Array.isArray(raw.data) || total === null || !Number.isInteger(total)) throw new ProxyError("The directory response is missing firms or its total.", 502);
     return { data: raw.data.map(publicFirm), broker_count: total, page, pageSize,
@@ -53,7 +53,8 @@ export async function searchRoute(request: Request) {
     if (!q) return { result: [] };
     if (q.length > 200 || (p.get("scope") && p.get("scope") !== "broker")) throw new ProxyError("Invalid realtor search.", 400);
     const city = z.string().trim().max(100).parse(p.get("city") || "");
-    const raw = record(await upstream(`/repository/locality/search/list/${encodeURIComponent(q)}/broker${city ? `?city=${encodeURIComponent(city)}` : ""}`, undefined, 0));
+    // realtorDirectory: suggest only firms and people the realtors page lists.
+    const raw = record(await upstream(`/repository/locality/search/list/${encodeURIComponent(q)}/broker?realtorDirectory=true${city ? `&city=${encodeURIComponent(city)}` : ""}`, undefined, 0));
     if (!Array.isArray(raw.result)) throw new ProxyError("The search service returned invalid suggestions.", 502);
     return { result: raw.result.map(value => { const s = record(value); return { source: text(s.source), name: text(s.name), id: text(s._id), firmName: text(s.firm_name) }; }).filter(s => s.name) };
   });
@@ -89,9 +90,7 @@ export async function firmListingsRoute(request: Request) {
     const targetId = z.string().trim().min(1).max(200).parse(brokerId || firmId);
     const purpose = z.enum(["sale", "rent"]).parse(params.get("purpose") || "sale");
     const page = positive(params.get("page"), 1, 10000), pageSize = 9;
-    // A realtor's listings come from the frontend service when it serves listings (with each card's realtor).
-    // The service pages up to 1000; a firm's listings stay on the backend.
-    if (brokerId && usesFrontendService("listings") && page <= 1000) return serviceRealtorListings(targetId, purpose, page, pageSize);
+    // Always the Rezide backend, for a realtor as for a firm, even when the frontend service serves the other listings.
     const raw = record(await upstream(`/inventory/Listing/mobile/all?${brokerId ? "broker_id" : "firm_id"}=${encodeURIComponent(targetId)}`, { page, pageSize, property_purpose: purpose }, 60));
     if (!Array.isArray(raw.data)) throw new ProxyError("The listing service returned an invalid response.", 502);
     const sale = count(raw.result_sale), rent = count(raw.result_rent);
@@ -170,9 +169,11 @@ async function loadPerson(lookupId: string) {
   const firstName = text(person.fname), since = record(info.operating_since).value;
   const phone = (text(person.full_mobile_no) || text(person.mobile_no)).replace(/\D/g, "");
   const socials = publicSocials(info);
+  // As on the directory card (publicFirm): the realtor's own specializations or, when they have none, their firm's.
+  const specializations = [person.specialization, person.Specialization, info.specialization].map(membershipNames).find(names => names.length) ?? [];
   return { lookupId, id, firstName, name: [firstName, text(person.lname)].filter(Boolean).join(" ") || "Name unavailable", photo: image(person.logo),
     firmId: text(raw.firm_id) || text(record(raw.firm_id)._id), firmName: text(info.firm_name), since: typeof since === "number" ? String(since) : text(since),
-    about: text(person.bio), languages: membershipNames(person.language), specializations: membershipNames(person.specialization).length ? membershipNames(person.specialization) : membershipNames(person.Specialization), memberOf: membershipNames(person.member_of),
+    about: text(person.bio), languages: membershipNames(person.language), specializations, memberOf: membershipNames(person.member_of),
     subRegions: membershipNames(person.Sub_regions ?? person.subRegions), localities: membershipNames(person.localities), projects: membershipNames(person.projects),
     addresses: publicAddresses(raw.addresses), socials,
     maskedPhone: phone.length >= 10 ? `+${phone.slice(0, -10) || "91"}${phone.slice(-10, -5)}XXXXX` : "Not provided" };
@@ -190,7 +191,7 @@ export async function invitationRoute(request: Request) {
   return handle(async () => {
     guardLead(request);
     const body = record(await json(request)); checkLeadBot(body);
-    const input = invitationInput.parse(body);
+    const input = invitationInput.parse({ ...body, fullName: body.firstName ?? body.fullName });
     const raw = record(await upstream("/lead/developer-contact", input));
     return { message: text(raw.message) || "Your invitation request has been sent." };
   });
@@ -200,6 +201,8 @@ async function handle(action: () => Promise<unknown>, sharedSeconds = 0) {
   try { return Response.json(await action(), { headers: sharedSeconds > 0 ? publicCache(sharedSeconds) : { "Cache-Control": "no-store" } }); }
   catch (error) {
     if (error instanceof z.ZodError) return Response.json({ message: error.issues[0]?.message || "Invalid request." }, { status: 422 });
-    return Response.json({ message: error instanceof ProxyError ? error.message : "The realtor request could not be completed." }, { status: error instanceof ProxyError ? error.status : 500 });
+    if (error instanceof ProxyError) return Response.json({ message: error.message }, { status: error.status });
+    console.error("Realtor request failed", error);
+    return Response.json({ message: "The realtor request could not be completed." }, { status: 500 });
   }
 }

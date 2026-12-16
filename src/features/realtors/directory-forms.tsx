@@ -15,8 +15,8 @@ import { directoryRequest } from "@/services/realtor-directory";
 import { cn } from "@/lib/utils";
 import { realtorContactInput, type RealtorContactInput } from "./contact-input";
 
-const formSchema = z.object({ firstName: personalNameText.min(2, "Enter at least 2 characters."), lastName: personalNameText, email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: z.string().trim() });
-const empty = { firstName: "", lastName: "", email: "", mobile: "", realtorName: "" };
+const formSchema = z.object({ firstName: personalNameText.min(2, "Enter at least 2 characters."), email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: z.string().trim() });
+const empty = { firstName: "", email: "", mobile: "", realtorName: "" };
 type Values = typeof empty;
 
 type DirectoryLeadFormProps = { firmId?: string; recipient?: string; invitation?: boolean; embedded?: boolean; stacked?: boolean; wide?: boolean };
@@ -125,23 +125,22 @@ function InvitationForm({ embedded = false }: Pick<DirectoryLeadFormProps, "embe
     const result = formSchema.safeParse(values);
     const nextErrors: Partial<Record<keyof Values, string>> = {};
     if (!result.success) for (const issue of result.error.issues) nextErrors[issue.path[0] as keyof Values] = issue.message;
-    if (values.lastName.trim().length < 2) nextErrors.lastName = "Enter at least 2 characters.";
     if (values.realtorName.trim().length < 2) nextErrors.realtorName = "Enter at least 2 characters.";
     setErrors(nextErrors);
     if (!result.success || Object.keys(nextErrors).length) return;
     const v = result.data;
-    mutation.mutate({ type: "listRealtors", fullName: `${v.firstName} ${v.lastName}`.trim(), email: v.email, mobile: v.mobile, realtorName: v.realtorName, source: "Rezide.in find realtor page" });
+    mutation.mutate({ type: "listRealtors", firstName: v.firstName, email: v.email, mobile: v.mobile, realtorName: v.realtorName, source: "Rezide.in find realtor page" });
   };
   return (
     <section id={embedded ? undefined : "invite-realtor"} className={cn("scroll-mt-6 bg-white", !embedded && "rounded-xl border border-rez-smoke p-5")}>
       {!embedded && <h2 className="mb-4 text-lg font-semibold">Request a realtor invitation</h2>}
       {mutation.isSuccess ? <div role="status" className="flex flex-col gap-3"><p>{mutation.data.message}</p><Button variant="secondary" onClick={() => mutation.reset()}>Send another request</Button></div> : (
         <form noValidate onSubmit={submit} className="flex flex-col gap-5">
-          <input aria-hidden="true" tabIndex={-1} autoComplete="off" name="website" value={website} onChange={event => setWebsite(event.target.value)} className="absolute -left-[10000px]" />
+          <input type="hidden" name="website" value={website} onChange={event => setWebsite(event.target.value)} />
           <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
-          {([["firstName", "First name"], ["lastName", "Last name"], ["mobile", "Mobile number"], ["email", "Email"], ["realtorName", "Realtor or firm name"]] as [keyof Values, string][]).map(([key, label]) => (
+          {([["firstName", "Full name"], ["mobile", "Mobile number"], ["email", "Email"], ["realtorName", "Realtor or firm name"]] as [keyof Values, string][]).map(([key, label]) => (
             <Field key={key} label={label} required error={errors[key]}>
-              <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" placeholder={key === "mobile" ? "Enter contact no." : `Enter ${label.toLowerCase()}`} aria-label={label} aria-invalid={!!errors[key]} value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })} type={key === "email" ? "email" : key === "mobile" ? "tel" : "text"} autoComplete={key === "email" ? "email" : key === "mobile" ? "tel-national" : key === "firstName" ? "given-name" : key === "lastName" ? "family-name" : "off"} />
+              <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" placeholder={key === "mobile" ? "Enter contact no." : `Enter ${label.toLowerCase()}`} aria-label={label} aria-invalid={!!errors[key]} value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })} type={key === "email" ? "email" : key === "mobile" ? "tel" : "text"} autoComplete={key === "email" ? "email" : key === "mobile" ? "tel-national" : key === "firstName" ? "name" : "off"} />
             </Field>
           ))}
           </div>

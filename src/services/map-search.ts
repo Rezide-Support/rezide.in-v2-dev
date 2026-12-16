@@ -1,4 +1,4 @@
-import type { Intent, PropertyCategory, PropertySearchCriteria } from "@/types/models";
+import type { Intent, LatLng, PropertyCategory, PropertySearchCriteria } from "@/types/models";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError } from "@/lib/api/client";
 import { backOff, expandBbox, isBackingOff, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
@@ -23,6 +23,11 @@ export const SPATIAL_API_URL = (process.env.NEXT_PUBLIC_SPATIAL_API_URL || "http
 /** H3 + Supercluster below zoom 13, Supercluster above (GeoEstate's default "ALGORITHM_1"). */
 const ENDPOINT = "/v1/locations/search-hybrid";
 export const MAX_MAP_ZOOM = 18;
+/**
+ * Farthest the properties map zooms out: about the whole of India and its neighbours on a
+ * desktop map (≈ 97° of longitude at 1100 px), so it never shows the whole world. Panning stays free.
+ */
+export const MIN_MAP_ZOOM = 4;
 /** The service groups up to zoom 24, past what map tiles allow: the deepest map zoom asks for its deepest split. */
 const MAX_API_ZOOM = 24;
 const RADIUS = 64;
@@ -89,7 +94,70 @@ export const SPATIAL_FILTER_OPTIONS = {
 
 export const SPATIAL_FILTER_KEYS = ["propertyType", "bhk", "furnishing", "listingWith"] as const;
 type SpatialGroups = Partial<Record<typeof SPATIAL_FILTER_KEYS[number], string>>;
-export type MapFilters = SpatialGroups & { type?: "home" | "office" | "retail" | "industrial" | "land"; intend?: Intent; minPrice?: number; maxPrice?: number };
+export type MapFilters = SpatialGroups & BoundaryFilter & { type?: "home" | "office" | "retail" | "industrial" | "land"; intend?: Intent; minPrice?: number; maxPrice?: number };
+
+/*
+ * The map's one active area, shared by the markers, the list beside the map and the filter
+ * drawer's count: the city's official boundary, a shape drawn on the map, or neither (the map
+ * view alone). The service does the point-in-polygon test, so clusters, counts and the list agree.
+ */
+export type MapBoundary = { kind: "city" } | { kind: "polygon"; points: LatLng[] } | { kind: "none" };
+/** How the service is told the area: `cityBoundary` (a city name) or `polygon` (`lng,lat;…`). */
+export type BoundaryFilter = { cityBoundary?: string; polygon?: string };
+export const BOUNDARY_KEYS = ["cityBoundary", "polygon"] as const;
+
+/** A city's boundary from the service: GeoJSON Polygon or MultiPolygon, coordinates [lng, lat]. */
+export type CityBoundary = {
+  city: string;
+  name: string;
+  displayName: string;
+  osmId: string;
+  level: string;
+  bbox: [number, number, number, number];
+  /** The exact boundary, which searches use. */
+  geometry: BoundaryGeometry;
+  /** A smoothed outline for drawing (no staircase zig-zags); absent from older services. */
+  displayGeometry?: BoundaryGeometry;
+};
+type BoundaryGeometry = { type: "Polygon"; coordinates: [number, number][][] } | { type: "MultiPolygon"; coordinates: [number, number][][][] };
+/** Changes whenever the boundary response changes shape, so a browser-cached older response isn't reused (2: displayGeometry). */
+const BOUNDARY_RESPONSE_VERSION = "2";
+
+/** `lng,lat;lng,lat;…` at 6 decimals (≈ 0.1 m), the service's `polygon` format. */
+export const encodePolygon = (points: LatLng[]) => points.map(([lat, lng]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join(";");
+
+/**
+ * The request parameters for the active area. A city boundary applies only once it has loaded
+ * (`cityAvailable`); a city without one searches the whole map, as before.
+ */
+export function boundaryFilter(boundary: MapBoundary, city: string, cityAvailable: boolean): BoundaryFilter {
+  if (boundary.kind === "polygon") return { polygon: encodePolygon(boundary.points) };
+  if (boundary.kind === "city" && cityAvailable) return { cityBoundary: city };
+  return {};
+}
+
+/** Not found: the city has no boundary to show. Other failures may pass, so they are retried. */
+export class BoundaryNotFoundError extends Error {}
+
+/** The city's boundary, to draw on the map. */
+export async function fetchCityBoundary(city: string, signal?: AbortSignal): Promise<CityBoundary> {
+  // The caller's signal and a timeout, without AbortSignal.any (not in every supported browser).
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error(`The ${city} boundary took too long to load.`)), FETCH_TIMEOUT_MS);
+  const response = await fetch(`${SPATIAL_API_URL}/v1/locations/boundary?${new URLSearchParams({ city, v: BOUNDARY_RESPONSE_VERSION })}`, { method: "GET", signal: controller.signal })
+    .finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    });
+  if (response.status === 404) throw new BoundaryNotFoundError(`No boundary is available for ${city}.`);
+  if (!response.ok) throw new Error(`Couldn't load the ${city} boundary (HTTP ${response.status}).`);
+  const body = (await response.json()) as { success?: boolean; data?: CityBoundary };
+  const geometry = body.data?.geometry;
+  if (!body.success || !geometry || (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon")) throw new Error(`The ${city} boundary couldn't be read.`);
+  return body.data!;
+}
 const MAP_TYPES: Record<PropertyCategory, NonNullable<MapFilters["type"]>> = { homes: "home", offices: "office", retail: "retail", industrial: "industrial", land: "land" };
 type SpatialCriteria = Pick<PropertySearchCriteria, "category" | "intent" | "budgetMin" | "budgetMax"> & Partial<PropertySearchCriteria>;
 const FURNISHING_LABEL_TO_ID = Object.fromEntries(SALE_FURNISHING_OPTIONS.map(({ value, label }) => [label, value]));
@@ -123,7 +191,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
   const zoom = Math.round(view.zoom);
   const requestZoom = zoom >= MAX_MAP_ZOOM ? MAX_API_ZOOM : zoom;
   // Grouping depends only on zoom, so a response for larger bounds at the same zoom serves any view inside them.
-  const scope = JSON.stringify([ENDPOINT, requestZoom, view.focus, view.type, view.intend, view.minPrice, view.maxPrice, ...SPATIAL_FILTER_KEYS.map(key => view[key])]);
+  const scope = JSON.stringify([ENDPOINT, requestZoom, view.focus, view.type, view.intend, view.minPrice, view.maxPrice, ...SPATIAL_FILTER_KEYS.map(key => view[key]), ...BOUNDARY_KEYS.map(key => view[key])]);
   let data = fresh ? null : readCache<SearchData>(scope, view.bbox);
   if (!data) {
     const fetchBbox = expandBbox(view.bbox, zoom);
@@ -138,6 +206,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
     if (view.type) params.set("type", view.type);
     if (view.intend) params.set("intend", view.intend);
     for (const key of SPATIAL_FILTER_KEYS) if (view[key]) params.set(key, view[key]);
+    for (const key of BOUNDARY_KEYS) if (view[key]) params.set(key, view[key]);
     for (const key of ["minPrice", "maxPrice"] as const) {
       const value = view[key];
       if (value !== undefined && Number.isFinite(value) && value >= 0) params.set(key, String(value));

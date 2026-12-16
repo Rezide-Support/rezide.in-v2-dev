@@ -1,7 +1,10 @@
 import MockAdapter from "axios-mock-adapter";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
-import { developerExperience, getDeveloperContact, toDeveloperPage } from "@/services/developers";
+import { proxy } from "@/proxy";
+import { developerExperience, fetchDeveloper, getDeveloperContact, toDeveloperPage } from "@/services/developers";
+import { frontendService } from "@/services/frontend-service";
 import { sendDeveloperContactLead } from "@/services/mutations";
 import { toTransaction } from "@/services/transactions";
 
@@ -110,5 +113,66 @@ describe("developer page (rezide.in's /developers/{id})", () => {
   it("has no page without an id or a name", () => {
     expect(toDeveloperPage({ general_information: { developer_name: "X" } })).toBeNull();
     expect(toDeveloperPage({ _id: "6637ebf479ed5502b2167b52" })).toBeNull();
+  });
+});
+
+describe("developer record source", () => {
+  const SERVICE = "http://frontend-service.test";
+  const SERVICE_PATH = `${SERVICE}/v2/customers/developer/${ID}`;
+  const BACKEND_PATH = `/repository/developer/${ID}`;
+  const record = {
+    _id: ID,
+    general_information: { developer_name: "Oberoi Realty", legal_name: "Oberoi Realty Ltd", description: "About.", cin: "", estd_year: "1998" },
+    contact_details: {
+      contact: [{ name: "Sales", contact_number: "02266773333", email_id: "sales@example.com" }],
+      address: [{ address_type: { label: "Head Office" }, line_1: "Commerz", line_2: null, city: { label: "Mumbai" }, state: { label: "Maharashtra" }, locality: {}, country: {} }],
+    },
+    account_details: { bank: [{ account_no: "XXXXXXXXXX5678" }], gst_number: "'", pan_number: "XXXXXX234A" },
+    media: { images: [{ label: "Developer Logo", url: "logo1" }], videos: [], documents: [], amenities: [] },
+  };
+  let backend: MockAdapter;
+  let service: MockAdapter;
+  beforeEach(() => {
+    backend = new MockAdapter(api);
+    service = new MockAdapter(frontendService);
+    vi.stubEnv("FRONTEND_SERVICE_URL", SERVICE);
+    vi.stubEnv("FRONTEND_SERVICE_ROUTES", "");
+  });
+  afterEach(() => {
+    backend.restore();
+    service.restore();
+    vi.unstubAllEnvs();
+  });
+
+  it("is the frontend service when it is on, with the same page and contact as from the backend", async () => {
+    service.onGet(SERVICE_PATH).reply(200, record);
+    backend.onGet(BACKEND_PATH).reply(200, record);
+    const fromService = [await fetchDeveloper(ID), await getDeveloperContact(ID)];
+    expect(backend.history.get).toHaveLength(0);
+    expect(service.history.get).toHaveLength(2);
+
+    vi.stubEnv("FRONTEND_SERVICE_ROUTES", "projects,project-detail,listings,listing-detail");
+    const fromBackend = [await fetchDeveloper(ID), await getDeveloperContact(ID)];
+    expect(backend.history.get).toHaveLength(2);
+    expect(service.history.get).toHaveLength(2);
+    expect(fromService).toEqual(fromBackend);
+    expect(fromService[0]).toMatchObject({ name: "Oberoi Realty", place: "Mumbai, Maharashtra" });
+    expect(JSON.stringify(fromService)).not.toMatch(/account|XXXX/);
+  });
+
+  it("keeps a missing developer a 404, and a failure or an unexpected answer a 502", async () => {
+    service.onGet(SERVICE_PATH).replyOnce(404, { error: { code: "NOT_FOUND", message: "Developer not found." } });
+    await expect(fetchDeveloper(ID)).rejects.toMatchObject({ status: 404 });
+    service.onGet(SERVICE_PATH).replyOnce(500, {});
+    await expect(getDeveloperContact(ID)).rejects.toMatchObject({ status: 502 });
+    service.onGet(SERVICE_PATH).replyOnce(200, {});
+    await expect(fetchDeveloper(ID)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("gives old /developers/<id> links their permanent redirect", async () => {
+    service.onGet(SERVICE_PATH).reply(200, record);
+    const response = await proxy(new NextRequest(`https://rezide.test/developers/${ID}`));
+    expect(response.status).toBe(308);
+    expect(response.headers.get("location")).toBe(`https://rezide.test/developers/oberoi-realty-mumbai-${ID}`);
   });
 });

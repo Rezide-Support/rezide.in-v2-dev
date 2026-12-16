@@ -8,13 +8,13 @@ import { toProject, withProjectDetail, type BackendProjectDetail, type BackendPr
 import { cdnImage, toListingFilters, toProperty, type BackendListing } from "./property-mapper";
 
 /*
- * The rezide-frontend-service read API (projects and listings search and detail),
+ * The rezide-frontend-service read API (projects and listings search and detail, developer records),
  * used in place of the Rezide backend's endpoints when FRONTEND_SERVICE_URL is set. Its answers
  * are turned back into the backend's row shapes and run through this app's own mappers
  * (toProject, toProperty, withProjectDetail), so every card and page renders as before.
  *
  *   FRONTEND_SERVICE_URL=http://rezide-frontend-service:3075   (host only; paths carry the /v2/customers prefix)
- *   FRONTEND_SERVICE_ROUTES=projects,project-detail,listings,listing-detail   (default: all four)
+ *   FRONTEND_SERVICE_ROUTES=projects,project-detail,listings,listing-detail,developer-detail   (default: all five)
  *
  * Server side only in effect: FRONTEND_SERVICE_URL isn't a NEXT_PUBLIC_ variable, so in the
  * browser it is unset and every switch reads "off" (this module is reachable from shared modules
@@ -23,8 +23,8 @@ import { cdnImage, toListingFilters, toProperty, type BackendListing } from "./p
  * Contract: rezide-frontend-service/docs/API.md.
  */
 
-export type FrontendServiceRoute = "projects" | "project-detail" | "listings" | "listing-detail";
-const ALL_ROUTES: FrontendServiceRoute[] = ["projects", "project-detail", "listings", "listing-detail"];
+export type FrontendServiceRoute = "projects" | "project-detail" | "listings" | "listing-detail" | "developer-detail";
+const ALL_ROUTES: FrontendServiceRoute[] = ["projects", "project-detail", "listings", "listing-detail", "developer-detail"];
 
 const baseUrl = () => process.env.FRONTEND_SERVICE_URL?.trim().replace(/\/+$/, "") || "";
 
@@ -46,6 +46,8 @@ export const frontendService = axios.create({
 frontendService.interceptors.request.use((config) => ({ ...config, baseURL: baseUrl() }));
 frontendService.interceptors.response.use(undefined, (error: unknown) => {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  // No answer at all (not running, wrong address, timeout): say so in the server log, as callers only see a 502.
+  if (axios.isAxiosError(error) && !error.response && error.code !== "ERR_CANCELED") console.error(`The frontend service didn't answer at ${baseUrl()} (${error.code ?? error.message}). Is it running, and is FRONTEND_SERVICE_URL right?`);
   const message = (axios.isAxiosError(error) && (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message) || "Something went wrong. Please try again.";
   return Promise.reject(new ApiError(message, status === 404 ? 404 : status && status < 500 ? status : 502));
 });
@@ -603,11 +605,15 @@ export async function serviceListingDetail(id: string): Promise<Property> {
   return { ...toProperty(toListingDetailRecord(d)), ...realtorOf(d), enquiryReference: d.enquiryReference ?? undefined };
 }
 
-/** A realtor's page of listings from the service, in the shape of /api/brokers/listings (their profile's Sale / Rent tabs). */
-export async function serviceRealtorListings(brokerId: string, purpose: "sale" | "rent", page: number, perPage: number): Promise<Paginated<Property> & { sale: number; rent: number }> {
-  const { data } = await frontendService.get<ListingPage>("/v2/customers/listings", { params: { broker_id: brokerId, purpose, page, perPage } });
-  if (!Array.isArray(data?.data) || !data.meta || !data.counts) throw new ApiError("The listings service returned an invalid page.", 502);
-  const { sale, rent } = data.counts;
-  const total = purpose === "sale" ? sale : rent;
-  return { items: data.data.map(toServiceProperty), sale, rent, total, page, perPage, pageCount: Math.max(1, Math.ceil(total / perPage)) };
+/* ---------------- Developers ---------------- */
+
+/**
+ * A developer's record, in the shape of the backend's GET /repository/developer/{id} (the service keeps
+ * it key for key, with PAN and bank details masked), so callers read it as they read the backend's.
+ * Rejects with a 404 ApiError for an unknown developer, as the backend client does.
+ */
+export async function serviceDeveloper<T extends { general_information?: unknown }>(id: string): Promise<T> {
+  const { data } = await frontendService.get<T>(`/v2/customers/developer/${encodeURIComponent(id)}`);
+  if (!data?.general_information) throw new ApiError("The developers service returned an invalid developer.", 502);
+  return data;
 }

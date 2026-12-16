@@ -93,8 +93,7 @@ function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetai
         <div><dt>Spoken Language</dt><dd>{person.languages.join(", ") || NA}</dd></div>
         {/* As rezide.in: Address is always a "View" button (the realtor's or, failing that, the firm's address). */}
         <div><dt>Address</dt><dd><PersonAddressButton person={person} /></dd></div>
-        {/* Sub Regions and Localities always read "N/A", as on rezide.in's realtor page (the backend's values aren't shown there). */}
-        {[["Area of Specialization", person.specializations], ["Sub Regions", []], ["Localities", []], ["Projects", person.projects]].map(([label, values]) => <div key={String(label)} className="sm:col-span-3"><dt>{String(label)}</dt><dd>{(values as string[]).join(", ") || NA}</dd></div>)}
+        {[["Area of Specialization", person.specializations], ["Sub Regions", person.subRegions], ["Localities", person.localities], ["Projects", person.projects]].map(([label, values]) => <div key={String(label)} className="sm:col-span-3"><dt>{String(label)}</dt><dd>{(values as string[]).join(", ") || NA}</dd></div>)}
       </dl>
     </div>
     <aside className={cn("mx-auto flex w-full min-w-0 max-w-[400px] flex-col gap-3 lg:max-w-none", !popup && "max-sm:order-2 max-sm:mb-5")}>

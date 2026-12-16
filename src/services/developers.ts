@@ -3,6 +3,7 @@ import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { developerRecordSlug } from "@/lib/developer-url";
 import { ApiError, api } from "@/lib/api/client";
 import { sharedCache } from "@/lib/shared-cache";
+import { serviceDeveloper, usesFrontendService } from "./frontend-service";
 
 /*
  * A developer's contact details, shown after the "Contact Builder" form as rezide.in shows
@@ -32,11 +33,15 @@ type BackendDeveloperRecord = {
 const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
 const labelOf = (v: Label) => (v && typeof v === "object" ? text(v.label) || text(v.value) || text(v.name) : text(v));
 
+async function backendDeveloperContact(id: string): Promise<BackendDeveloperRecord> {
+  const { data } = await api.get<BackendDeveloperRecord & { data?: BackendDeveloperRecord }>(`/repository/developer/${encodeURIComponent(id)}`);
+  return data?.general_information ? data : (data?.data ?? {});
+}
+
 /** Server only: the developer's public contact details. */
 export async function getDeveloperContact(id: string): Promise<DeveloperContact> {
   if (!BACKEND_ID_PATTERN.test(id)) throw new ApiError("This developer doesn't exist.", 404);
-  const { data } = await api.get<BackendDeveloperRecord & { data?: BackendDeveloperRecord }>(`/repository/developer/${encodeURIComponent(id)}`);
-  const record = data?.general_information ? data : (data?.data ?? {});
+  const record = usesFrontendService("developer-detail") ? await serviceDeveloper<BackendDeveloperRecord>(id) : await backendDeveloperContact(id);
   const info = record.general_information ?? {};
   const office = record.contact_details?.address?.[0];
   return {
@@ -155,6 +160,7 @@ const DEVELOPER_PAGE_TTL_MS = 10 * 60_000;
 const developerPages = sharedCache("developerPages.v1", 1000);
 
 async function loadDeveloperPage(id: string): Promise<DeveloperPage | null> {
+  if (usesFrontendService("developer-detail")) return toDeveloperPage(await serviceDeveloper<BackendDeveloper>(id));
   const { data } = await api.get<BackendDeveloper | { data?: BackendDeveloper }>(`/repository/developer/${encodeURIComponent(id)}`);
   const record = data && "data" in data && data.data ? data.data : (data as BackendDeveloper);
   return toDeveloperPage(record);

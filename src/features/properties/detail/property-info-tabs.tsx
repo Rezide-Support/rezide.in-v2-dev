@@ -18,7 +18,7 @@ import { formatNumber } from "@/lib/format";
 import { projectPath } from "@/lib/project-url";
 import type { Project, Property, RoomDimension } from "@/types/models";
 import { BackendAmenityTile as AmenityTile } from "./amenity-list";
-import { DashList, UnderlinedField } from "./detail-ui";
+import { DashList, TAB_FOCUS, UnderlinedField } from "./detail-ui";
 import { roomArea } from "./format";
 import { propertyFields } from "./property-fields";
 import { ScrollIndicator } from "@/components/common/scroll-indicator";
@@ -128,7 +128,7 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
             <TabsTrigger
               key={value}
               value={value}
-              className={`h-9 min-w-[88px] flex-1 rounded-[6px] border-0 px-3 text-sm font-medium text-rez-graphite after:hidden data-[state=inactive]:hover:text-black data-active:bg-black data-active:font-semibold data-active:text-rez-full-white data-active:shadow-none data-active:hover:text-rez-full-white${hasConfigurationMenu ? " w-full gap-1" : ""}`}
+              className={`h-9 min-w-[88px] flex-1 rounded-[6px] border-0 px-3 text-sm font-medium text-rez-graphite after:hidden data-[state=inactive]:hover:text-black data-active:bg-black data-active:font-semibold data-active:text-rez-full-white data-active:shadow-none data-active:hover:text-rez-full-white ${TAB_FOCUS}${hasConfigurationMenu ? " w-full gap-1" : ""}`}
             >
               {label}
               {hasConfigurationMenu && <ChevronDown aria-hidden="true" className="size-3.5" />}
@@ -150,7 +150,7 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
                   <button
                     type="button"
                     aria-label={`${label} unit configuration`}
-                    className="absolute inset-0 z-10 w-full rounded-[6px] bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rez-mocaccino"
+                    className="absolute inset-0 z-10 w-full rounded-[6px] bg-transparent focus-visible:outline-none"
                   />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
@@ -218,19 +218,19 @@ export function PropertyInfoTabs({ property: p, project, configurations = [], va
 
       {(!p.projectHidden && !!project) && <InfoPanel stacked={stacked} value="project" title="Project information" className={panel}>
         {project ? (
-          <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <Link href={projectPath(project)} aria-label={`View ${project.name}`} className="relative block aspect-[16/10] overflow-hidden rounded-lg bg-rez-cloud focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:h-[350px] md:aspect-auto lg:h-[420px]">
+          <div className="flex flex-col gap-8 md:gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-4">
+              <Link href={projectPath(project)} aria-label={`View ${project.name}`} className="relative block aspect-[16/10] overflow-hidden bg-rez-cloud focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:h-[350px] md:aspect-auto md:rounded-lg lg:h-[420px]">
                 <Image src={project.images[0]} alt={project.name} fill sizes="(min-width: 768px) 30vw, 100vw" quality={70} className="object-cover" />
               </Link>
-              <div className="flex h-[350px] min-w-0 flex-col gap-4 bg-white p-4 lg:h-[420px]">
-                <h3 className="text-[max(12px,calc(15px*var(--property-type-scale,1)))] font-semibold tracking-[0.02em] uppercase">{project.name} – key features</h3>
-                <div role="region" aria-label={`${project.name} description`} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto pr-3 outline-none [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-rez-mocaccino">
+              <div className="flex min-w-0 flex-col gap-5 bg-white px-3 pt-6 pb-3 md:h-[350px] md:gap-4 md:p-4 lg:h-[420px]">
+                <h3 className="text-sm font-semibold uppercase md:text-[max(12px,calc(15px*var(--property-type-scale,1)))] md:tracking-[0.02em]">{project.name} – key features</h3>
+                <div role="region" aria-label={`${project.name} description`} tabIndex={0} className="min-h-0 outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino md:flex-1 md:overflow-y-auto md:pr-3 md:[scrollbar-color:#e1e1e6_transparent] md:[scrollbar-width:thin]">
                   <DashList items={project.highlights?.length ? project.highlights : project.description?.trim() ? [project.description] : [project.configurations, project.possessionLabel]} />
                 </div>
               </div>
             </div>
-            <dl className="grid grid-cols-3 gap-4 sm:gap-11">
+            <dl className="grid grid-cols-3 gap-3 max-md:items-end max-md:[&_dt]:text-[0.6875rem] max-md:[&_dt]:tracking-normal max-md:[&_dd]:font-normal sm:gap-11">
               <UnderlinedField label="No. of towers" value={project.listingStatistics ? project.listingStatistics.towers ?? "-" : project.towers} upper />
               <UnderlinedField label="Total units" value={project.listingStatistics ? project.listingStatistics.units == null ? "-" : formatNumber(project.listingStatistics.units) : formatNumber(project.units)} upper />
               <UnderlinedField label="Total area" value={project.listingStatistics ? project.listingStatistics.area == null ? "-" : `${formatAreaNumber(project.listingStatistics.area)} ${project.listingStatistics.areaUnit || ""}`.trim() : `${project.acres} acres`} upper />

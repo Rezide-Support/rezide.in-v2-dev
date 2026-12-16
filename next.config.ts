@@ -2,6 +2,15 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
+/** Origin of the spatial-search API from env (e.g. http://localhost:3001); allowed in dev CSP only. */
+const spatialOrigin = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SPATIAL_API_URL ?? "").origin;
+  } catch {
+    return "";
+  }
+})();
+
 /**
  * Content-Security-Policy. Allows exactly the origins the app loads:
  * images from Unsplash, the Rezide CDN/backend, Google Maps and OpenStreetMap tiles; API
@@ -18,12 +27,12 @@ const csp = [
   `object-src 'none'`,
   `frame-ancestors 'none'`,
   `form-action 'self'`,
-  `img-src 'self' data: blob: https://images.unsplash.com https://cdn.rezide.in https://api.rezide.in https://tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://cdnjs.cloudflare.com${isDev ? " https://*.devtunnels.ms" : ""}`,
+  `img-src 'self' data: blob: https://images.unsplash.com https://cdn.rezide.in https://api.rezide.in https://tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://cdnjs.cloudflare.com${isDev ? " https://*.devtunnels.ms http://localhost:*" : ""}`,
   `font-src 'self' data: https://fonts.gstatic.com`,
   `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
   `script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com${isDev ? " 'unsafe-eval'" : ""}`,
   // TEMPORARY (dev only): `https://*.devtunnels.ms` lets local testing use a backend dev tunnel. Remove after testing.
-  `connect-src 'self' https://api.rezide.in https://si.rezide.in https://*.googleapis.com https://*.gstatic.com https://*.google.com${isDev ? " ws: wss: https://*.devtunnels.ms" : ""}`,
+  `connect-src 'self' https://api.rezide.in https://si.rezide.in https://*.googleapis.com https://*.gstatic.com https://*.google.com${isDev ? ` ws: wss: https://*.devtunnels.ms${spatialOrigin ? ` ${spatialOrigin}` : ""}` : ""}`,
   `worker-src 'self' blob:`,
   `media-src 'self' https://cdn.rezide.in https://api.rezide.in`,
   // Preserve developer-hosted HTTPS tours as well as Google Maps and video embeds.
@@ -105,6 +114,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.rezide.in", pathname: "/images/**" },
       // TEMPORARY (dev only): uploads served through a backend dev tunnel. Remove after testing.
       ...(isDev ? [{ protocol: "https" as const, hostname: "*.devtunnels.ms", pathname: "/v1/admin/file/upload/**" }] : []),
+      // Dev only: uploads from a backend run locally (API_SERVER_BASE_URL=http://localhost:4000/v1/admin).
+      ...(isDev ? [{ protocol: "http" as const, hostname: "localhost", pathname: "/v1/admin/file/upload/**" }] : []),
     ],
     qualities: [70, 75],
     // Some networks (NAT64) resolve cdn.rezide.in to an address Next treats as private, and every photo answers 400.

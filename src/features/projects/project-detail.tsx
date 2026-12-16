@@ -47,6 +47,11 @@ function PhotoVideoIcon({ className, ...props }: SVGProps<SVGSVGElement>) {
 
 const SQUARE = "size-8 rounded-[8px] border border-gray-200 bg-white p-2 text-[#242424] hover:bg-gray-50 [&_svg]:size-4";
 const RAIL_ARROWS = "[&>button:first-child]:left-0 [&>button:last-child]:right-0";
+/**
+ * Similar / Nearby rails, as on rezide.in: from md up, 32px arrows sit outside the card in a
+ * 48px margin (16px from it), and an arrow that can't be used fades to 50% instead of hiding.
+ */
+const OUTSIDE_ARROWS = cn(RAIL_ARROWS, "md:px-12 max-md:[&>button]:hidden [&>button]:size-8 [&>button:disabled]:opacity-50");
 
 /**
  * Phones only, as rezide.in's project page: grey status chips (status, possession, RERA on tap),
@@ -288,7 +293,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           {similar.length > 0 && (
             <section aria-labelledby="similar-heading" className="flex flex-col gap-5 py-10">
               <SectionHeading id="similar-heading">Similar projects</SectionHeading>
-              <Rail label="Similar projects" className={RAIL_ARROWS}>
+              <Rail label="Similar projects" className={OUTSIDE_ARROWS}>
                 {similar.map((s) => (
                   <ProjectWideCard key={s.id} project={s} similar />
                 ))}
@@ -299,7 +304,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           {nearby.length > 0 && (
             <section aria-labelledby="nearby-heading" className="flex flex-col py-10">
               <SectionHeading id="nearby-heading" className="mb-2 lg:my-10">Nearby projects</SectionHeading>
-              <Rail label="Nearby projects" className={RAIL_ARROWS}>
+              <Rail label="Nearby projects" className={OUTSIDE_ARROWS}>
                 {nearby.map((s) => (
                   <ProjectWideCard key={s.id} project={s} nearby />
                 ))}

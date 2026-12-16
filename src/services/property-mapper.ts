@@ -16,6 +16,7 @@ import type {
 } from "@/types/models";
 import { cityLabel, toBackendCity } from "./locations";
 import { RENT_BHK_IDS, SALE_BHK_IDS } from "@/features/search/sale-filter-options";
+import { queryTerms } from "@/features/search/query-terms";
 
 /*
  * Translates between the UI's listing model and the Rezide backend's
@@ -525,8 +526,8 @@ export function toListingFilters(c: PropertySearchCriteria, projectNames: string
     property_purpose: [c.intent === "rent" ? "rent" : "sale"],
     // Without a type the backend answers homes.
     listing_type: c.category === "homes" ? undefined : [LISTING_TYPES[c.category]],
-    // Text and localities match project names and places; several values match any of them.
-    project_names_localities: list([c.q.trim(), ...c.localities, ...projectNames].filter(Boolean)),
+    // Search terms and localities match project names and places; several values match any of them.
+    project_names_localities: list([...queryTerms(c.q), ...c.localities, ...projectNames].filter(Boolean)),
     // The backend filters unit type (Apartment, Duplex…) by project_type.
     project_type: list(c.unitTypes.map((u) => UNIT_TYPE_NAMES[u] ?? u)),
     bhk: list(c.bhk.flatMap((b) => (c.intent === "rent" ? RENT_BHK_IDS : BHK_IDS)[b] ?? [])),

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { RealtorProfilePopup } from "./person-profile";
+import { LivePersonProfile, RealtorProfilePopup } from "./person-profile";
 import { api } from "@/lib/api/client";
 
 vi.mock("next/navigation", () => ({
@@ -63,5 +63,32 @@ describe("the realtor popup on a listing card", () => {
     await waitFor(() => expect(listingCalls()).toHaveLength(1));
     const init = listingCalls()[0]![1] as RequestInit | undefined;
     expect(init?.signal).toBeUndefined();
+  });
+});
+
+describe("the realtor's profile page", () => {
+  let fetch: MockInstance<typeof globalThis.fetch>;
+  afterEach(() => fetch.mockRestore());
+
+  const show = async (details: object) => {
+    fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => json(String(url).includes("/person?") ? { ...person, ...details } : page));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <LivePersonProfile lookupId={ID} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Sub Regions");
+  };
+  const value = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+
+  it("lists the realtor's sub regions and localities", async () => {
+    await show({ subRegions: ["Andheri West", "Bandra East"], localities: ["Bandra Fort", "Khar Danda"] });
+    expect(value("Sub Regions")).toBe("Andheri West, Bandra East");
+    expect(value("Localities")).toBe("Bandra Fort, Khar Danda");
+  });
+
+  it("reads N/A for what the realtor hasn't filled in", async () => {
+    await show({});
+    for (const label of ["Area of Specialization", "Sub Regions", "Localities", "Projects"]) expect(value(label)).toBe("N/A");
   });
 });

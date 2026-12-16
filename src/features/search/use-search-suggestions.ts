@@ -10,6 +10,21 @@ import { fetchSearchSuggestions, toSuggestion } from "@/services/locations";
 const MAX_SUGGESTIONS = 8;
 
 /**
+ * Suggestions through this site's /api/search proxy. Shared by the typeahead and by code that
+ * needs the same list on submit (the Location view's area lookup), so both read one cache entry.
+ */
+export const proxySuggestionsQuery = (query: string, city: string, scope: SuggestionScope) => ({
+  queryKey: ["locations", "proxy-suggestions", query, city, scope] as const,
+  staleTime: 5 * 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<SearchSuggestion[]> => {
+    const response = await fetch(`/api/search?${new URLSearchParams({ q: query, city, scope })}`, { signal });
+    if (!response.ok) throw new Error("Couldn't load search suggestions.");
+    const json: { result: Parameters<typeof toSuggestion>[0][] } = await response.json();
+    return json.result.map(toSuggestion);
+  },
+});
+
+/**
  * Typeahead suggestions for a search box, as rezide.in's search bars show them:
  * waits for a pause in typing, skips an empty box, and keeps only the kinds the
  * box can search (e.g. no realtors in a property search). `scope: "developer"` is
@@ -21,16 +36,11 @@ export function useSearchSuggestions(
 ) {
   const query = useDebouncedValue(input.trim(), 300);
   const defaults = locationQueries.suggestions(query, city, scope);
+  const proxied = proxySuggestionsQuery(query, city, scope);
   const { data, isFetching, isError, refetch } = useQuery<SearchSuggestion[]>({
-    queryKey: proxy ? ["locations", "proxy-suggestions", query, city, scope] : defaults.queryKey,
+    queryKey: proxy ? proxied.queryKey : defaults.queryKey,
     staleTime: 5 * 60_000,
-    queryFn: async ({ signal }) => {
-      if (!proxy) return fetchSearchSuggestions(query, { city, scope });
-      const response = await fetch(`/api/search?${new URLSearchParams({ q: query, city, scope })}`, { signal });
-      if (!response.ok) throw new Error("Couldn't load search suggestions.");
-      const json: { result: Parameters<typeof toSuggestion>[0][] } = await response.json();
-      return json.result.map(toSuggestion);
-    },
+    queryFn: proxy ? proxied.queryFn : () => fetchSearchSuggestions(query, { city, scope }),
     enabled: query !== "",
     // Keep the last list on screen while the next one loads, so it doesn't flicker per keystroke.
     placeholderData: keepPreviousData,

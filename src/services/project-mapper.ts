@@ -6,6 +6,7 @@ import { projectRowSlug } from "@/lib/project-url";
 import type { DeveloperProfile, Project, ProjectConfiguration, ProjectRera, ProjectSearchCriteria, ProjectSortKey, ProjectStatus } from "@/types/models";
 import { cityLabel, toBackendCity } from "./locations";
 import { cdnImage, PLACEHOLDER_IMAGE } from "./property-mapper";
+import { queryTerms } from "@/features/search/query-terms";
 import { array, record, text } from "@/features/realtors/directory-model";
 
 /*
@@ -388,7 +389,8 @@ export function toProjectFilters(c: ProjectSearchCriteria) {
     page: c.page,
     pageSize: c.perPage,
     city: [toBackendCity(c.city)],
-    project_names_localities_subRegions: c.q.trim() ? [c.q.trim()] : [],
+    // One or more search terms; the backend matches any of them.
+    project_names_localities_subRegions: queryTerms(c.q),
     subRegions: c.localities,
     // A home Location card's locality matches the backend's locality field, not sub_region
     // (count-mismatch report F3): sending it as subRegions found "No projects".

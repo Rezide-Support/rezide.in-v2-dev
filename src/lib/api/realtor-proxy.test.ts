@@ -28,6 +28,28 @@ describe("realtor person lookups (incident review FE-8)", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the names of the realtor's sub regions and localities", async () => {
+    const place = (label: string) => ({ _id: label, value: label, label });
+    fetch.mockImplementation(async () => json({ role: "manager", firm_id: "f1", general_information: { firm_name: "AssetPro", specialization: [] },
+      manager: { _id: ID, fname: "Gautam", lname: "Rao", Specialization: "", Sub_regions: [place("Andheri West"), place("Bandra East")], localities: [place("Bandra Fort")], projects: [] } }));
+    expect(await (await ask()).json()).toMatchObject({ subRegions: ["Andheri West", "Bandra East"], localities: ["Bandra Fort"], projects: [], specializations: [] });
+  });
+
+  it("shows the realtor's own specializations, else their firm's, as the directory card does", async () => {
+    const firm = { firm_name: "Creative Realtors", specialization: [{ _id: "s1", value: "v1", label: "Residential Lease" }, { _id: "s2", value: "v2", label: "Residential Outright" }] };
+    const specializationsOf = async (details: object, info: object = firm) => {
+      resetPersonCache();
+      resetUpstreamCache();
+      fetch.mockImplementation(async () => json({ firm_id: "f1", general_information: info, manager: { _id: ID, fname: "Naresh", ...details } }));
+      return (await (await ask()).json()).specializations;
+    };
+    expect(await specializationsOf({ Specialization: "" })).toEqual(["Residential Lease", "Residential Outright"]);
+    expect(await specializationsOf({ specialization: [] })).toEqual(["Residential Lease", "Residential Outright"]);
+    expect(await specializationsOf({ specialization: [{ label: "Bank Auctions" }] })).toEqual(["Bank Auctions"]);
+    expect(await specializationsOf({ Specialization: "Land" })).toEqual(["Land"]);
+    expect(await specializationsOf({ Specialization: "" }, { firm_name: "AssetPro", specialization: [] })).toEqual([]);
+  });
+
   it("shares one backend call between lookups that arrive together", async () => {
     fetch.mockImplementation(async () => json(broker));
     const responses = await Promise.all([ask(), ask(), ask()]);
@@ -56,15 +78,6 @@ describe("a realtor's listings (/api/brokers/listings?broker_id)", () => {
   const SERVICE = "http://frontend-service.test";
   const BROKER = "67f0e8445817e6ef8d80f824";
   const listings = (qs: string) => firmListingsRoute(new Request(`http://localhost/api/brokers/listings?${qs}`));
-  const card = {
-    id: "6b11120cd14272239401e07c", listingCode: "3EUOXPAC", title: "MIO SOLACE - 1101, Mio Solace", category: "home", purpose: "sale", unitType: "Apartment",
-    price: { amount: 73500000, hidden: false, ratePerSqft: 63417, deposit: null }, area: { value: 1159, type: "Total Usable Area" }, bhk: "3 BHK",
-    bathrooms: 3, balconies: 3, parkings: 2, furnishing: "Semi Furnished", facing: "E", images: [{ label: null, key: "img1" }], photoSource: "listing",
-    media: { photo: true, video: true, vrTour: false }, availability: { status: "Available", availableFrom: null },
-    location: { city: "Mumbai", locality: "Khar West", localityName: "Pali Hill", label: null, coordinates: null }, project: null, projectName: "Mio Solace",
-    realtor: { brokerId: BROKER, firmId: "67f0e8445817e6ef8d80f822", firmName: "AssetPro", name: "Gautam Rao", firstName: "Gautam", photoKey: "logo1", since: "1994", languages: ["Hindi"], maskedPhone: "+9198210XXXXX" },
-    listedAt: null, updatedAt: null,
-  };
   let service: InstanceType<typeof MockAdapter>;
   let fetch: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -78,27 +91,16 @@ describe("a realtor's listings (/api/brokers/listings?broker_id)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("come from the frontend service when it serves listings, with each card's realtor", async () => {
+  it("come from the backend, as a firm's do, even when the frontend service serves listings", async () => {
     vi.stubEnv("FRONTEND_SERVICE_URL", SERVICE);
-    service.onGet(`${SERVICE}/v2/customers/listings`).reply((config) => {
-      expect(config.params).toEqual({ broker_id: BROKER, purpose: "rent", page: 2, perPage: 9 });
-      return [200, { data: [{ ...card, purpose: "rent" }], meta: { page: 2, perPage: 9, total: 35, pageCount: 4 }, counts: { sale: 224, rent: 35 } }];
-    });
+    fetch.mockImplementation(async () => json({ data: [], result_sale: 219, result_rent: 37 }));
     const res = await listings(`broker_id=${BROKER}&purpose=rent&page=2`);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toMatchObject({ sale: 224, rent: 35, total: 35, page: 2, perPage: 9, pageCount: 4 });
-    expect(body.items[0]).toMatchObject({ id: card.id, intent: "rent", realtorId: BROKER, realtorFirm: "AssetPro", realtorProfile: { name: "Gautam Rao", since: "1994", languages: ["Hindi"], maskedPhone: "+9198210XXXXX" } });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("a firm's listings, and everything without the service, still come from the backend", async () => {
-    fetch.mockImplementation(async () => json({ data: [], result_sale: 0, result_rent: 0 }));
-    vi.stubEnv("FRONTEND_SERVICE_URL", SERVICE);
+    expect(await res.json()).toMatchObject({ sale: 219, rent: 37, total: 37, page: 2, perPage: 9, pageCount: 5 });
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain(`/v1/admin/inventory/Listing/mobile/all?broker_id=${BROKER}`);
+    expect(JSON.parse(String(init.body))).toEqual({ page: 2, pageSize: 9, property_purpose: "rent" });
     expect((await listings("firm_id=67f0e8445817e6ef8d80f822&purpose=sale")).status).toBe(200);
-    vi.stubEnv("FRONTEND_SERVICE_URL", "");
-    expect((await listings(`broker_id=${BROKER}&purpose=sale`)).status).toBe(200);
-    expect(fetch).toHaveBeenCalledTimes(2);
     expect(service.history.get).toHaveLength(0);
   });
 });

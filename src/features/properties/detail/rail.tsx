@@ -34,17 +34,19 @@ export function Rail({ label, children, itemClassName, mobileStack = false, clas
 
   /**
    * Glides a page of cards, landing on a card's edge: Next brings the first card that isn't
-   * fully shown to the start; Previous goes back a viewport to the first card that fits.
+   * fully shown to the start; Previous goes back to the first card from which every card
+   * before the current one fits in a viewport (the gap after the last of them is off-screen).
    */
   const page = (dir: 1 | -1) => {
     const el = track.current;
     if (!el) return;
     const starts = Array.from(el.children, (c) => (c as HTMLElement).offsetLeft);
     const at = el.scrollLeft;
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
     const left =
       dir === 1
         ? (Array.from(el.children as HTMLCollectionOf<HTMLElement>).find((c) => c.offsetLeft + c.offsetWidth > at + el.clientWidth + 1)?.offsetLeft ?? at + el.clientWidth)
-        : (starts.find((s) => s >= at - el.clientWidth - 1) ?? 0);
+        : (starts.find((s) => s >= at - el.clientWidth - gap - 1) ?? 0);
     stop.current();
     stop.current = glideScroll(el, left);
   };

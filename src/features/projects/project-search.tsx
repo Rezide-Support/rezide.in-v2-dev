@@ -1,11 +1,13 @@
 "use client";
 
-import { Funnel } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Icon } from "@/components/brand/icon";
 import { RemovableChip } from "@/components/common/chip";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
+import { joinQueryTerms, queryTerms } from "@/features/search/query-terms";
+import { MatchingTerms, SearchTermChips } from "@/features/search/search-term-chips";
+import { addSearchTerm } from "@/features/search/search-terms";
 import { MultiSelectDialog, type OptionGroup } from "@/components/common/multi-select-dialog";
 import { Pagination } from "@/components/common/pagination";
 import { Button } from "@/components/ui/button";
@@ -79,12 +81,15 @@ export function ProjectSearch() {
   // What's being typed. An applied search shows as its chip below, so the box starts empty and
   // empties again once a search is applied.
   const [q, setQ] = useState("");
+  // The applied search terms, one chip each. Each search adds a term, as many as the user likes;
+  // an empty box or a term already applied (any letter case) sends nothing.
+  const terms = queryTerms(criteria.q);
   const search = (text: string) => {
-    const next = text.trim();
+    const { terms: next, status } = addSearchTerm(terms, text);
     setQ("");
-    // An empty box keeps the applied search (its chip's × or "Clear all" removes it), and the same text sends nothing.
-    if (next && next !== criteria.q) update({ q: next });
+    if (status === "added") update({ q: joinQueryTerms(next) });
   };
+  const removeTerm = (term: string) => update({ q: joinQueryTerms(terms.filter((t) => t !== term)) });
   const inputId = useId();
 
   const openDrawer = () => setDrawerOpen(true);
@@ -103,6 +108,7 @@ export function ProjectSearch() {
   const chips = keys.flatMap((k) => valuesOf(criteria, k).map((v) => ({ k, v })));
   // The Filters drawer's choices (project type, unit type, BHK, area, video / VR).
   const moreChips = drawerChips(criteria);
+  const hasActiveSearch = chips.length > 0 || moreChips.length > 0 || Boolean(criteria.q);
   const drawerCount = countDrawerFilters(criteria);
   const clearAll = () => update({ q: "", status: [], budget: [], localities: [], localityNames: [], views: [], years: [], ...RESET_DRAWER });
 
@@ -193,35 +199,13 @@ export function ProjectSearch() {
             </span>
           )}
         </button>
-        {/* Phones: rezide.in's funnel button picks the sort order (the sort select below is hidden there),
-            opening the same branded list as the desktop "Sort by". */}
-        <SearchSelect
-          icon={<Funnel className="size-[18px]" aria-hidden />}
-          value={criteria.sort}
-          onValueChange={(value) => update({ sort: value as ProjectSortKey })}
-          aria-label="Sort projects"
-          className="size-10 shrink-0 rounded-md border border-rez-smoke bg-white hover:border-black focus-visible:border-black data-[state=open]:border-rez-mocaccino sm:hidden"
-        >
-          {PROJECT_SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </SearchSelect>
         </div>
 
         {/* Phones: rezide.in's "Active Search:" line, its chips in one scrolling row. */}
-        <div className="flex items-center gap-2 sm:hidden">
-          <span className="shrink-0 text-xs font-medium">Active Search:</span>
-          {!(chips.length > 0 || moreChips.length > 0 || criteria.q) && <span className="text-xs text-rez-graphite">None</span>}
-        </div>
-        {(chips.length > 0 || moreChips.length > 0 || criteria.q) && (
-          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] max-sm:-mt-2 [&>*]:shrink-0">
-            {criteria.q && (
-              <RemovableChip size="sm" className={CHIP} label={`“${criteria.q}”`} onRemove={() => update({ q: "" })}>
-                “{criteria.q}”
-              </RemovableChip>
-            )}
+        {hasActiveSearch && (
+          <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto px-1 pt-1 pb-2 whitespace-nowrap [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin] [&>*]:shrink-0">
+            <span className="shrink-0 text-xs font-medium sm:hidden">Active Search:</span>
+            <SearchTermChips terms={terms} onRemove={removeTerm} className={CHIP} />
             {chips.map(({ k, v }) => (
               <RemovableChip
                 size="sm"
@@ -244,9 +228,8 @@ export function ProjectSearch() {
           </div>
         )}
 
-        {/* rezide.in leaves the count, per-page and sort bar off phones (sort is the funnel above). */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rez-smoke pt-2 max-sm:hidden short:pt-1.5">
-          <p className="text-[clamp(14px,0.86vw,15px)] text-rez-graphite" aria-live="polite">
+        <div className="flex min-w-0 flex-col gap-3 border-t border-rez-smoke pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:pt-2 short:sm:pt-1.5">
+          <p className="text-sm text-rez-graphite sm:text-[clamp(14px,0.86vw,15px)]" aria-live="polite">
             {data ? (
               data.total ? (
                 <>
@@ -263,10 +246,10 @@ export function ProjectSearch() {
               "Loading projects…"
             )}
           </p>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2.5 text-[clamp(14px,0.86vw,15px)] font-medium text-rez-graphite">
+          <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+            <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-[clamp(14px,0.86vw,15px)]">
               Per page
-              <SearchSelect size="sm" className="text-[clamp(14px,0.86vw,15px)] short:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
+              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20 sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
                 {PER_PAGE_OPTIONS.map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -274,9 +257,9 @@ export function ProjectSearch() {
                 ))}
               </SearchSelect>
             </label>
-            <label className="flex items-center gap-2.5 text-[clamp(14px,0.86vw,15px)] font-medium text-rez-graphite">
+            <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-[clamp(14px,0.86vw,15px)]">
               Sort by
-              <SearchSelect size="sm" className="text-[clamp(14px,0.86vw,15px)] short:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
+              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-2 px-3 max-sm:min-h-10 max-sm:data-[size=default]:h-auto max-sm:*:data-[slot=select-value]:line-clamp-none max-sm:*:data-[slot=select-value]:whitespace-normal sm:w-auto sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
                 {PROJECT_SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -307,7 +290,12 @@ export function ProjectSearch() {
                 ) : null
               }
             >
-              {chips.length || moreChips.length || criteria.q
+              {terms.length ? (
+                <>
+                  We searched projects in <b className="text-black">{criteria.city}</b>
+                  <MatchingTerms terms={terms} />. Try a different search, or remove some filters.
+                </>
+              ) : chips.length || moreChips.length
                 ? "Try a different search, or remove some filters."
                 : `No projects are listed in ${criteria.city} yet.`}
             </EmptyState>

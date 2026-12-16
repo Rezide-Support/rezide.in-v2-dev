@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { ProjectSearchInput } from "@/features/projects/project-search-input";
 import { CATEGORIES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import type { SearchSuggestion } from "@/services/locations";
 
 /** The property directory's existing header and search UI, shared by its API-backed tabs. */
 export function DirectoryToolbar({ city, intent, category, view, search, setSearch, searchFor, filterCount, openFilters, changeView, changeIntent, changeCategory }: {
   city: string; intent: string; category: string; view: "proj" | "loc"; search: string;
-  setSearch: (value: string) => void; searchFor: (value: string) => void; filterCount: number;
+  setSearch: (value: string) => void; searchFor: (value: string, suggestion?: SearchSuggestion) => void; filterCount: number;
   openFilters: () => void; changeView: (value: string) => void; changeIntent: (value: string) => void; changeCategory: (value: string) => void;
 }) {
   const inputId = useId();
@@ -36,7 +37,7 @@ export function DirectoryToolbar({ city, intent, category, view, search, setSear
         <Icon name="search" size={18} className="ml-3 shrink-0 text-rez-graphite sm:ml-1" />
         <label htmlFor={inputId} className="sr-only">Search project, developer or locality</label>
         <ProjectSearchInput id={inputId} value={search} onChange={setSearch} onPick={searchFor} city={city} scope="all" minimumLength={3} proxySuggestions className="h-10 w-full min-w-0 bg-transparent px-2.5 text-sm outline-none placeholder:text-[#767a88] sm:h-[clamp(40px,2.75vw,48px)] short:h-9 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] [&::-webkit-search-cancel-button]:hidden" />
-        {search ? <button type="button" aria-label="Clear search" className="mr-1 flex size-9 items-center justify-center rounded-full text-rez-graphite hover:bg-rez-cloud hover:text-black" onClick={() => { setSearch(""); searchFor(""); }}><Icon name="x" size={14} /></button> : null}
+        {search ? <button type="button" aria-label="Clear search" className="mr-1 flex size-9 items-center justify-center rounded-full text-rez-graphite hover:bg-rez-cloud hover:text-black" onClick={() => setSearch("")}><Icon name="x" size={14} /></button> : null}
         <Button type="submit" size="lg" className="h-[clamp(40px,2.75vw,48px)] short:h-9 px-[clamp(18px,1.37vw,24px)] text-[clamp(15px,0.92vw,16px)] max-sm:hidden"><Icon name="search" size={20} /> Search</Button>
       </form>
       <button type="button" aria-haspopup="dialog" aria-label={filterCount ? `Filters, ${filterCount} applied` : "Filters"} onClick={openFilters} className={cn("relative flex size-10 shrink-0 items-center justify-center rounded-md border bg-white hover:border-black sm:size-[clamp(52px,3.55vw,62px)] short:size-12 sm:rounded-full sm:shadow-rez-sm", filterCount ? "border-black" : "border-rez-smoke")}>

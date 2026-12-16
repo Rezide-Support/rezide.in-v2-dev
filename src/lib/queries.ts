@@ -16,6 +16,7 @@ import {
 } from "@/services/catalog";
 import { offerRow, visitRow } from "@/features/account/presenters";
 import type { MapArea } from "@/features/search/match";
+import type { BoundaryFilter } from "@/services/map-search";
 import { fetchOffers, fetchOwnerListings, fetchVisits } from "@/services/account";
 import { fetchActivity, fetchShortlistIds, fetchViewedIds, type ActivityUser } from "@/services/activity";
 import { fetchUser } from "@/services/auth";
@@ -149,10 +150,11 @@ export const propertyQueries = {
    * The map view's list: the listings in that part of the map, MAP_PAGE_SIZE at a time,
    * the next batch loading as the list scrolls (no page numbers). Paging isn't in the key.
    */
-  mapList: (c: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number) =>
+  /** The map view's list: what's in view, within the map's active boundary (city or drawn area) if any. */
+  mapList: (c: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}) =>
     infiniteQueryOptions({
-      queryKey: ["properties", "map-list", { ...c, view: undefined, page: undefined, perPage: undefined }, area, focus ?? null, focus ? "all-cluster-members" : "visible-pins", mapZoom ?? null] as const,
-      queryFn: ({ pageParam }) => fetchProperties({ ...c, page: pageParam, perPage: MAP_PAGE_SIZE }, area, focus, mapZoom),
+      queryKey: ["properties", "map-list", { ...c, view: undefined, page: undefined, perPage: undefined }, area, focus ?? null, focus ? "all-cluster-members" : "visible-pins", mapZoom ?? null, boundary.cityBoundary ?? null, boundary.polygon ?? null] as const,
+      queryFn: ({ pageParam }) => fetchProperties({ ...c, page: pageParam, perPage: MAP_PAGE_SIZE }, area, focus, mapZoom, boundary),
       initialPageParam: 1,
       getNextPageParam: (last) => (last.page < last.pageCount ? last.page + 1 : undefined),
       staleTime: CATALOG_STALE,

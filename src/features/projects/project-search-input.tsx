@@ -46,8 +46,8 @@ export function ProjectSearchInput({
   id: string;
   value: string;
   onChange: (value: string) => void;
-  /** A suggestion was picked: search for it. */
-  onPick: (name: string) => void;
+  /** A suggestion was picked: search for it. `suggestion` says what it is (e.g. an area and its id). */
+  onPick: (name: string, suggestion?: SearchSuggestion) => void;
   city: string;
   className?: string;
   scope?: SuggestionScope;
@@ -66,7 +66,7 @@ export function ProjectSearchInput({
     onChange(s.name);
     setOpen(false);
     setActive(-1);
-    onPick(s.name);
+    onPick(s.name, s);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") return setOpen(false);

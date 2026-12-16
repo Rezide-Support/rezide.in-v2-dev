@@ -10,6 +10,7 @@ import type {
   RealtorSearchCriteria,
 } from "@/types/models";
 import type { PropertyArrayFilter } from "./criteria";
+import { queryTerms } from "./query-terms";
 import {
   RENT_AVAILABILITY_OPTIONS,
   SALE_AVAILABILITY_OPTIONS,
@@ -31,6 +32,12 @@ export function matchesText(query: string, fields: (string | undefined)[]): bool
   if (tokens.length === 0) return true;
   const haystack = fields.filter(Boolean).map((f) => norm(f as string));
   return tokens.every((t) => haystack.some((h) => h.includes(t)));
+}
+
+/** A listing search's comma-separated terms (./query-terms): true when any term matches, or there are none. */
+export function matchesAnyTerm(query: string, fields: (string | undefined)[]): boolean {
+  const terms = queryTerms(query);
+  return terms.length === 0 || terms.some((term) => matchesText(term, fields));
 }
 
 /** Matches "3 BHK" (or "2.5 BHK") exactly and "5+ BHK" as five or more. */
@@ -75,7 +82,7 @@ export function matchesProperty(p: Property, c: PropertySearchCriteria): boolean
   if (norm(p.city) !== norm(c.city)) return false;
   if (p.intent !== c.intent) return false;
   if (p.category !== c.category) return false;
-  if (!matchesText(c.q, [p.title, p.locality, p.projectName, p.unitType, p.city])) return false;
+  if (!matchesAnyTerm(c.q, [p.title, p.locality, p.projectName, p.unitType, p.city])) return false;
   if (!inLocalities(p, c.localities)) return false;
   const unitTypes = c.unitTypes.map((value) =>
     value === "Independent Houses" ? "Independent House" :
@@ -250,7 +257,7 @@ export const budgetTierOf = (price: number) =>
 
 export function matchesProject(p: Project, c: ProjectSearchCriteria): boolean {
   if (norm(p.city) !== norm(c.city)) return false;
-  if (!matchesText(c.q, [p.name, p.developer, p.locality])) return false;
+  if (!matchesAnyTerm(c.q, [p.name, p.developer, p.locality])) return false;
   if (c.status.length > 0 && !c.status.includes(p.status)) return false;
   if (!inList(p.locality, c.localities)) return false;
   if (c.budget.length > 0 && !c.budget.includes(budgetTierOf(p.priceFrom))) return false;

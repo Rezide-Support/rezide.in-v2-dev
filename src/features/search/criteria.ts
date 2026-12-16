@@ -17,6 +17,7 @@ import {
   SALE_FURNISHING_OPTIONS,
   RENT_BHK_URL_IDS,
 } from "./sale-filter-options";
+import { joinQueryTerms, queryTerms } from "./query-terms";
 
 /**
  * Search criteria live in the URL so results are shareable and survive reloads.
@@ -140,8 +141,6 @@ const optionalAmount = (v: string | null) => {
  * backend's searches, so a hand-made URL could ask for a huge regex or a page millions deep. Real
  * URLs stay well inside these; anything over is trimmed, never refused, so the page still opens.
  */
-/** Search text, in characters (real searches are a locality or project name). */
-const MAX_TEXT = 100;
 /** Values per filter list (the filter drawer offers at most 40 localities). */
 const MAX_LIST = 50;
 /** Characters per filter value (longer than any real option or locality name). */
@@ -201,7 +200,8 @@ export function parsePropertyCriteria(params: ParamsLike): PropertySearchCriteri
     city: cityOf(params.get("city")),
     intent,
     category: isCategory(params.get("type")) ? (params.get("type") as PropertyCategory) : "homes",
-    q: text(params.get("q") ?? params.get("searchQuery"), MAX_TEXT),
+    // One or more comma-separated search terms (./query-terms).
+    q: joinQueryTerms(queryTerms(params.get("q") ?? params.get("searchQuery"))),
     budgetMin: optionalAmount(params.get("minBudget") ?? params.get("min")),
     budgetMax: optionalAmount(params.get("maxBudget") ?? params.get("max")),
     areaMin: optionalAmount(params.get("minArea") ?? params.get("areaMin")),
@@ -235,6 +235,16 @@ export function parsePropertyCriteria(params: ParamsLike): PropertySearchCriteri
     [criteria.areaMin, criteria.areaMax] = [criteria.areaMax, criteria.areaMin];
   }
   return criteria;
+}
+
+/**
+ * Whether the search text stays when the results view changes. List and Map show the same
+ * listings, so they share it; Projects and Location search other things, so every other switch
+ * starts with an empty search, as rezide.in's tabs did.
+ */
+export function keepsSearchAcross(from: ResultsView, to: ResultsView): boolean {
+  const listings = (view: ResultsView) => view === "list" || view === "map";
+  return from === to || (listings(from) && listings(to));
 }
 
 /** Serialises criteria, omitting defaults so URLs stay short and stable. */
@@ -338,7 +348,8 @@ export function parseProjectCriteria(params: ParamsLike): ProjectSearchCriteria 
   const perPage = positiveInt(params.get("per"), 9);
   return defaultProjectCriteria({
     city: cityOf(params.get("city")),
-    q: text(params.get("q"), MAX_TEXT),
+    // One or more comma-separated search terms (./query-terms).
+    q: joinQueryTerms(queryTerms(params.get("q"))),
     status: clean(params.getAll("status")).filter(isStatus),
     localities: clean(params.getAll("loc")),
     localityNames: clean(params.getAll("locality")),

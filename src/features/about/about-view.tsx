@@ -89,65 +89,23 @@ function WhoWeAre({ sectionRef }: SectionRef) {
   );
 }
 
+/** Our Core Principles cards: the same text on every screen size. */
 const PRINCIPLES = [
   {
-    title: "FUNDAMENTALLY SUPERIOR",
-    short: (
-      <>
-        A solution not <strong>incrementally better</strong>, but <strong>fundamentally superior</strong>
-      </>
-    ),
-    long: (
-      <>
-        We have adopted the first principal approach to solve the challenges of the broken home buying and renting journey, which has led us to
-        create a solution that is not <strong>incrementally better</strong> but <strong>fundamentally superior</strong>.
-      </>
-    ),
+    title: "REALTOR FIRST",
+    text: "We believe a trusted real estate broker is central to every transaction. So we build technology that empowers this professional to give their customers a seamless experience.",
   },
   {
-    title: "DATA ACCURACY",
-    short: (
-      <>
-        <strong>Comprehensive</strong> and <strong>accurate</strong> information, which customers can rely on
-      </>
-    ),
-    long: (
-      <>
-        We address the critical issue of <strong>inaccurate</strong> and <strong>outdated</strong> data on property portals with{" "}
-        <strong>deeply researched</strong> and <strong>dynamically updated</strong> information. We are obsessed about showcasing information,
-        which our customers can rely upon.
-      </>
-    ),
+    title: "TRUTH IN DATA",
+    text: "Trust is earned when it rests on undeniable truth. Every listing is tied to a real property unit and removed once it is sold or rented, so customers see only what is genuinely available. Where data is verified, we show it. Where it isn’t, we say so.",
   },
   {
-    title: "GENUINE AVAILABILITY",
-    short: (
-      <>
-        <strong>Unique listings</strong>, connected to underlying property with auto <strong>delisting</strong>
-      </>
-    ),
-    long: (
-      <>
-        Each listing on our platform is connected to an <strong>underlying</strong> property unit, ensuring <strong>uniqueness</strong>. With{" "}
-        <strong>process automation</strong> to delist every sold/rented listing, ensures that clients are provided only{" "}
-        <strong>genuine available properties</strong>.
-      </>
-    ),
+    title: "BUILT ON FIRST PRINCIPLES",
+    text: "We don’t patch a broken system. We rebuild its foundation, so every search, visit and deal on Rezide stands on solid ground.",
   },
   {
-    title: "SEAMLESS JOURNEY",
-    short: (
-      <>
-        Deliver an <strong>automated, primarily digital</strong> experience to customers
-      </>
-    ),
-    long: (
-      <>
-        An <strong>efficient online search and discovery</strong> through multiple touchpoints, tools to eliminate and shortlist properties
-        digitally, <strong>scheduling property visits</strong>, capturing <strong>visit feedback</strong> to <strong>making an offer</strong> all
-        done with a few clicks.
-      </>
-    ),
+    title: "A NETWORK YOU CAN RELY ON",
+    text: "Every realtor on the Trusted Realtor Network stands behind what they list. One shared language lets realtors co-broke with confidence, and customers deal only with professionals they can trust.",
   },
 ];
 
@@ -163,10 +121,7 @@ function CorePrinciples({ sectionRef }: SectionRef) {
           {PRINCIPLES.map((p) => (
             <article key={p.title} className="rounded-xl border border-[#e5e5e5] bg-white p-6 shadow-sm">
               <h3 className="mb-6 text-base font-semibold text-black">{p.title}</h3>
-              <p className="text-base text-black [&_strong]:font-bold">
-                <span className="sm:hidden">{p.short}</span>
-                <span className="hidden sm:inline">{p.long}</span>
-              </p>
+              <p className="text-base text-black">{p.text}</p>
             </article>
           ))}
         </div>
@@ -260,7 +215,12 @@ function Team({ sectionRef }: SectionRef) {
         <h2 id="the-team" className="mb-10 text-center text-4xl font-bold text-white lg:text-6xl">
           The Team
         </h2>
-        <Slider label="The Team" slideClassName="basis-full px-2 md:basis-1/2 lg:basis-1/3" arrows="outside" dots className="w-full max-w-[1000px] px-6 lg:px-0">
+        <Slider
+          label="The Team"
+          slideClassName="basis-full px-2 md:basis-1/2 lg:basis-1/3"
+          arrows="none"
+          className="w-full max-w-[1000px] px-6 md:[&_[role=tab]:last-child]:hidden lg:px-0 lg:[&_[role=tablist]]:hidden"
+        >
           {TEAM.map((m) => (
             <figure key={m.name} className="relative mx-auto aspect-[309/299] max-w-[320px] overflow-hidden rounded-3xl border border-white/70 bg-white">
               <Image src={m.image} alt={m.name} fill sizes="(min-width: 1024px) 320px, 80vw" className="object-cover object-top grayscale" />

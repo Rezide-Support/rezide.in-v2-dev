@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { thumbnailSrc } from "@/content/media";
 import { ScrollIndicator } from "@/components/common/scroll-indicator";
 import { cn } from "@/lib/utils";
+import { TAB_FOCUS } from "./detail-ui";
 
 /*
  * ASSUMED TYPES: these were not defined or imported in the original file.
@@ -100,7 +101,7 @@ export function MediaGallery({
           <TabsTrigger
             key={t.value}
             value={t.value}
-            className={cn("h-14 flex-1 flex-col gap-1 rounded-none border-0 px-3 text-xs font-medium text-rez-graphite after:hidden hover:text-black data-active:font-semibold data-active:text-black", projectLayout ? "min-w-0 basis-0 px-1 max-md:uppercase md:h-9 md:flex-row md:gap-2 md:text-sm lg:rounded-full lg:data-active:bg-black lg:data-active:text-white lg:data-active:hover:text-white max-lg:border-b-2 max-lg:border-x-0 max-lg:border-t-0 max-lg:aria-selected:border-black max-lg:shadow-none!" : "max-lg:border-b-[3px]! max-lg:border-b-[#dedede] max-lg:aria-selected:border-b-[#444]! max-lg:shadow-none! max-lg:border-x-0! max-lg:border-t-0! max-lg:focus-visible:ring-0 max-lg:focus-visible:outline-none lg:h-9 lg:min-w-[88px] lg:flex-row lg:gap-1.5 lg:rounded-[6px] lg:text-sm lg:data-active:bg-black lg:data-active:text-rez-full-white lg:data-active:shadow-none lg:data-active:hover:text-rez-full-white", onlyEmptyPhotos && "max-w-[200px] rounded-[6px] border border-rez-smoke max-lg:border-b! max-lg:aria-selected:border-b-rez-smoke! data-active:shadow-none")}
+            className={cn("h-14 flex-1 flex-col gap-1 rounded-none border-0 px-3 text-xs font-medium text-rez-graphite after:hidden hover:text-black data-active:font-semibold data-active:text-black", TAB_FOCUS, projectLayout ? "min-w-0 basis-0 px-1 max-md:uppercase md:h-9 md:flex-row md:gap-2 md:text-sm lg:rounded-full lg:data-active:bg-black lg:data-active:text-white lg:data-active:hover:text-white max-lg:border-b-2 max-lg:border-x-0 max-lg:border-t-0 max-lg:aria-selected:border-black max-lg:shadow-none!" : "max-lg:border-b-[3px]! max-lg:border-b-[#dedede] max-lg:aria-selected:border-b-[#444]! max-lg:shadow-none! max-lg:border-x-0! max-lg:border-t-0! lg:h-9 lg:min-w-[88px] lg:flex-row lg:gap-1.5 lg:rounded-[6px] lg:text-sm lg:data-active:bg-black lg:data-active:text-rez-full-white lg:data-active:shadow-none lg:data-active:hover:text-rez-full-white", onlyEmptyPhotos && "max-w-[200px] rounded-[6px] border border-rez-smoke max-lg:border-b! max-lg:aria-selected:border-b-rez-smoke! data-active:shadow-none")}
           >
             <t.icon className={cn("size-4", projectLayout && "text-rez-graphite")} aria-hidden />
             {t.phoneLabel ? (
@@ -149,14 +150,20 @@ export function MediaGallery({
 
 type CarouselApi = NonNullable<ReturnType<typeof useEmblaCarousel>[1]>;
 
-function GalleryArrows({ api, previous, next, className }: {
+/**
+ * Prev / next arrows, shown on hover or keyboard focus. Only `touch` galleries (project cards)
+ * also show them on touch screens; the detail-page gallery doesn't, as on rezide.in: swipe there.
+ */
+function GalleryArrows({ api, previous, next, className, touch = false }: {
   api?: CarouselApi;
   previous: boolean;
   next: boolean;
   /** Extra classes for both arrows (e.g. to clear a logo above them). */
   className?: string;
+  /** Keep the arrows visible on touch screens, which have no hover. */
+  touch?: boolean;
 }) {
-  const arrow = "pointer-events-none absolute top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:invisible disabled:pointer-events-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100";
+  const arrow = cn("pointer-events-none absolute top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 disabled:invisible disabled:pointer-events-none", touch && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100");
   return <>
     <button type="button" aria-label="Previous slide" disabled={!previous} onClick={() => api?.scrollPrev()} className={cn(arrow, "left-6", className)}><ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden /></button>
     <button type="button" aria-label="Next slide" disabled={!next} onClick={() => api?.scrollNext()} className={cn(arrow, "right-6", className)}><ArrowRight className="size-4" strokeWidth={1.5} aria-hidden /></button>
@@ -244,7 +251,7 @@ export function Viewer({ images, slides: photoSlides, label, cardHref, cardTarge
       </div>}
       {sample && <SampleBadge className="absolute top-3 left-3">Sample photo</SampleBadge>}
       {cardHref && overlay && <div className="absolute top-3 right-[3.75rem] z-10 lg:hidden">{overlay}</div>}
-      {n > 1 && <GalleryArrows api={mainApi} previous={main.previous} next={main.next} className={arrowClassName} />}
+      {n > 1 && <GalleryArrows api={mainApi} previous={main.previous} next={main.next} className={arrowClassName} touch={Boolean(cardHref)} />}
       {dots && cardHref && n > 1 && <PhotoDots api={mainApi} count={n} selected={selected} label={label} />}
     </div>
     {!cardHref && n > 0 && <div role="region" aria-roledescription="carousel" aria-label={label + " thumbnails"} tabIndex={0} onKeyDown={event => keyboardScroll(event, thumbApi)} className={cn("group/carousel relative min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-rez-mocaccino", !projectLayout && "max-lg:hidden")}>

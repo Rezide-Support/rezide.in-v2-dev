@@ -4,6 +4,7 @@ import {
   countActiveFilters,
   defaultProjectCriteria,
   defaultPropertyCriteria,
+  keepsSearchAcross,
   parseProjectCriteria,
   parsePropertyCriteria,
   propertySearchHref,
@@ -224,5 +225,13 @@ describe("limits on URL filters (incident review FE-17)", () => {
     const c = parsePropertyCriteria(real);
     expect(c).toMatchObject({ city: "Mumbai", q: "Lodha Park", localities: ["Worli", "Lower Parel"], page: 560 });
     expect(parseProjectCriteria(new URLSearchParams("city=Pune&q=Kharadi&page=680")).page).toBe(680);
+  });
+});
+
+describe("keepsSearchAcross", () => {
+  it("keeps the search between List and Map only", () => {
+    const views = ["list", "map", "proj", "loc"] as const;
+    const kept = views.flatMap((from) => views.filter((to) => keepsSearchAcross(from, to)).map((to) => `${from}>${to}`));
+    expect(kept).toEqual(["list>list", "list>map", "map>list", "map>map", "proj>proj", "loc>loc"]);
   });
 });

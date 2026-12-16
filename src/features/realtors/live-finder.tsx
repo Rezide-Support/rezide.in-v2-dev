@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { RemovableChip } from "@/components/common/chip";
 import { useUrlCriteria } from "@/features/search/use-url-criteria";
 import { directoryQueries } from "@/services/realtor-directory";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
@@ -37,6 +38,12 @@ export function LiveRealtorFinder() {
   const query = byName ? people : firms;
   const anyFilter = Object.entries(filters).some(([key, value]) => key !== "city" && value?.length) || !!criteria.language || !!criteria.gender;
   const clear = () => update({ subRegions: [], locality: [], projects: [], broker: [], specializations: [], language: "", gender: "" });
+  const appliedFilters = [
+    ...criteria.specializations.map(value => ({ key: `specialization:${value}`, value, remove: () => update({ specializations: criteria.specializations.filter(item => item !== value) }) })),
+    ...criteria.subRegions.map(value => ({ key: `location:${value}`, value, remove: () => update({ subRegions: criteria.subRegions.filter(item => item !== value) }) })),
+    ...(byName && criteria.language ? [{ key: "language", value: criteria.language, remove: () => update({ language: "" }) }] : []),
+    ...(byName && criteria.gender ? [{ key: "gender", value: criteria.gender, remove: () => update({ gender: "" }) }] : []),
+  ];
   const options = directoryOptions(optionsQuery.data || []);
   const locations = [...new Set([...options.locations, ...criteria.subRegions])].sort();
   const specializations = [...new Set([...options.specializations, ...criteria.specializations])].sort();
@@ -51,7 +58,18 @@ export function LiveRealtorFinder() {
     <section id="realtor-results" className="scroll-mt-4 px-5 pt-10 sm:px-8 md:pt-20 lg:px-12 xl:px-20 lg:max-[1599.98px]:pt-12"><div className="mx-auto flex max-w-[1280px] flex-col gap-6 lg:max-[1599.98px]:gap-5">
       <div className="hidden items-center gap-3 sm:flex sm:flex-wrap">{filterControls}</div>
       {optionsQuery.isError && <p className="text-xs" role="status">Filter options could not load. You can still search. <button className="underline" onClick={() => optionsQuery.refetch()}>Retry options</button></p>}
-      <Button variant="outline" className="h-8 self-start gap-1 rounded-xl px-4 text-[13px] sm:hidden" onClick={() => setFiltersOpen(true)}>Filters<Icon name="chevron-left" size={16} className="-rotate-90" /></Button>
+      <div className="flex min-w-0 items-start gap-2 sm:hidden">
+        <Button variant="outline" className="h-8 gap-1 rounded-xl px-4 text-[13px]" onClick={() => setFiltersOpen(true)}>Filters<Icon name="chevron-left" size={16} className="-rotate-90" /></Button>
+        {appliedFilters.length > 0 && (
+          <div className="min-w-0 flex-1 overflow-x-auto pb-2 [--spacing:0.25rem] [--text-sm:0.875rem] [scrollbar-color:#e1e1e6_transparent] [scrollbar-width:thin]">
+            <div className="flex h-8 w-max items-center gap-2 whitespace-nowrap">
+              {appliedFilters.map(({ key, value, remove }) => (
+                <RemovableChip key={key} size="sm" label={value} onRemove={remove}>{value}</RemovableChip>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
       <div className="flex items-baseline justify-between gap-3"><h2 className="min-w-0 text-[22px] leading-normal font-medium tracking-normal sm:text-[44px] sm:leading-none sm:tracking-[-0.02em] lg:text-[60px] lg:max-[1599.98px]:text-[46px]"><span className="font-bold text-black sm:font-semibold sm:text-rez-mocaccino">All</span> {byName ? "Realtors" : "Firms"}<span className="hidden sm:inline">.</span></h2><span aria-live="polite" className="shrink-0 text-sm text-rez-space sm:text-base">{total === undefined ? query.isError ? "Unavailable" : "Loading…" : `${total} found`}</span></div>
     </div></section>
     <section className="px-5 pt-3.5 pb-10 sm:px-8 sm:pt-6 sm:pb-12 lg:px-12 xl:px-20"><div className="mx-auto max-w-[1280px]" aria-busy={query.isFetching}>

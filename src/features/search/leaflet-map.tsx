@@ -76,6 +76,7 @@ export default function LeafletMap({
   onHover,
   onViewChange,
   initialView,
+  minZoom,
   fit = true,
   onMapReady,
   onPointClick,
@@ -91,6 +92,8 @@ export default function LeafletMap({
   onViewChange?: (view: MapView) => void;
   /** Where the map starts, instead of fitting the first points. */
   initialView?: { center: LatLng; zoom: number };
+  /** Farthest the map may zoom out (Leaflet's minZoom); unset allows the whole world. Read once, when the map is created. */
+  minZoom?: number;
   /** Fit the map to the points whenever they change (off for markers that follow the view). */
   fit?: boolean;
   /** The map, once it exists, for callers that draw on it or move it. */
@@ -112,6 +115,7 @@ export default function LeafletMap({
   const onHoverRef = useRef(onHover);
   const onViewChangeRef = useRef(onViewChange);
   const initialViewRef = useRef(initialView);
+  const minZoomRef = useRef(minZoom);
   const onMapReadyRef = useRef(onMapReady);
   const onPointClickRef = useRef(onPointClick);
   const onBackgroundClickRef = useRef(onBackgroundClick);
@@ -126,7 +130,7 @@ export default function LeafletMap({
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { scrollWheelZoom: true, zoomControl: false, attributionControl: !el.current.classList.contains("rez-map"), maxZoom: MAX_ZOOM });
+    const m = L.map(el.current, { scrollWheelZoom: true, zoomControl: false, attributionControl: !el.current.classList.contains("rez-map"), maxZoom: MAX_ZOOM, ...(minZoomRef.current === undefined ? {} : { minZoom: minZoomRef.current }) });
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,

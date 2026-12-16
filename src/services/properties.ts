@@ -1,5 +1,5 @@
 import { serviceCountListings, serviceListingDetail, serviceSearchListings, serviceSimilarListings, usesFrontendService } from "./frontend-service";
-import { itemPrice, mapFiltersFor, searchMap, type ListingItem } from "./map-search";
+import { itemPrice, mapFiltersFor, searchMap, type BoundaryFilter, type ListingItem } from "./map-search";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { uniqueGalleryPhotos } from "@/lib/listing-media";
 import { cache } from "react";
@@ -37,6 +37,7 @@ import {
 import type { Paginated, Property, PropertySearchCriteria, PropertyCategory } from "@/types/models";
 import type { PropertyDetail, PropertyFacets, PropertyGroupBy, PropertyGroups } from "./catalog";
 import { listingIndex } from "./listing-index";
+import { queryTerms } from "@/features/search/query-terms";
 import { findListingProject, getProjectsByIds, LISTING_EXTRAS_TTL_MS, listingExtras } from "./projects";
 import { mapLimited } from "@/lib/arrays";
 import { findRealtor } from "./realtors";
@@ -77,13 +78,20 @@ const listingSearches = sharedCache("listingSearches.v1", 500);
 /** Forgets shared searches and counts (tests). */
 export const clearListingSearchCache = () => listingSearches.clear();
 
+/**
+ * Whether a listing search or count goes to the frontend service. It takes a single search term
+ * (`q` must be one string), so a search with several terms goes to the Rezide backend, which
+ * matches any of them (project_names_localities).
+ */
+const listingsViaService = (criteria: PropertySearchCriteria) => usesFrontendService("listings") && queryTerms(criteria.q).length <= 1;
+
 /** Server only: one page of listings from the backend, in the UI's shape. */
 export function searchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
   return listingSearches.get(`search|${JSON.stringify(criteria)}`, SEARCH_TTL_MS, () => loadSearchListings(criteria));
 }
 
 async function loadSearchListings(criteria: PropertySearchCriteria): Promise<Paginated<Property>> {
-  const viaService = usesFrontendService("listings");
+  const viaService = listingsViaService(criteria);
   // The backend sorts area as text ("998" before "5432"): sort the city's listings here instead.
   // (The frontend service sorts area as a number itself.)
   if (!viaService && (criteria.sort === "area-asc" || criteria.sort === "area-desc")) return searchProperties(await indexFor(criteria), criteria);
@@ -101,7 +109,7 @@ export function countPropertyListings(criteria: PropertySearchCriteria, projectN
 }
 
 async function loadListingCount(criteria: PropertySearchCriteria, projectNames: string[]): Promise<number> {
-  if (usesFrontendService("listings")) return serviceCountListings(criteria, projectNames);
+  if (listingsViaService(criteria)) return serviceCountListings(criteria, projectNames);
   const filters = {
     ...toListingFilters({ ...criteria, page: 1, perPage: 9 }, projectNames),
     sortBy: undefined,
@@ -151,7 +159,7 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
   // The listing above is read on every view (the backend counts views). Its extras below are shared
   // by every visitor for a few minutes; a failure isn't kept (FE-18).
   const [nearby, realtor, { project, projectStock }] = await Promise.all([
-    property.projectId && bhkId
+    !property.projectHidden && property.projectId && bhkId
       ? listingExtras.get(`similar|${property.projectName ?? ""}|${bhkId}|${purpose}`, LISTING_EXTRAS_TTL_MS, () =>
           api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
             bhk: bhkId,
@@ -234,7 +242,7 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
 async function serviceListingPage(id: string): Promise<PropertyDetail> {
   const property = await serviceListingDetail(id);
   const [similar, realtor, { project, projectStock }] = await Promise.all([
-    listingExtras
+    property.projectHidden ? Promise.resolve([]) : listingExtras
       .get(`service-similar|${property.projectId ?? ""}|${property.bhkLabel ?? ""}|${property.intent}`, LISTING_EXTRAS_TTL_MS, () => serviceSimilarListings(property, SIMILAR_COUNT + 1))
       .then((items) => items.filter((item) => item.id !== property.id).slice(0, SIMILAR_COUNT))
       .catch(() => []),
@@ -274,10 +282,10 @@ export async function fetchProperty(id: string): Promise<PropertyDetail> {
 const indexFor = (c: PropertySearchCriteria) => listingIndex(c.city, c.intent, c.category);
 
 /** Server only: one page of the listings in part of the map. The backend can't search by area. */
-export async function searchListingsInArea(criteria: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number): Promise<Paginated<Property>> {
-  if (!focus && mapZoom === undefined) return searchProperties(await indexFor(criteria), criteria, area);
-  // Use the same backend filters for visible pins and selected cluster members.
-  const members = await searchMap({ bbox: area, zoom: focus ? 18 : mapZoom!, focus, ...mapFiltersFor(criteria) });
+export async function searchListingsInArea(criteria: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}): Promise<Paginated<Property>> {
+  if (!focus && mapZoom === undefined && !boundary.cityBoundary && !boundary.polygon) return searchProperties(await indexFor(criteria), criteria, area);
+  // Use the same backend filters (and the same city boundary or drawn area) for visible pins and selected cluster members.
+  const members = await searchMap({ bbox: area, zoom: focus ? 18 : mapZoom ?? 18, focus, ...mapFiltersFor(criteria), ...boundary });
   const rows: ListingItem[] = members.items.flatMap(item => item.type === "listing" ? [item] : item.type === "cluster" && !focus ? [] : (item.listings ?? []).map(listing => ({ ...listing, type: "listing" as const, lat: listing.lat ?? item.lat, lng: listing.lng ?? item.lng })));
   const categoryFor = (type?: string): PropertyCategory => ({ home: "homes", office: "offices", retail: "retail", industrial: "industrial", land: "land" } as Record<string, PropertyCategory>)[type ?? ""] ?? criteria.category;
   // The map service is already filtered to this category and purpose, so one city index is enough
@@ -366,12 +374,12 @@ export async function fetchPropertyGroups(criteria: PropertySearchCriteria, grou
 }
 
 /** Listing search, optionally within part of the map: on the server it calls the backend; in the browser it goes through /api/properties. */
-export async function fetchProperties(criteria: PropertySearchCriteria, area?: MapArea, focus?: string, mapZoom?: number): Promise<Paginated<Property>> {
-  if (isServer) return area ? searchListingsInArea(criteria, area, focus, mapZoom) : searchListings(criteria);
+export async function fetchProperties(criteria: PropertySearchCriteria, area?: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}): Promise<Paginated<Property>> {
+  if (isServer) return area ? searchListingsInArea(criteria, area, focus, mapZoom, boundary) : searchListings(criteria);
   const { data } = await api.get<Paginated<Property>>("/api/properties", {
     // This app's own route, not the backend: no base URL.
     baseURL: "",
-    params: { ...toParams(serializePropertyCriteria({ ...criteria, view: "list" })), bbox: area?.join(","), focus, mapZoom },
+    params: { ...toParams(serializePropertyCriteria({ ...criteria, view: "list" })), bbox: area?.join(","), focus, mapZoom, ...(area ? boundary : {}) },
   });
   return data;
 }

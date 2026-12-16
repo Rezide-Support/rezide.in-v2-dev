@@ -14,6 +14,7 @@ import { fetchLandmarks, findLocality } from "./localities";
 import { isProjectCityIndexReady, projectCityLookup, withSearchCity } from "./project-city-index";
 import { inChosenBudgets, projectMediaOf, toConfigurationPlans, toListingProject, toProject, toProjectFilters, withProjectDetail, type BackendProjectDetail, type BackendProjectRow } from "./project-mapper";
 import { toProperty, type BackendListingPage } from "./property-mapper";
+import { queryTerms } from "@/features/search/query-terms";
 import {
   serviceCountProjects,
   serviceProjectDetail,
@@ -148,10 +149,17 @@ export function searchProjects(c: ProjectSearchCriteria): Promise<Paginated<Proj
 const PROJECT_SEARCH_TTL_MS = 60_000;
 const projectSearches = sharedCache("projectSearches.v1", 500);
 
+/**
+ * Whether a project search or count goes to the frontend service. It takes a single search term
+ * (`q` must be one string), so a search with several terms goes to the Rezide backend, which
+ * matches any of them (project_names_localities_subRegions).
+ */
+const projectsViaService = (c: ProjectSearchCriteria) => usesFrontendService("projects") && queryTerms(c.q).length <= 1;
+
 async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Project>> {
   // The frontend service filters possession years and budget tiers itself, and its cards carry
   // the Details table: one request, no full download, no second request per page.
-  if (usesFrontendService("projects")) return serviceSearchProjects(c, withSearchCity(await projectCityLookup(), c.city));
+  if (projectsViaService(c)) return serviceSearchProjects(c, withSearchCity(await projectCityLookup(), c.city));
   // projectPeriod is a backend filter (toProjectFilters sends it) and no local check reads it, so it
   // no longer forces the full download: every Projects-home card click used to fetch every matching
   // project in pages to show 9 (API inspection J-07). Same filters, order and total.
@@ -160,7 +168,8 @@ async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Pr
     const total = page.result_count ?? 0;
     return {
       // The search is filtered by city, so a project the city index doesn't know yet is in c.city.
-      items: await withConfigurations((page.data ?? []).map((row) => toProject(row, c.city, statusFor(c), withSearchCity(cityOf, c.city)))),
+      // Backend rows: always load their Details tables (the service may be on for single-term searches).
+      items: await withConfigurations((page.data ?? []).map((row) => toProject(row, c.city, statusFor(c), withSearchCity(cityOf, c.city))), false),
       total,
       page: c.page,
       perPage: c.perPage,
@@ -169,7 +178,7 @@ async function loadProjectSearch(c: ProjectSearchCriteria): Promise<Paginated<Pr
   }
   const all = await allMatching(c);
   const page = paginate(all.filter((p) => passesLocalChecks(p, c)), c.page, c.perPage);
-  return { ...page, items: await withConfigurations(page.items) };
+  return { ...page, items: await withConfigurations(page.items, false) };
 }
 
 /** The checks the backend can't do: possession years and separate budget tiers. */
@@ -191,7 +200,7 @@ export function countProjects(c: ProjectSearchCriteria): Promise<number> {
 const COUNT_URL = `${FILTER_URL}/count`;
 
 async function loadProjectCount(c: ProjectSearchCriteria): Promise<number> {
-  if (usesFrontendService("projects")) return serviceCountProjects(c);
+  if (projectsViaService(c)) return serviceCountProjects(c);
   if (c.years.length === 0 && c.budget.length <= 1) {
     const { data } = await api.post<{ result_count?: number }>(COUNT_URL, toProjectFilters({ ...c, page: 1, perPage: 1 }));
     return data.result_count ?? 0;
@@ -254,9 +263,9 @@ function budgetFreePool(c: ProjectSearchCriteria): Promise<CountRow[] | null> {
  * batched POST /Inventory/project/ids for the page. Those records hold the developer's bank
  * details, so only the ranges are copied. A failure leaves the cards without the table.
  */
-async function withConfigurations(items: Project[]): Promise<Project[]> {
+async function withConfigurations(items: Project[], fromService = usesFrontendService("projects")): Promise<Project[]> {
   // The frontend service's cards already carry the Details table, video and 360° tour.
-  if (usesFrontendService("projects")) return items;
+  if (fromService) return items;
   const ids = [...new Set(items.map((p) => p.id).filter((id) => BACKEND_ID_PATTERN.test(id)))];
   if (ids.length === 0) return items;
   try {

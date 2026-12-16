@@ -5,8 +5,8 @@ import { useSession } from "@/stores/session";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
-  ["overview", "Overview"], ["key", "Key features"], ["visit", "Visit details"],
-  ["brokers", "Listing broker"], ["property", "Property"], ["dimensions", "Dimensions"],
+  ["overview", "Overview"], ["brokers", "Listing broker"], ["key", "Key features"],
+  ["visit", "Visit details"], ["property", "Property"], ["dimensions", "Dimensions"],
   ["amenities", "Amenities"], ["project", "Project"], ["neighborhood", "Locality"],
   ["recent", "Transactions"], ["similar", "Similar apartments"], ["compare", "Compare apartments"],
 ] as const;

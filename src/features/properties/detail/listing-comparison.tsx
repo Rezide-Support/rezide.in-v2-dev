@@ -296,11 +296,11 @@ function ComparisonSelect({ label, value, options, empty, loading, onChange, onS
   return <Popover open={open} onOpenChange={setOpen}>
     <div className="relative">
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`Select comparison ${label}`} className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-[#dfe1e3] bg-white px-4 text-left text-[13px] font-normal text-rez-graphite shadow-sm hover:bg-[#f5f5f5]">
+        <button type="button" aria-label={`Select comparison ${label}`} className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-[#dfe1e3] bg-white px-4 text-left text-[13px] font-normal text-rez-graphite shadow-sm hover:bg-[#f5f5f5] max-md:h-9">
           <span className="truncate">{selected?.name ?? `Select ${label}...`}</span><ChevronsUpDown className="size-4 shrink-0 text-[#aeb0b8]" />
         </button>
       </PopoverTrigger>
-      {value && <button type="button" aria-label={`Clear ${label}`} onClick={() => onChange("")} className="absolute top-0 right-10 flex h-11 items-center text-[#aeb0b8]"><X className="size-4" /></button>}
+      {value && <button type="button" aria-label={`Clear ${label}`} onClick={() => onChange("")} className="absolute top-0 right-10 flex h-11 items-center text-[#aeb0b8] max-md:h-9"><X className="size-4" /></button>}
     </div>
     <PopoverContent align="start" side="bottom" className="w-[var(--radix-popover-trigger-width)] gap-0 rounded-md border border-[#dfe1e3] bg-white p-0 font-sans text-[13px] font-normal shadow-lg">
       <div className="flex items-center gap-2 border-b border-[#dfe1e3] px-4 py-3"><Search className="size-4 shrink-0 text-[#888]" /><input aria-label={`Search ${label}`} placeholder={`Search ${label}...`} value={search} onChange={event => { setSearch(event.target.value); onSearch?.(event.target.value); }} className="w-full bg-transparent text-[13px] outline-none" /></div>
@@ -327,7 +327,7 @@ function ComparisonPicker({ property, excluded, onAdd }: { property: Property; e
     <ComparisonSelect label="unit" value={listingId} options={candidates.map(item => ({ id: item.id, name: item.title }))} loading={!!projectId && listings.isFetching} empty="No unit found." onChange={setListingId} />
     {projects.isError && !!search.trim() && <button type="button" className="text-xs underline" onClick={() => projects.refetch()}>Retry projects</button>}
     {listings.isError && <button type="button" className="text-xs underline" onClick={() => listings.refetch()}>Retry units</button>}
-    <Button className="mt-3 h-11 w-full rounded-md bg-[#18181b] text-base font-semibold text-white shadow-sm hover:bg-[#303033]" onClick={() => {
+    <Button className="mt-3 h-11 w-full rounded-md bg-[#18181b] text-base font-semibold text-white shadow-sm hover:bg-[#303033] max-md:mt-2 max-md:h-9 max-md:text-sm" onClick={() => {
       if (!projectId) { toast.error("Please select a project.", { position: "bottom-right" }); return; }
       const item = candidates.find(p => p.id === listingId);
       if (!item) { toast.error("Please select a unit.", { position: "bottom-right" }); return; }
@@ -390,10 +390,12 @@ export function ListingComparison({ property }: { property: Property }) {
       }
     : group.name === "Property configuration"
       ? { ...group, expandable: configurationRows.length > 15, rows: configurationRows }
-      : group);
-  const cell = "border border-[#dfe1e3] bg-white px-2 py-2.5 align-top text-base text-[#1f1f1f] [overflow-wrap:anywhere]";
-  const headerCell = "border border-[#dfe1e3] bg-[#f8f8fa] px-2 py-5 align-top text-left [overflow-wrap:anywhere] xl:px-5";
-  const sectionCell = "border border-[#dfe1e3] bg-[#ebebeb] px-2 py-2.5 text-base font-semibold uppercase text-[#2f2f2f]";
+      : group.name === "Location" && property.projectHidden
+        ? { ...group, rows: group.rows.filter(row => row.label !== "Complex name") }
+        : group);
+  const cell = "border border-[#dfe1e3] bg-white px-2 py-2.5 align-top text-base text-[#1f1f1f] [overflow-wrap:anywhere] max-md:py-2 max-md:text-sm";
+  const headerCell = "border border-[#dfe1e3] bg-[#f8f8fa] px-2 py-5 align-top text-left [overflow-wrap:anywhere] max-md:bg-white max-md:px-4 max-md:py-3 xl:px-5";
+  const sectionCell = "border border-[#dfe1e3] bg-[#ebebeb] px-2 py-2.5 text-base font-semibold uppercase text-[#2f2f2f] max-md:py-2 max-md:text-sm";
   const photoLabels = [...new Set(columns.flatMap((item) => item?.propertyPhotos?.map((photo) => photo.label) ?? []))];
   const visiblePhotoLabels = photoLabels.filter(label => columns.some(item =>
     comparisonPhotoUrl(item?.propertyPhotos?.find(photo => photo.label === label)?.url)
@@ -401,7 +403,7 @@ export function ListingComparison({ property }: { property: Property }) {
 
   return (
     <section id="compare" className="listing-comparison mt-8 flex min-w-0 scroll-mt-32 flex-col gap-4" aria-label="Property comparison table">
-      <SectionHeading className="text-center lg:text-[max(12px,calc(26px*var(--property-type-scale,1)))]">{compareTitle}</SectionHeading>
+      <SectionHeading className="text-center max-md:px-2 max-md:text-left max-md:text-sm lg:text-[max(12px,calc(26px*var(--property-type-scale,1)))]">{compareTitle}</SectionHeading>
 
       {records.isError && (
         <p role="alert" className="text-sm">
@@ -410,7 +412,7 @@ export function ListingComparison({ property }: { property: Property }) {
       )}
 
       <div className="min-w-0 overflow-x-auto border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table">
-        <table className="w-full min-w-[768px] table-fixed border-collapse text-left text-xs md:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal">
+        <table className="w-full min-w-[800px] table-fixed border-collapse text-left text-xs md:min-w-0 [&_button]:max-w-full md:[&_button]:whitespace-normal">
           <caption className="sr-only">Compare up to three {property.intent === "rent" ? "rental" : "sale"} properties.</caption>
           <thead>
             <tr>
@@ -418,7 +420,7 @@ export function ListingComparison({ property }: { property: Property }) {
                 <div className="flex w-full items-center justify-center">
                 <ListingComparisonPdfButton
                   ids={columns.flatMap(listing => listing ? [listing.id] : [])}
-                  className="mx-auto h-11 rounded-md bg-[#1a1a1a] px-5 text-base font-semibold text-white"
+                  className="mx-auto h-11 rounded-md bg-[#1a1a1a] px-5 text-base font-semibold text-white max-md:h-9 max-md:px-3 max-md:text-sm"
                 />
                 </div>
               </th>
@@ -467,7 +469,7 @@ export function ListingComparison({ property }: { property: Property }) {
             {visibleGroups.filter(group => !["Furnishing", "Apartment amenities", "Project amenities"].includes(group.name)).map(group => (
               <Fragment key={group.name}>
                 <tr>
-                  <th colSpan={columns.length + 1} className={sectionCell}>{group.name === "Commercial" ? "Commercials" : group.name}</th>
+                  <th colSpan={columns.length + 1} className={`${sectionCell} ${group.name === "Commercial" ? "max-md:bg-[#f6f6f7]" : ""}`}>{group.name === "Commercial" ? "Commercials" : group.name}</th>
                 </tr>
 
                 {(group.expandable && !expanded.includes(group.name) ? group.rows.slice(0, group.name === "Property summary" ? 4 : 15) : group.rows).map((row) => (
