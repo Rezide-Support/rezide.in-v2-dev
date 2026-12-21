@@ -11,12 +11,15 @@ import { Pagination } from "@/components/common/pagination";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { directoryFilters, parseDirectoryCriteria, serializeDirectoryCriteria } from "./directory-criteria";
-import { EMPTY_DIRECTORY_FILTERS, flattenPeople } from "./directory-model";
+import { flattenPeople } from "./directory-model";
 import { directoryOptions, matchesDirectoryPerson, type DirectoryGender } from "./directory-filtering";
 import { DirectoryCard } from "./directory-cards";
 import { DirectoryLeadForm } from "./directory-forms";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Icon } from "@/components/brand/icon";
+
+/** While the options load, or if they fail: the same empty lists as before. */
+const NO_OPTIONS = directoryOptions([]);
 
 export function LiveRealtorFinder() {
   const [invitationOpen, setInvitationOpen] = useState(false);
@@ -26,7 +29,8 @@ export function LiveRealtorFinder() {
   const firms = useQuery({ ...directoryQueries.firms(filters, criteria.page), enabled: !byName });
   // Specialization is person-specific here; the backend's specialization filter selects firms.
   const people = useQuery({ ...directoryQueries.people({ ...filters, specializations: undefined }), enabled: byName });
-  const optionsQuery = useQuery(directoryQueries.people({ ...EMPTY_DIRECTORY_FILTERS, city: criteria.city }));
+  // One small request: the server builds the options from every firm in the city (PERF-06).
+  const optionsQuery = useQuery(directoryQueries.options(criteria.city ?? ""));
   const allPeople = people.data ? flattenPeople(people.data).filter(({ person }) => matchesDirectoryPerson(person, criteria)) : undefined;
   const total = byName ? allPeople?.length : firms.data?.broker_count;
   const pageCount = Math.max(1, Math.ceil((total || 0) / 6));
@@ -44,7 +48,7 @@ export function LiveRealtorFinder() {
     ...(byName && criteria.language ? [{ key: "language", value: criteria.language, remove: () => update({ language: "" }) }] : []),
     ...(byName && criteria.gender ? [{ key: "gender", value: criteria.gender, remove: () => update({ gender: "" }) }] : []),
   ];
-  const options = directoryOptions(optionsQuery.data || []);
+  const options = optionsQuery.data ?? NO_OPTIONS;
   const locations = [...new Set([...options.locations, ...criteria.subRegions])].sort();
   const specializations = [...new Set([...options.specializations, ...criteria.specializations])].sort();
   const languages = [...new Set([...options.languages, ...(criteria.language ? [criteria.language] : [])])].sort();

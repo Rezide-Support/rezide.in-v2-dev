@@ -7,7 +7,8 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: vi.fn(),
 }));
 
-const { directoryRoute, firmListingsRoute, personProfileRoute, resetPersonCache } = await import("./realtor-proxy");
+const { directoryOptionsRoute, directoryRoute, firmListingsRoute, personProfileRoute, resetDirectoryOptions, resetPersonCache } = await import("./realtor-proxy");
+const { resetSearchLimits } = await import("./search-guard");
 const { frontendService } = await import("@/services/frontend-service");
 const { default: MockAdapter } = await import("axios-mock-adapter");
 const { resetUpstreamCache } = await import("./rezide-upstream");
@@ -148,5 +149,58 @@ describe("the realtor finder's firms (/api/brokers)", () => {
     await firms("page=1&pageSize=6&city=Gurugram");
     await firms("page=1&pageSize=6&city=Mumbai");
     expect(fetch.mock.calls.map((c: unknown[]) => new URL(String(c[0])).searchParams.get("city"))).toEqual(["Gurugram", "Mumbai"]);
+  });
+});
+
+describe("the realtor finder's filter options (/api/brokers/options, performance audit PERF-06)", () => {
+  const firm = (id: string, specialization: string, subRegion: string, language: string, salutation: string) => ({
+    _id: id,
+    general_information: { firm_name: `Firm ${id}`, specialization: [{ label: specialization }], allSubRegions: [{ label: subRegion }] },
+    managers: [{ _id: `${id}-person`, fname: "Asha", salutation, language: [{ label: language }] }],
+  });
+  let fetch: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetUpstreamCache();
+    resetDirectoryOptions();
+    resetSearchLimits();
+    // Two pages: the options must come from every firm, not just the first page.
+    fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const page = new URL(String(input)).searchParams.get("page");
+      return json(page === "1" ? { data: [firm("f1", "Residential", "Powai", "Hindi", "Mr.")], broker_count: 2 } : { data: [firm("f2", "Commercial", "Andheri", "Gujrati", "Ms.")], broker_count: 2 });
+    });
+  });
+  afterEach(() => {
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  const options = (query: string, headers: Record<string, string> = {}) => directoryOptionsRoute(new Request(`http://localhost/api/brokers/options?${query}`, { headers }));
+
+  it("builds the options from every firm in the city, as the finder did in the browser", async () => {
+    const response = await options("city=Mumbai");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ locations: ["Andheri", "Powai"], specializations: ["Commercial", "Residential"], languages: ["Gujarati", "Hindi"], genders: ["Male", "Female"] });
+    expect(fetch.mock.calls.map((c: unknown[]) => new URL(String(c[0])).searchParams.get("page"))).toEqual(["1", "2"]);
+    expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get("pageSize")).toBe("100");
+  });
+
+  it("reads a city's firms once and reuses its options; another city is read on its own", async () => {
+    await options("city=Mumbai");
+    await options("city=Mumbai");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await options("city=Pune");
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("doesn't keep a failure: the next visitor tries again", async () => {
+    fetch.mockImplementationOnce(async () => json({ message: "down" }, 500));
+    expect((await options("city=Mumbai")).ok).toBe(false);
+    expect((await options("city=Mumbai")).status).toBe(200);
+  });
+
+  it("gives each visitor a per-minute allowance", async () => {
+    vi.stubEnv("LEAD_TRUST_PROXY", "true");
+    const visitor = { "x-forwarded-for": "203.0.113.9" };
+    for (let i = 0; i < 120; i++) await options("city=Mumbai", visitor);
+    expect((await options("city=Mumbai", visitor)).status).toBe(429);
   });
 });

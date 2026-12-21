@@ -24,7 +24,7 @@ describe("city listing index", () => {
   it("reuses fresh listings without asking the backend again", async () => {
     backend.onPost(URL).reply(() => (calls++, [200, page("a")]));
     expect(await ids(0)).toEqual(["a"]);
-    expect(await ids(9 * MIN)).toEqual(["a"]);
+    expect(await ids(2 * MIN)).toEqual(["a"]);
     expect(calls).toBe(1);
   });
 
@@ -33,28 +33,28 @@ describe("city listing index", () => {
     backend.onPost(URL).reply(() => (calls++, [200, next]));
     await ids(0);
     next = page("b");
-    // Past the 10-minute freshness: still answers with what it has, and starts one refresh.
-    expect(await ids(11 * MIN)).toEqual(["a"]);
-    expect(await ids(11 * MIN)).toEqual(["a"]);
+    // Past the 3-minute freshness: still answers with what it has, and starts one refresh.
+    expect(await ids(4 * MIN)).toEqual(["a"]);
+    expect(await ids(4 * MIN)).toEqual(["a"]);
     await settle();
     expect(calls).toBe(2);
-    expect(await ids(12 * MIN)).toEqual(["b"]);
+    expect(await ids(5 * MIN)).toEqual(["b"]);
   });
 
   it("keeps the older listings when a refresh fails, and waits before refreshing again", async () => {
     backend.onPost(URL).replyOnce(200, page("a")).onPost(URL).replyOnce(500).onPost(URL).reply(() => (calls++, [200, page("c")]));
     await ids(0);
-    expect(await ids(11 * MIN)).toEqual(["a"]);
+    expect(await ids(4 * MIN)).toEqual(["a"]);
     await settle();
     // Within the back-off: still the older listings, and no new refresh.
-    expect(await ids(11 * MIN)).toEqual(["a"]);
+    expect(await ids(4 * MIN)).toEqual(["a"]);
     await settle();
     expect(calls).toBe(0);
     // After the back-off: one refresh, then the new listings.
-    expect(await ids(12 * MIN)).toEqual(["a"]);
+    expect(await ids(5 * MIN)).toEqual(["a"]);
     await settle();
     expect(calls).toBe(1);
-    expect(await ids(12 * MIN)).toEqual(["c"]);
+    expect(await ids(5 * MIN)).toEqual(["c"]);
   });
 
   it("does not retry a failed cold load until the back-off has passed", async () => {

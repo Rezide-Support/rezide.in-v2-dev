@@ -107,6 +107,44 @@ describe("PropertyCardImageCarousel", () => {
     expect(screen.getAllByRole("group", { name: /^\d of 7$/ })).toHaveLength(7);
     expect(screen.getByRole("button", { name: "Show photo 7 of Project" })).toBeInTheDocument();
   });
+
+  describe("starting the slider only near the screen (performance audit PERF-13)", () => {
+    const original = globalThis.IntersectionObserver;
+    let reveal: (() => void) | undefined;
+    beforeEach(() => {
+      reveal = undefined;
+      globalThis.IntersectionObserver = class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe() {
+          reveal = () => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+        }
+        disconnect() {}
+        unobserve() {}
+        takeRecords() { return []; }
+        root = null; rootMargin = ""; thresholds = [];
+      } as unknown as typeof IntersectionObserver;
+    });
+    afterEach(() => {
+      globalThis.IntersectionObserver = original;
+    });
+    const images = ["/a.jpg", "/b.jpg", "/c.jpg"];
+    const attached = () => embla.viewportRef.mock.calls.some(([node]) => node instanceof HTMLElement);
+
+    it("shows the first photo straight away, and sets the slider up once the card is near the screen", () => {
+      render(<PropertyCardImageCarousel images={images} label="Apartment" href="/properties/listing-1" />);
+      expect(screen.getAllByRole("img")[0]).toHaveAttribute("src", "/a.jpg");
+      expect(attached()).toBe(false);
+      act(() => reveal?.());
+      expect(attached()).toBe(true);
+    });
+
+    it("sets the slider up at once when the photos get focus or a pointer", () => {
+      render(<PropertyCardImageCarousel images={images} label="Apartment" href="/properties/listing-1" />);
+      expect(attached()).toBe(false);
+      fireEvent.focus(screen.getByRole("link", { name: /photo 1 of 3/ }));
+      expect(attached()).toBe(true);
+    });
+  });
 });
 
 describe("property share preview", () => {

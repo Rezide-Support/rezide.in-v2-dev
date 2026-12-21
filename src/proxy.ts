@@ -49,9 +49,17 @@ const getJson = async <T,>(url: string | URL, body?: unknown): Promise<T | undef
   return response.ok ? ((await response.json()) as T) : undefined;
 };
 
-/** Rejects after `ms`, so a slow lookup can't hold the request (the page then loads by id). */
-const within = <T,>(ms: number, work: Promise<T>) =>
-  Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Lookup timed out")), ms))]);
+/**
+ * Rejects after `ms`, so a slow lookup can't hold the request (the page then loads by id). The timer
+ * is cleared once the lookup settles, so a fast lookup doesn't leave it pending (performance audit PERF-24).
+ */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Lookup timed out")), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
 
 /**
  * A project's slug, from the same server code (and city index) that gives every card its link.

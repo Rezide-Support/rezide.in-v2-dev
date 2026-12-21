@@ -12,7 +12,7 @@ import { api } from "@/lib/api/client";
 import { sendProjectEnquiry } from "@/services/mutations";
 import type { ProjectSortKey } from "@/types/models";
 import { projectMediaOf, toAreaRange, toBhkOptions, toProject, toListingProject, toProjectFilters, withProjectDetail } from "@/services/project-mapper";
-import { countProjects, findListingProject, findProjectsByNames, getProjectDetail, resetProjectCache, searchProjects } from "@/services/projects";
+import { countProjects, findListingProject, findProjectsByNames, getProjectDetail, listingsOf, resetProjectCache, searchProjects } from "@/services/projects";
 import { buildingFilters } from "@/features/search/building-criteria";
 import { searchBuildingProjects } from "@/services/building-projects";
 
@@ -492,11 +492,21 @@ describe("backend reads", () => {
     backend.onGet(`/Inventory/project/${id}`).reply(200, detail);
     backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row()] });
     backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [listing("mine", id), listing("other", "someone-else")] });
-    const { listings } = await getProjectDetail(id);
+    const listings = await listingsOf(id, "Lodha Venezia");
     expect(new Set(listings.map((l) => l.id))).toEqual(new Set(["mine"]));
     const body = JSON.parse(backend.history.post.find((r) => r.url === "/inventory/Listing/mobile/all")!.data);
     expect(body.project_names_localities).toEqual(["Lodha Venezia"]);
     expect(body).not.toHaveProperty("project_id");
+  });
+
+  it("doesn't load the listings of the hidden Available apartments section (PERF-05)", async () => {
+    const id = "66f3ca67d7f5683ae57720fa";
+    backend.onGet(`/Inventory/project/${id}`).reply(200, detail);
+    backend.onPost("/Inventory/project/filter/new").reply(200, { data: [row()] });
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [] });
+    const { listings } = await getProjectDetail(id);
+    expect(listings).toEqual([]);
+    expect(backend.history.post.filter((r) => r.url === "/inventory/Listing/mobile/all")).toHaveLength(0);
   });
 
   it("answers 404 for an unknown project", async () => {

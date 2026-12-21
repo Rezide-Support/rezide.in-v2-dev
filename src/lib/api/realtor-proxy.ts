@@ -6,7 +6,9 @@ import { publicCache } from "@/lib/api/cache-headers";
 import { guardLead, checkLeadBot } from "./lead-guard";
 import { ProxyError, upstream } from "./rezide-upstream";
 import { z } from "zod";
-import { count, record, text } from "@/features/realtors/directory-model";
+import { count, record, text, type DirectoryFirm } from "@/features/realtors/directory-model";
+import { directoryOptions } from "@/features/realtors/directory-filtering";
+import { sharedCache } from "@/lib/shared-cache";
 import { toProperty, type BackendListing } from "@/services/property-mapper";
 import { toBackendCity } from "@/services/locations";
 import { personalNameText } from "@/lib/validation";
@@ -29,24 +31,68 @@ function positive(value: string | null, fallback: number, max: number) {
 async function json(request: Request) {
   try { return await request.json(); } catch { throw new ProxyError("Send a valid JSON body.", 400); }
 }
+const citySchema = z.string().trim().max(100);
+/** One page of the directory's firms in `city` ("" for every city), mapped to their public fields. */
+async function directoryPage(filters: Record<string, unknown>, city: string, page: number, pageSize: number) {
+  // The city's firms: their office is there, or they have live listings there (`cityMatch=listings`;
+  // most firms have no office city on record, so the office alone hid nearly all of them).
+  const upstreamParams = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(city ? { city: toBackendCity(city), cityMatch: "listings" } : {}) });
+  // realtorDirectory: the backend returns (and counts) only subscribed firms, without the firms hidden from listings.
+  const raw = record(await upstream(`/brokers/filter/web?${upstreamParams}`, { status: "complete", active_status: "active", sortBy: [1], ...filters, realtorDirectory: true }, 60));
+  const total = count(raw.broker_count);
+  if (!Array.isArray(raw.data) || total === null || !Number.isInteger(total)) throw new ProxyError("The directory response is missing firms or its total.", 502);
+  return { data: raw.data.map(publicFirm), broker_count: total, raw };
+}
 export async function directoryRoute(request: Request) {
   return handle(async () => {
     const params = new URL(request.url).searchParams;
     const parsed = filtersSchema.parse(await json(request));
     const filters = Object.fromEntries(Object.entries(parsed).filter(([, values]) => values?.length));
     const page = positive(params.get("page"), 1, 10000), pageSize = positive(params.get("pageSize"), 6, 100);
-    // The city's firms: their office is there, or they have live listings there (`cityMatch=listings`;
-    // most firms have no office city on record, so the office alone hid nearly all of them).
-    const city = z.string().trim().max(100).parse(params.get("city") || "");
-    const upstreamParams = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(city ? { city: toBackendCity(city), cityMatch: "listings" } : {}) });
-    // realtorDirectory: the backend returns (and counts) only subscribed firms, without the firms hidden from listings.
-    const raw = record(await upstream(`/brokers/filter/web?${upstreamParams}`, { status: "complete", active_status: "active", sortBy: [1], ...filters, realtorDirectory: true }, 60));
-    const total = count(raw.broker_count);
-    if (!Array.isArray(raw.data) || total === null || !Number.isInteger(total)) throw new ProxyError("The directory response is missing firms or its total.", 502);
-    return { data: raw.data.map(publicFirm), broker_count: total, page, pageSize,
+    const city = citySchema.parse(params.get("city") || "");
+    const { data, broker_count, raw } = await directoryPage(filters, city, page, pageSize);
+    return { data, broker_count, page, pageSize,
       ...Object.fromEntries(["pageCount", "totalPages", "total_pages"].filter(k => count(raw[k]) !== null).map(k => [k, count(raw[k])])) };
   });
 }
+
+/** Every firm the directory lists in `city`, page by page, as the finder's people search reads them. */
+async function allDirectoryFirms(city: string): Promise<DirectoryFirm[]> {
+  const first = await directoryPage({}, city, 1, 100);
+  const firms = [...first.data];
+  const seen = new Set(firms.map(f => f.id));
+  // Advance using the actual number served, even if upstream clamps below 100.
+  let page = 1, received = first.data.length;
+  while (received < first.broker_count) {
+    if (!first.data.length || page >= 10000) throw new ProxyError("The directory could not load all firms.", 502);
+    const next = await directoryPage({}, city, ++page, 100);
+    let added = 0;
+    for (const firm of next.data) if (!seen.has(firm.id)) { seen.add(firm.id); firms.push(firm); added++; }
+    if (!next.data.length || !added) throw new ProxyError("The directory returned an incomplete set of firms.", 502);
+    received += next.data.length;
+  }
+  return firms;
+}
+
+/** How long a city's filter options are reused (performance audit PERF-06). */
+const DIRECTORY_OPTIONS_TTL_MS = 10 * 60_000;
+/** Cities whose options are kept; bounded, as `city` comes from the query string. */
+const directoryOptionsCache = sharedCache("realtorDirectoryOptions.v1", 50);
+/**
+ * GET /api/brokers/options?city=: the realtor finder's filter options (specializations, locations,
+ * languages, genders) for a city. They are built from every firm the directory lists there, so the
+ * server reads those pages once per city and keeps the short lists, instead of every visitor's browser
+ * downloading every firm one page after another (performance audit PERF-06).
+ */
+export async function directoryOptionsRoute(request: Request) {
+  return handle(async () => {
+    guardSearch(request, Date.now(), "broker-options");
+    const city = citySchema.parse(new URL(request.url).searchParams.get("city") || "");
+    return directoryOptionsCache.get(city, DIRECTORY_OPTIONS_TTL_MS, async () => directoryOptions(await allDirectoryFirms(city)));
+  }, 60);
+}
+/** Forgets every city's filter options (tests). */
+export const resetDirectoryOptions = () => directoryOptionsCache.clear();
 export async function searchRoute(request: Request) {
   return handle(async () => {
     guardSearch(request);

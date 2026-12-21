@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Scale } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { accountQueries } from "@/lib/queries";
@@ -109,7 +109,7 @@ export function useSaveToggle(list: SavedList, kind: SavedKind, id: string, titl
 
   // Signed in from rezide.in's popup: finish what the guest tapped (shortlist waits for the account's list).
   const { ready, on: accountOn, add } = account;
-  useEffect(() => {
+  const finishPending = useEffectEvent(() => {
     if (!session || readPending() !== pendingKey) return;
     if (accountList) {
       if (!ready) return;
@@ -120,6 +120,9 @@ export function useSaveToggle(list: SavedList, kind: SavedKind, id: string, titl
     writePending(null);
     if (!device) toggleOnDevice();
   });
+  // Runs when signing in, the account's list loading or the saved state changes, not after every
+  // render of every save button (performance audit PERF-13).
+  useEffect(() => finishPending(), [session, pendingKey, accountList, ready, accountOn, device]);
 
   const run = () => {
     if (accountList) return account.run();

@@ -21,8 +21,11 @@ function uniqueLabels(values: string[]) {
   return [...labels.values()].sort((a, b) => a.localeCompare(b));
 }
 
+/** The realtor finder's filter options. */
+export type DirectoryOptions = { locations: string[]; specializations: string[]; languages: string[]; genders: DirectoryGender[] };
+
 /** Options come from every directory page, independently of the current filters. */
-export function directoryOptions(firms: DirectoryFirm[]) {
+export function directoryOptions(firms: DirectoryFirm[]): DirectoryOptions {
   const people = firms.flatMap(firm => firm.people);
   const presentGenders = new Set(people.map(person => genderFromSalutation(person.salutation)));
   return {

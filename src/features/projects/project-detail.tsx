@@ -271,6 +271,7 @@ export function ProjectDetailView({ id }: { id: string }) {
 
           <ReraDetails project={p} />
 
+          {/* Turning this section back on: also set SHOW_PROJECT_UNITS in src/services/projects.ts, or `listings` stays empty. */}
           {/* {listings.length > 0 && (
             <section aria-labelledby="units-heading" className="flex min-w-0 flex-col py-10">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

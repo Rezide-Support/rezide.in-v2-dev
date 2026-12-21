@@ -3,12 +3,24 @@
 import Image from "next/image";
 import useEmblaCarousel from "embla-carousel-react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { isRezideMediaUrl } from "@/lib/listing-media";
+import { useNearViewport } from "@/lib/use-near-viewport";
 
 const MAX_CARD_IMAGES = 5;
 const EMPTY_IMAGE = "/images/empty.gif";
+/**
+ * Whether the card's slider should run: once the card is near the screen (300px, so it's ready
+ * before a swipe), or at once on focus or a pointer. Until then the first photo shows as it always
+ * does, without a slider set up for every card in a long list (performance audit PERF-13).
+ */
+function useStartWhenNear() {
+  const ref = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(ref);
+  const [forced, setForced] = useState(false);
+  return { ref, started: near || forced, start: () => setForced(true) };
+}
 
 export function PropertyCardImageCarousel({
   images,
@@ -30,6 +42,7 @@ export function PropertyCardImageCarousel({
   const slides = images.slice(0, maxImages).map((src) => src.trim() || fallbackImage);
   const visibleSlides = slides.length ? slides : [fallbackImage];
   const [viewportRef, emblaApi] = useEmblaCarousel({ loop: false });
+  const { ref: sliderRoot, started, start } = useStartWhenNear();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(visibleSlides.length > 1);
@@ -58,8 +71,12 @@ export function PropertyCardImageCarousel({
       aria-roledescription="carousel"
       aria-label={`${label} photos`}
       className="group/card-photos relative h-full w-full overflow-hidden bg-rez-cloud"
+      ref={sliderRoot}
+      onFocusCapture={started ? undefined : start}
+      onPointerEnter={started ? undefined : start}
     >
-      <div ref={viewportRef} className="h-full overflow-hidden">
+      {/* The slider attaches once started; before that the same slides show, on the first photo. */}
+      <div ref={started ? viewportRef : undefined} className="h-full overflow-hidden">
         <div className="flex h-full touch-pan-y">
           {visibleSlides.map((src, index) => {
             const imageSrc = failedImages.has(src) ? fallbackImage : src;

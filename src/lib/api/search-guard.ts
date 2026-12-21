@@ -18,9 +18,15 @@ const LIMITS_KEY = Symbol.for("rezide.searchLimits.v1");
 const store = globalThis as typeof globalThis & { [LIMITS_KEY]?: Map<string, { at: number; count: number }> };
 const limits = (store[LIMITS_KEY] ??= new Map<string, { at: number; count: number }>());
 
-export function guardSearch(request: Request, now = Date.now()) {
+/**
+ * Throws a 429 ProxyError once the visitor is over the limit. `scope` gives a route its own
+ * counts (e.g. "facets"), so it can't use up the suggestion searches' allowance; without it the
+ * suggestion searches' counts are used, as before.
+ */
+export function guardSearch(request: Request, now = Date.now(), scope?: string) {
   const ip = clientIp(request);
-  const buckets: [string, number][] = ip ? [[`ip:${ip}`, PER_IP_MAX]] : [["unknown-visitors", UNKNOWN_VISITORS_MAX]];
+  const prefix = scope ? `${scope}:` : "";
+  const buckets: [string, number][] = ip ? [[`${prefix}ip:${ip}`, PER_IP_MAX]] : [[`${prefix}unknown-visitors`, UNKNOWN_VISITORS_MAX]];
   const entries = buckets.map(([key, max]) => {
     const hit = limits.get(key);
     const entry = hit && now - hit.at < WINDOW ? hit : { at: now, count: 0 };

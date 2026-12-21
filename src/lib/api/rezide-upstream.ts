@@ -31,7 +31,7 @@ export function upstream(rawPath: string, rawBody?: unknown, ttl = 0, admin = tr
   // Never more than MAX_PAGE_SIZE rows per backend request (src/lib/api/page-size.ts).
   const path = capPageSizeInUrl(rawPath);
   const body = capPageSizeIn(rawBody);
-  if (!(ttl > 0)) return request(path, body, ttl, admin);
+  if (!(ttl > 0)) return request(path, body, admin);
   const key = JSON.stringify([admin, path, body ?? null]);
   const now = Date.now();
   const hit = cache.get(key);
@@ -41,7 +41,7 @@ export function upstream(rawPath: string, rawBody?: unknown, ttl = 0, admin = tr
     cache.set(key, hit);
     return hit.value;
   }
-  const value = request(path, body, ttl, admin);
+  const value = request(path, body, admin);
   const entry: Cached = { value, ttlMs: ttl * 1000 };
   cache.delete(key);
   cache.set(key, entry);
@@ -60,7 +60,12 @@ export function upstream(rawPath: string, rawBody?: unknown, ttl = 0, admin = tr
 /** Empties the response cache (tests). */
 export const resetUpstreamCache = () => cache.clear();
 
-async function request(path: string, body: unknown, ttl: number, admin: boolean): Promise<unknown> {
+/**
+ * One backend call. Never stored in Next's data cache: upstream()'s memory cache above already keeps
+ * the answers that should be kept (with their ttl), so a second copy on disk was written on every
+ * cached read and almost never read (PERF-23).
+ */
+async function request(path: string, body: unknown, admin: boolean): Promise<unknown> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (admin && process.env.REQUEST_SERVICE_SECRET) headers["x-request-service-secret"] = process.env.REQUEST_SERVICE_SECRET;
@@ -70,7 +75,7 @@ async function request(path: string, body: unknown, ttl: number, admin: boolean)
       method: body === undefined ? "GET" : "POST", headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(15_000),
-      ...(ttl ? { cache: "force-cache" as const, next: { revalidate: ttl } } : { cache: "no-store" as const }),
+      cache: "no-store",
     });
   } catch (error) {
     const timeout = isTimeout(error);

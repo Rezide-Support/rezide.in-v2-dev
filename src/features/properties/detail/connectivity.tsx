@@ -120,7 +120,7 @@ export function Connectivity({
             <TabsTrigger
               key={c}
               value={c}
-              className="h-9 flex-none rounded-lg border border-gray-500 bg-white px-4 py-1.5 text-sm font-medium whitespace-nowrap text-gray-800 after:hidden data-active:border-black data-active:bg-black data-active:text-white data-active:shadow-none data-active:hover:text-white sm:min-w-[120px] sm:flex-1"
+              className="h-9 flex-none rounded-lg border border-gray-500 bg-white px-4 py-1.5 text-sm font-medium whitespace-nowrap text-gray-800 after:hidden data-active:border-black data-active:bg-black data-active:text-white data-active:shadow-none data-active:hover:text-white focus-visible:border-gray-500 focus-visible:ring-0 focus-visible:outline-none data-active:focus-visible:border-black sm:min-w-[120px] sm:flex-1"
             >
               {c}
             </TabsTrigger>

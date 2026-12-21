@@ -240,6 +240,14 @@
   will-change: scale, translate;
 }
 
+/* The slow zoom pauses while its hero is scrolled out of view (usePauseOffscreen, PERF-27) and
+   carries on from the same frame when it comes back. `!important` because the property pages'
+   zoom (property-density.css) is set by a more specific selector. */
+[data-offscreen] .ken-burns,
+[data-offscreen] .hero-photo-frame img {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

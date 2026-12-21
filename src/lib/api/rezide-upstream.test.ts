@@ -57,4 +57,13 @@ describe("backend reads through upstream() (incident review FE-9)", () => {
     await expect(directoryPage({})).resolves.toMatchObject({ broker_count: 0 });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps cached answers in memory only, never also in Next's data cache (PERF-23)", async () => {
+    await upstream("/brokers/get-broker/abc", undefined, 60);
+    await upstream("/brokers/get-broker/abc", undefined, 60);
+    expect(fetch).toHaveBeenCalledTimes(1); // the repeat came from memory
+    const init = fetch.mock.calls[0][1] as RequestInit & { next?: unknown };
+    expect(init.cache).toBe("no-store");
+    expect(init.next).toBeUndefined();
+  });
 });

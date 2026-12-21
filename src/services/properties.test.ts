@@ -568,6 +568,22 @@ describe("filter counts and groups (from the city's listings)", () => {
     expect(f.facets.localities).toEqual({ Powai: 1, Parel: 1 });
   });
 
+  it("reuses filter counts while the listings are unchanged, and recounts after a reload (PERF-01)", async () => {
+    const first = await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
+    // Same listings and criteria: the stored result, not a recount.
+    expect(await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }))).toBe(first);
+    // Other criteria are counted on their own.
+    const other = await listingFacets(defaultPropertyCriteria());
+    expect(other).not.toBe(first);
+    expect(other.total).toBe(3);
+    // A reloaded index is a new listings array: counted again, from the new listings.
+    clearListingIndex();
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [powai3], result_sale: 1, result_rent: 0 });
+    const reloaded = await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
+    expect(reloaded).not.toBe(first);
+    expect(reloaded.total).toBe(1);
+  });
+
   it("summarises listings per locality, leaving withheld prices out of the range", async () => {
     const { groups } = await listingGroups(defaultPropertyCriteria(), "locality");
     expect(groups).toEqual(
@@ -576,6 +592,20 @@ describe("filter counts and groups (from the city's listings)", () => {
         expect.objectContaining({ key: "Parel", count: 1, minPrice: null, maxPrice: null }),
       ]),
     );
+  });
+
+  it("reuses groups while the listings are unchanged, and regroups after a reload (PERF-02)", async () => {
+    const first = await listingGroups(defaultPropertyCriteria(), "locality");
+    const again = await listingGroups(defaultPropertyCriteria(), "locality");
+    expect(again.groups).toBe(first.groups);
+    // Another grouping or other filters are worked out on their own.
+    const byProject = await listingGroups(defaultPropertyCriteria(), "project");
+    expect(byProject.groups).not.toBe(first.groups);
+    expect((await listingGroups(defaultPropertyCriteria({ bhk: ["2 BHK"] }), "locality")).groups).toEqual([expect.objectContaining({ key: "Powai", count: 1 })]);
+    clearListingIndex();
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [powai3], result_sale: 1, result_rent: 0 });
+    const reloaded = await listingGroups(defaultPropertyCriteria(), "locality");
+    expect(reloaded.groups).toEqual([expect.objectContaining({ key: "Powai", count: 1 })]);
   });
 
   it("downloads a city once and reuses it", async () => {
@@ -630,6 +660,18 @@ describe("the map view's list", () => {
     const page = await searchListingsInArea(defaultPropertyCriteria(), powai);
     expect(page.items.map((p) => p.id).sort()).toEqual(["in", "two"]);
     expect(page.total).toBe(2);
+  });
+
+  it("reuses an area's list while the listings are unchanged, and refilters after a reload (PERF-02)", async () => {
+    const first = await searchListingsInArea(defaultPropertyCriteria(), powai);
+    await expect(searchListingsInArea(defaultPropertyCriteria(), powai)).resolves.toBe(first);
+    // Another area or other filters are worked out on their own.
+    await expect(searchListingsInArea(defaultPropertyCriteria({ bhk: ["2 BHK"] }), powai)).resolves.toMatchObject({ total: 1, items: [{ id: "two" }] });
+    await expect(searchListingsInArea(defaultPropertyCriteria(), [80, 10, 81, 11])).resolves.toMatchObject({ total: 0 });
+    clearListingIndex();
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [inView], result_sale: 1, result_rent: 0 });
+    const reloaded = await searchListingsInArea(defaultPropertyCriteria(), powai);
+    expect(reloaded.items.map((p) => p.id)).toEqual(["in"]);
   });
 
   it("joins focused spatial member codes to full listing cards without dropping other cluster members", async () => {

@@ -281,9 +281,52 @@ export async function fetchProperty(id: string): Promise<PropertyDetail> {
 /** Listings the counts, groups and map list are computed from. */
 const indexFor = (c: PropertySearchCriteria) => listingIndex(c.city, c.intent, c.category);
 
+/** One kind of result (filter counts, groups…), kept per listings array. */
+type SnapshotResults = WeakMap<Property[], Map<string, unknown>>;
+/**
+ * Results worked out from the city listing index, kept per listings array (performance audit PERF-01,
+ * PERF-02). The index hands out the same array until it reloads, and a reload is a new array, so a
+ * result is never served for listings other than the ones it came from. Weakly held: a replaced
+ * array and its results are freed together. On globalThis, as the index is, so every route bundle in
+ * the process shares them.
+ */
+const SNAPSHOT_KEY = Symbol.for("rezide.listingSnapshotResults.v1");
+const snapshotStore = globalThis as typeof globalThis & { [SNAPSHOT_KEY]?: Map<string, SnapshotResults> };
+const snapshotResults = (snapshotStore[SNAPSHOT_KEY] ??= new Map<string, SnapshotResults>());
+
+/**
+ * `compute()`'s result for these listings and `key`, worked out once and reused while `listings` is
+ * the index's array. At most `max` keys per kind and array, least recently used evicted first.
+ * Callers must not change what it returns: the next caller gets the same object.
+ */
+function fromSnapshot<T>(kind: string, listings: Property[], key: string, max: number, compute: () => T): T {
+  let byListings = snapshotResults.get(kind);
+  if (!byListings) snapshotResults.set(kind, (byListings = new WeakMap()));
+  let results = byListings.get(listings);
+  if (!results) byListings.set(listings, (results = new Map()));
+  if (results.has(key)) {
+    const hit = results.get(key) as T;
+    // Least recently used order: a read moves the entry to the end.
+    results.delete(key);
+    results.set(key, hit);
+    return hit;
+  }
+  const value = compute();
+  results.set(key, value);
+  if (results.size > max) results.delete(results.keys().next().value as string);
+  return value;
+}
+
+/** Results of one kind kept per index snapshot (filter counts, groups, map-area pages). */
+const MAX_RESULTS_PER_INDEX = 200;
+
 /** Server only: one page of the listings in part of the map. The backend can't search by area. */
 export async function searchListingsInArea(criteria: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}): Promise<Paginated<Property>> {
-  if (!focus && mapZoom === undefined && !boundary.cityBoundary && !boundary.polygon) return searchProperties(await indexFor(criteria), criteria, area);
+  if (!focus && mapZoom === undefined && !boundary.cityBoundary && !boundary.polygon) {
+    // A scan of the whole city index: reused for the same area and filters (performance audit PERF-02).
+    const listings = await indexFor(criteria);
+    return fromSnapshot("areaSearch", listings, JSON.stringify([criteria, area]), MAX_RESULTS_PER_INDEX, () => searchProperties(listings, criteria, area));
+  }
   // Use the same backend filters (and the same city boundary or drawn area) for visible pins and selected cluster members.
   const members = await searchMap({ bbox: area, zoom: focus ? 18 : mapZoom ?? 18, focus, ...mapFiltersFor(criteria), ...boundary });
   const rows: ListingItem[] = members.items.flatMap(item => item.type === "listing" ? [item] : item.type === "cluster" && !focus ? [] : (item.listings ?? []).map(listing => ({ ...listing, type: "listing" as const, lat: listing.lat ?? item.lat, lng: listing.lng ?? item.lng })));
@@ -292,7 +335,8 @@ export async function searchListingsInArea(criteria: PropertySearchCriteria, are
   // (it used to load every category × buy and rent: up to 10 full-city downloads, incident review FE-3).
   // A pin of another kind still shows, as a summary card without photos.
   const inventory = rows.length ? await indexFor(criteria).catch(() => []) : [];
-  const records = new Map(inventory.flatMap(property => [[property.id, property] as const, ...(property.listingCode ? [[property.listingCode, property] as const] : [])]));
+  // Built once per index snapshot rather than on every map move (performance audit PERF-02).
+  const records = fromSnapshot("recordsById", inventory, "", 1, () => new Map(inventory.flatMap(property => [[property.id, property] as const, ...(property.listingCode ? [[property.listingCode, property] as const] : [])])));
   const unique = new Map<string, Property>();
   for (const row of rows) {
     const key = row.listingId ?? row.title + ":" + row.lat + ":" + row.lng;
@@ -334,12 +378,18 @@ export async function listingFacets(criteria: PropertySearchCriteria): Promise<P
   // Counted from the cached city listing index for every category. Homes used to add one backend
   // count request per filter option (~134 per call, API inspection P-46 / FO-P-01): no page reads
   // these homes counts, but the public route let any client or crawler trigger that fan-out.
-  return propertyFacets(await indexFor(criteria), criteria, options);
+  const listings = await indexFor(criteria);
+  // The count scans every listing once per option value, synchronously: reuse it while the
+  // listings it was counted from are still the ones in the index (performance audit PERF-01).
+  return fromSnapshot("facets", listings, JSON.stringify(criteria), MAX_RESULTS_PER_INDEX, () => propertyFacets(listings, criteria, options));
 }
 
 /** Server only: matching listings summarised per locality or per project (the Location / Projects views). */
 export async function listingGroups(criteria: PropertySearchCriteria, groupBy: PropertyGroupBy): Promise<PropertyGroups> {
-  return { groupBy, groups: groupProperties(await indexFor(criteria), criteria, groupBy) };
+  const listings = await indexFor(criteria);
+  // Filters and sorts the whole city index: reused for the same filters (performance audit PERF-02).
+  const groups = fromSnapshot("groups", listings, JSON.stringify([criteria, groupBy]), MAX_RESULTS_PER_INDEX, () => groupProperties(listings, criteria, groupBy));
+  return { groupBy, groups };
 }
 
 /** Listing query string without paging, sorting or view (they don't change counts or groups). */

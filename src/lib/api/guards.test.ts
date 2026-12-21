@@ -57,4 +57,29 @@ describe("lead and search limits (incident review FE-11)", () => {
     expect(() => guardSearch(search({ "x-forwarded-for": "203.0.113.1" }))).toThrow(/Too many searches/);
     expect(() => guardSearch(search({ "x-forwarded-for": "203.0.113.2" }))).not.toThrow();
   });
+
+  it("gives a scoped route its own allowance (performance audit PERF-01)", () => {
+    vi.stubEnv("LEAD_TRUST_PROXY", "true");
+    const visitor = { "x-forwarded-for": "203.0.113.1" };
+    times(120, () => guardSearch(search(visitor), Date.now(), "facets"));
+    expect(() => guardSearch(search(visitor), Date.now(), "facets")).toThrow(/Too many searches/);
+    // The visitor's suggestion searches are untouched by the filter counts.
+    expect(() => guardSearch(search(visitor))).not.toThrow();
+  });
+
+  it("gives the groups and map list routes their own allowances (performance audit PERF-02)", async () => {
+    vi.stubEnv("LEAD_TRUST_PROXY", "true");
+    const visitor = { "x-forwarded-for": "203.0.113.2" };
+    const { GET: groups } = await import("@/app/api/properties/groups/route");
+    const { GET: properties } = await import("@/app/api/properties/route");
+    times(120, () => guardSearch(search(visitor), Date.now(), "groups"));
+    // Checked before any listing is loaded, so no backend is needed here.
+    const blocked = await groups(new Request("http://localhost/api/properties/groups?groupBy=locality", { headers: visitor }));
+    expect(blocked.status).toBe(429);
+    times(120, () => guardSearch(search(visitor), Date.now(), "map-list"));
+    const blockedMap = await properties(new Request("http://localhost/api/properties?bbox=72.85,19.05,72.95,19.2", { headers: visitor }));
+    expect(blockedMap.status).toBe(429);
+    // Each allowance is separate: the visitor's suggestion searches still work.
+    expect(() => guardSearch(search(visitor))).not.toThrow();
+  });
 });

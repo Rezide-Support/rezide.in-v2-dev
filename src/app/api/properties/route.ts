@@ -1,5 +1,7 @@
 import { publicCache } from "@/lib/api/cache-headers";
 import { ApiError } from "@/lib/api/client";
+import { ProxyError } from "@/lib/api/proxy-error";
+import { guardSearch } from "@/lib/api/search-guard";
 import { parsePropertyCriteria } from "@/features/search/criteria";
 import { parseMapArea } from "@/features/search/match";
 import { MAP_PAGE_SIZE } from "@/lib/constants";
@@ -18,6 +20,16 @@ import { searchListings, searchListingsInArea } from "@/services/properties";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const area = parseMapArea(searchParams.get("bbox"));
+  // The map list reads the whole city index, so each visitor gets a per-minute allowance of its own
+  // (performance audit PERF-02). A plain search (no bbox) isn't limited, as before.
+  if (area) {
+    try {
+      guardSearch(request, Date.now(), "map-list");
+    } catch (error) {
+      if (error instanceof ProxyError) return Response.json({ message: error.message }, { status: error.status });
+      throw error;
+    }
+  }
   const focus = searchParams.get("focus") || undefined;
   if (focus && (focus.length > 2000 || !/^[a-zA-Z0-9_.:-]+(?:>[a-zA-Z0-9_.:-]+)*$/.test(focus))) return Response.json({ message: "Invalid map focus." }, { status: 400 });
   const mapZoom = searchParams.has("mapZoom") ? Number(searchParams.get("mapZoom")) : undefined;

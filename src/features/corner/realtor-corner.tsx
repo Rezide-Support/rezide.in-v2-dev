@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Icon, type IconName } from "@/components/brand/icon";
@@ -162,8 +163,10 @@ function PhoneMockup() {
 
 function Hero({ onRequestAccess }: { onRequestAccess: () => void }) {
   const hero = HERO_IMAGES.corner;
+  const section = useRef<HTMLElement>(null);
+  usePauseOffscreen(section);
   return (
-    <section className="relative overflow-hidden bg-rez-forest px-4 py-12 text-rez-full-white md:px-8 md:py-20">
+    <section ref={section} className="relative overflow-hidden bg-rez-forest px-4 py-12 text-rez-full-white md:px-8 md:py-20">
       <style>{`@keyframes rez-corner-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}@media (prefers-reduced-motion:no-preference){.corner-phone-float{animation:rez-corner-float 6s ease-in-out infinite}}`}</style>
       <Image src={hero.src} alt="" fill priority sizes="100vw" quality={70} className="ken-burns object-cover opacity-45" />
       <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(2,17,12,.92)_0%,rgba(2,17,12,.7)_55%,rgba(2,17,12,.35)_100%)]" />

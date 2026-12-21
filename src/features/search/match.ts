@@ -24,7 +24,24 @@ import {
  * Within a filter group values are OR-ed; across groups they are AND-ed.
  */
 
-const norm = (s: string) => s.toLocaleLowerCase("en-IN").normalize("NFKD");
+/**
+ * Distinct strings normalised so far. `norm` is pure, so a remembered result is exactly what it would
+ * compute again. The filter counts call it millions of times on the same few hundred values
+ * (cities, localities, labels), and locale lower-casing plus Unicode normalisation is costly.
+ * Emptied when full, so free text (search terms, titles) can't grow it without bound.
+ */
+const normalised = new Map<string, string>();
+const MAX_NORMALISED = 20_000;
+
+const norm = (s: string) => {
+  let out = normalised.get(s);
+  if (out === undefined) {
+    out = s.toLocaleLowerCase("en-IN").normalize("NFKD");
+    if (normalised.size >= MAX_NORMALISED) normalised.clear();
+    normalised.set(s, out);
+  }
+  return out;
+};
 
 /** Every whitespace-separated token must appear in at least one of the fields. */
 export function matchesText(query: string, fields: (string | undefined)[]): boolean {
@@ -367,13 +384,32 @@ export type PropertyGroupSummary = {
   image: string | null;
 };
 
+/**
+ * The map view's project headings: the ids of the first listing of each project that the map shows as
+ * a project pin. Worked out once per results change, in one pass (performance audit PERF-11).
+ */
+export function projectHeadIds(listings: Pick<Property, "id" | "projectId">[], mapItems: { type: string; projectId?: string }[]): Set<string> {
+  const onMap = new Set(mapItems.flatMap((item) => (item.type === "project" && item.projectId ? [item.projectId] : [])));
+  const heads = new Set<string>();
+  const seen = new Set<string>();
+  for (const listing of listings) {
+    if (!listing.projectId || seen.has(listing.projectId)) continue;
+    seen.add(listing.projectId);
+    if (onMap.has(listing.projectId)) heads.add(listing.id);
+  }
+  return heads;
+}
+
 /** Listings matching `c`, summarised per locality or per project (only non-empty groups). */
 export function groupProperties(all: Property[], c: PropertySearchCriteria, by: PropertyGroupBy): PropertyGroupSummary[] {
   const groups = new Map<string, Property[]>();
   for (const p of sortProperties(all.filter((x) => matchesProperty(x, c)), "latest")) {
     const key = by === "locality" ? p.locality : p.projectId;
     if (!key) continue;
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+    // Appended in place: copying the group for every listing was quadratic in its size (PERF-02).
+    const group = groups.get(key);
+    if (group) group.push(p);
+    else groups.set(key, [p]);
   }
   return [...groups].map(([key, items]) => {
     // Withheld prices (sent as 0) don't count towards the range.

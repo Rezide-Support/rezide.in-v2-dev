@@ -1,7 +1,7 @@
 import type { Intent, LatLng, PropertyCategory, PropertySearchCriteria } from "@/types/models";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { ApiError } from "@/lib/api/client";
-import { backOff, expandBbox, isBackingOff, readCache, shared, withCallerAbort, takeToken, writeCache, type BBox } from "./map-request-policy";
+import { backOff, expandBbox, isBackingOff, readCache, shared, writeCache, type BBox } from "./map-request-policy";
 import { SALE_BHK_OPTIONS, SALE_FURNISHING_ID_TO_LABEL, SALE_FURNISHING_OPTIONS, SALE_LISTING_OPTIONS, SALE_PROPERTY_TYPES } from "@/features/search/sale-filter-options";
 
 /*
@@ -212,14 +212,14 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
       if (value !== undefined && Number.isFinite(value) && value >= 0) params.set(key, String(value));
     }
     const url = `${SPATIAL_API_URL}${ENDPOINT}?${params}`;
-    data = await withCallerAbort(shared(url, async () => {
-      // The request budget is per browser. On the server it would be one budget shared by every
-      // visitor, with an unbounded wait, so the server skips it and fails fast instead.
+    data = await shared(url, async () => {
+      // The request budget is per browser (taken by `shared` before this runs, and given up with
+      // the search if every view that wanted it has moved on: performance audit PERF-12). On the
+      // server it would be one budget shared by every visitor, with an unbounded wait, so the server
+      // skips it and fails fast instead.
       if (isServer) {
         if (isBackingOff()) throw busy("Too many map searches right now. Please wait a moment and try again.");
         if (serverInFlight >= SERVER_MAX_IN_FLIGHT) throw busy("The map is busy right now. Please try again in a moment.");
-      } else {
-        await takeToken();
       }
       if (isServer) serverInFlight++;
       try {
@@ -242,7 +242,7 @@ export async function searchMap(view: MapView, signal?: AbortSignal, { fresh = f
       } finally {
         if (isServer) serverInFlight--;
       }
-    }), signal);
+    }, { signal, budget: !isServer });
   }
   if (signal?.aborted) throw signal.reason;
   const [w, s, e, n] = view.bbox;

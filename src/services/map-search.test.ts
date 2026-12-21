@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapStartFor, toMapPoint } from "@/features/search/use-map-markers";
-import { containsBbox, expandBbox, readCache, resetRequestPolicy, writeCache, type BBox } from "@/services/map-request-policy";
+import { containsBbox, expandBbox, readCache, resetRequestPolicy, shared, writeCache, type BBox } from "@/services/map-request-policy";
 import { defaultPropertyCriteria, parsePropertyCriteria, serializePropertyCriteria } from "@/features/search/criteria";
 import { SPATIAL_API_URL, itemPrice, mapFiltersFor, spatialCriteriaFor, openableListingId, searchMap } from "@/services/map-search";
 
@@ -134,6 +134,86 @@ describe("request policy", () => {
     expect(readCache("s|14", [72.1, 19.1, 72.9, 19.9])).toBe("hit");
     expect(readCache("s|15", [72.1, 19.1, 72.9, 19.9])).toBeNull();
     expect(readCache("s|14", [71, 19, 73, 20])).toBeNull();
+  });
+});
+
+describe("map searches waiting for request budget (performance audit PERF-12)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetRequestPolicy();
+  });
+  afterEach(() => vi.useRealTimers());
+  /** Uses up the burst, so the next search waits for budget (one every 2 seconds). */
+  const useBurst = async () => {
+    for (let i = 0; i < 8; i++) await shared(`burst-${i}`, async () => i, { budget: true });
+  };
+  const caller = () => new AbortController();
+
+  it("drops a superseded search before it is sent, so the latest view gets the next budget", async () => {
+    await useBurst();
+    const old = caller();
+    const runOld = vi.fn(async () => "old");
+    const oldSearch = shared("old", runOld, { signal: old.signal, budget: true });
+    const runLatest = vi.fn(async () => "latest");
+    const latest = shared("latest", runLatest, { signal: caller().signal, budget: true });
+    old.abort(new DOMException("Moved on", "AbortError"));
+    await expect(oldSearch).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(latest).resolves.toBe("latest");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(runOld).not.toHaveBeenCalled();
+  });
+
+  it("still sends a search another view is waiting for", async () => {
+    await useBurst();
+    const run = vi.fn(async () => "shared");
+    const first = caller();
+    const leaving = shared("same", run, { signal: first.signal, budget: true });
+    const staying = shared("same", run, { signal: caller().signal, budget: true });
+    first.abort();
+    await expect(leaving).rejects.toBeDefined();
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(staying).resolves.toBe("shared");
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a search a caller without a signal waits for", async () => {
+    await useBurst();
+    const run = vi.fn(async () => "kept");
+    const leaving = caller();
+    shared("kept", run, { signal: leaving.signal, budget: true }).catch(() => undefined);
+    const keeper = shared("kept", run, { budget: true });
+    leaving.abort();
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(keeper).resolves.toBe("kept");
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("lets a sent search finish for the cache, and starts a dropped one afresh when asked again", async () => {
+    let finish!: (value: string) => void;
+    const run = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    const sentCaller = caller();
+    const sent = shared("sent", run, { signal: sentCaller.signal, budget: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
+    sentCaller.abort();
+    await expect(sent).rejects.toBeDefined();
+    // Still the same request in flight: a caller joining now shares its answer.
+    const joined = shared("sent", run, { budget: true });
+    finish("done");
+    await expect(joined).resolves.toBe("done");
+    expect(run).toHaveBeenCalledOnce();
+
+    resetRequestPolicy();
+    await useBurst();
+    const dropped = caller();
+    const again = vi.fn(async () => "again");
+    shared("again", again, { signal: dropped.signal, budget: true }).catch(() => undefined);
+    dropped.abort();
+    const retry = shared("again", again, { signal: caller().signal, budget: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(retry).resolves.toBe("again");
+    expect(again).toHaveBeenCalledOnce();
   });
 });
 

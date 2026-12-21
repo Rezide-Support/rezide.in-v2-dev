@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loadGoogleMaps, RED_PIN, type GoogleInfoWindow, type GoogleMap, type GoogleMaps, type GoogleMarker } from "@/lib/google-maps";
+import { useNearViewport } from "@/lib/use-near-viewport";
 import { cn } from "@/lib/utils";
 import type { Landmark, LatLng } from "@/types/models";
 
@@ -31,7 +32,12 @@ export function LandmarksMap({ center, landmarks, className }: { center: LatLng;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [lat, lng] = center;
 
+  // Google Maps (script, map and pins) loads once the map is about to be seen, not with the page:
+  // many visitors never scroll down to it (performance audit PERF-15). Until then the same
+  // "loading" placeholder shows as while the map loads.
+  const near = useNearViewport(el);
   useEffect(() => {
+    if (!near) return;
     let live = true;
     loadGoogleMaps().then(
       (g) => {
@@ -46,9 +52,9 @@ export function LandmarksMap({ center, landmarks, className }: { center: LatLng;
     return () => {
       live = false;
     };
-    // The map is made once; later centre changes are applied below.
+    // The map is made once, when near; later centre changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [near]);
 
   useEffect(() => {
     const g = maps.current;

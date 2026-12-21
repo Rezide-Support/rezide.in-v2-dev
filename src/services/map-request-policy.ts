@@ -7,17 +7,6 @@
 
 export type BBox = [west: number, south: number, east: number, north: number];
 
-/** Cancel one subscriber's wait without cancelling the shared network request. */
-export function withCallerAbort<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return pending;
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-    if (signal.aborted) { pending.catch(() => undefined); abort(); return; }
-    signal.addEventListener("abort", abort, { once: true });
-    pending.then(value => { signal.removeEventListener("abort", abort); resolve(value); }, error => { signal.removeEventListener("abort", abort); reject(error); });
-  });
-}
-
 export const CACHE_TTL_MS = 2 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 60;
 /** Up to BURST requests back to back, then one per REFILL_MS (~30 a minute sustained). */
@@ -52,7 +41,12 @@ type CacheEntry<T> = { scope: string; bbox: BBox; value: T; time: number };
 
 /** scope (endpoint + zoom) → fetched bounds → response; insertion order doubles as LRU order. */
 const cache = new Map<string, CacheEntry<unknown>>();
-const inflight = new Map<string, Promise<unknown>>();
+/**
+ * A request shared by identical concurrent searches: how many callers still wait for it, whether a
+ * caller can't give up (no signal), whether it has been sent, and how to drop it before it is.
+ */
+type Inflight = { promise: Promise<unknown>; callers: number; keep: boolean; sent: boolean; cancel: AbortController };
+const inflight = new Map<string, Inflight>();
 
 /** A cached response for this scope whose fetched bounds cover `bbox`, if still fresh. */
 export function readCache<T>(scope: string, bbox: BBox, now = Date.now()): T | null {
@@ -79,10 +73,61 @@ export function writeCache<T>(scope: string, bbox: BBox, value: T, now = Date.no
 /**
  * Identical concurrent requests share one network call. Once sent, a request may
  * finish (and fill the cache) even if the view that asked for it has moved on.
+ *
+ * With `budget`, the request first waits for request budget (takeToken). If every caller gives up
+ * (its `signal` aborts) while it waits, it is dropped without being sent, so a superseded view
+ * doesn't use up budget the latest view is waiting for (performance audit PERF-12). A caller
+ * without a signal keeps the request. Each caller's own `signal` rejects its promise when aborted.
  */
-export function shared<T>(key: string, run: () => Promise<T>): Promise<T> {
-  if (!inflight.has(key)) inflight.set(key, run().finally(() => inflight.delete(key)));
-  return inflight.get(key) as Promise<T>;
+export function shared<T>(key: string, run: () => Promise<T>, { signal, budget = false }: { signal?: AbortSignal; budget?: boolean } = {}): Promise<T> {
+  let entry = inflight.get(key);
+  if (!entry) {
+    const created: Inflight = { promise: Promise.resolve(), callers: 0, keep: false, sent: !budget, cancel: new AbortController() };
+    created.promise = (async () => {
+      if (budget) await takeToken(created.cancel.signal);
+      created.sent = true;
+      return run();
+    })().finally(() => {
+      if (inflight.get(key) === created) inflight.delete(key);
+    });
+    // A dropped request has no one left to tell.
+    created.promise.catch(() => undefined);
+    inflight.set(key, created);
+    entry = created;
+  }
+  const current = entry;
+  if (!signal) {
+    current.keep = true;
+    return current.promise as Promise<T>;
+  }
+  const leave = () => {
+    current.callers--;
+    if (current.callers > 0 || current.keep || current.sent) return;
+    // Nobody wants it and it hasn't been sent: drop it, so the next identical search starts afresh.
+    if (inflight.get(key) === current) inflight.delete(key);
+    current.cancel.abort(signal.reason);
+  };
+  current.callers++;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      leave();
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    current.promise.then(
+      (value) => {
+        signal.removeEventListener("abort", abort);
+        current.callers--;
+        resolve(value as T);
+      },
+      (error) => {
+        signal.removeEventListener("abort", abort);
+        current.callers--;
+        reject(error);
+      },
+    );
+  });
 }
 
 let tokens = BURST;

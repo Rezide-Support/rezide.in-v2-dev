@@ -1,8 +1,9 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { priceLabel, propertyHref } from "@/features/properties/property-card";
-import { projectHref } from "@/features/projects/project-card";
+import { priceLabel } from "@/features/properties/price-label";
+import { propertyHref } from "@/lib/property-url";
+import { projectPath as projectHref } from "@/lib/project-url";
 import { formatArea, formatDate, formatNumber, formatPrice, formatRate, pluralize } from "@/lib/format";
 import { projectQueries, propertyQueries } from "@/lib/queries";
 import { compareGroupOf, type CompareGroup, type SavedItem } from "@/stores/saved";

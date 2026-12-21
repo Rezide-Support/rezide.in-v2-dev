@@ -371,9 +371,16 @@ export async function getProjectsByIds(ids: string[], city: string): Promise<Pag
 const RELATED_COUNT = 6;
 /** The most listings a project page lists per purpose. */
 const MAX_LISTINGS = 100;
+/**
+ * Whether the project page shows its "Available apartments" section. That section is commented
+ * out in src/features/projects/project-detail.tsx, so its listings (up to 100 for sale and 100 for
+ * rent, 2–4 backend calls) aren't loaded: nothing on the page reads them (performance audit
+ * PERF-05). Turn this on together with that section.
+ */
+const SHOW_PROJECT_UNITS = false;
 
 /** A project's listings. The backend's project_id filter misses listings here, so they're found by name, and kept by id. */
-async function listingsOf(projectId: string, projectName: string): Promise<Property[]> {
+export async function listingsOf(projectId: string, projectName: string): Promise<Property[]> {
   if (usesFrontendService("listings")) {
     const purpose = async (intent: Intent) => {
       const out: Property[] = [];
@@ -473,7 +480,7 @@ const loadProjectDetail = async (id: string): Promise<ProjectDetail> => {
   const { project, similarIds, place, localityName } = usesFrontendService("project-detail") ? await serviceDetailBase(id) : await backendDetailBase(id);
 
   const [listings, landmarks, locality, similar, nearby, developer] = await Promise.all([
-    listingsOf(id, project.name).catch(orEmpty<Property[]>([])),
+    SHOW_PROJECT_UNITS ? listingsOf(id, project.name).catch(orEmpty<Property[]>([])) : Promise.resolve<Property[]>([]),
     fetchLandmarks(id).catch(orEmpty(undefined)),
     localityName ? findLocality(localityName).catch(orEmpty(null)) : Promise.resolve(null),
     getProjectsByIds(similarIds, project.city).then((p) => p.items).catch(orEmpty<Project[]>([])),

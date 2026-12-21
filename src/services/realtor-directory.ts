@@ -1,6 +1,7 @@
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { queryOptions } from "@tanstack/react-query";
 import { directoryBody, type DirectoryFilters, type DirectoryPage, type DirectorySuggestion, type DirectoryFirmDetail, type DirectoryPersonDetail } from "@/features/realtors/directory-model";
+import type { DirectoryOptions } from "@/features/realtors/directory-filtering";
 import type { Paginated, Property } from "@/types/models";
 
 export type FirmListingPage = Paginated<Property> & { sale: number; rent: number };
@@ -49,6 +50,9 @@ export const directoryQueries = {
   listings: (firmId: string, purpose: "sale" | "rent", page: number) => queryOptions({ queryKey: ["realtor-directory", "listings", firmId, purpose, page], queryFn: ({ signal }) => directoryRequest<FirmListingPage>(`/api/brokers/listings?firm_id=${encodeURIComponent(firmId)}&purpose=${purpose}&page=${page}`, undefined, signal), enabled: !!firmId, staleTime: 60_000 }),
   firms: (filters: DirectoryFilters, page: number) => queryOptions({ queryKey: ["realtor-directory", "firms", filters, page], queryFn: ({ signal }) => loadFirmPage(filters, page, 6, signal), staleTime: 60_000 }),
   people: (filters: DirectoryFilters) => queryOptions({ queryKey: ["realtor-directory", "people", filters], queryFn: ({ signal }) => loadAllFirms(filters, signal), staleTime: 60_000 }),
+  // The finder's filter options for a city, built on the server from every firm there and kept for
+  // 10 minutes, so the browser makes one small request instead of reading every firm (PERF-06).
+  options: (city: string) => queryOptions({ queryKey: ["realtor-directory", "options", city], queryFn: ({ signal }) => directoryRequest<DirectoryOptions>(`/api/brokers/options?city=${encodeURIComponent(city)}`, undefined, signal), staleTime: 10 * 60_000 }),
   suggestions: (q: string) => queryOptions({ queryKey: ["realtor-directory", "suggestions", q], queryFn: ({ signal }) => directoryRequest<{ result: DirectorySuggestion[] }>(`/api/search?scope=broker&q=${encodeURIComponent(q)}`, undefined, signal), enabled: !!q.trim(), staleTime: 300_000 }),
 };
 

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   useId,
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -18,6 +19,7 @@ import {
 } from "@/features/search/criteria";
 import { useSearchSuggestions } from "@/features/search/use-search-suggestions";
 import { HeroSuggestions } from "@/features/search/hero-suggestions";
+import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
 import { CATEGORIES, PROJECT_STATUS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { SearchSuggestion, SuggestionKind, SuggestionScope } from "@/services/locations";
@@ -101,8 +103,11 @@ function HeroShell({
   fluid?: boolean;
   projectLayout?: boolean;
 }) {
+  const section = useRef<HTMLElement>(null);
+  usePauseOffscreen(section);
   return (
     <section
+      ref={section}
       data-hero-category={heroKey}
       data-property-hero={CATEGORIES.some(category => category.id === heroKey) || undefined}
       className={cn(

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
 import type { CredentialKey } from "./credentials";
 
 const BADGES: { key: CredentialKey; label: string; sub: string }[] = [
@@ -12,8 +13,10 @@ const BADGES: { key: CredentialKey; label: string; sub: string }[] = [
 ];
 
 export function RealtorHero({ search }: { search?: ReactNode }) {
+  const section = useRef<HTMLElement>(null);
+  usePauseOffscreen(section);
   return (
-    <section className="relative z-10 isolate flex min-h-[min(480px,75svh)] items-center bg-black px-5 py-8 sm:min-h-[520px] sm:px-8 sm:py-16 md:min-h-[calc(100svh-65px)] lg:py-24 short:lg:py-12">
+    <section ref={section} className="relative z-10 isolate flex min-h-[min(480px,75svh)] items-center bg-black px-5 py-8 sm:min-h-[520px] sm:px-8 sm:py-16 md:min-h-[calc(100svh-65px)] lg:py-24 short:lg:py-12">
       <div aria-hidden className="absolute inset-0 -z-20 overflow-hidden">
         <Image unoptimized src="/images/realtors/hero.png" alt="" fill priority sizes="100vw" quality={75} className="ken-burns hidden object-cover sm:block" />
         <div className="ken-burns absolute inset-0 overflow-hidden sm:hidden">

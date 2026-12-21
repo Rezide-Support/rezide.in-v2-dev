@@ -15,8 +15,13 @@ import { toListingFilters, toProperty, type BackendListing, type BackendListingP
  * per request. It loads only when one of those features asks for it (incident review FE-2).
  */
 
-/** How long a city's listings count as fresh. After that they're refreshed in the background. */
-const TTL_MS = 10 * 60_000;
+/**
+ * How long a city's listings count as fresh. After that they're refreshed in the background.
+ * 3 minutes (was 10), so filter counts, grouped views and the map list are at most ~3 minutes
+ * behind the backend. Each refresh re-reads the whole city (up to 5,000 listings, ~50 backend
+ * requests), so a shorter time means more of those reads while the site is in use.
+ */
+const TTL_MS = 3 * 60_000;
 /**
  * How long older listings may still be served while the refresh runs. Loading a city
  * takes seconds (~30 MB from the backend for Mumbai sale), so nobody waits for it twice.

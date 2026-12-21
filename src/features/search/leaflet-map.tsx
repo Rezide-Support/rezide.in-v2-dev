@@ -4,8 +4,9 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useRouter } from "next/navigation";
 import { escapeHtml } from "@/lib/html";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LatLng } from "@/types/models";
+import { highlightIndex, markersWithId, syncMarkers, type MarkerEntry } from "./marker-sync";
 
 /**
  * A marker. Without a `kind` it's a price label; with one it's a GeoEstate-style pin
@@ -68,6 +69,19 @@ function markerIcon(p: MapPoint): L.DivIcon {
   });
 }
 
+/** Lights a marker up for the highlighted result (gold, in front, label shown), or back to normal. */
+function light(marker: L.Marker, on: boolean) {
+  const element = marker.getElement();
+  element?.classList.toggle("is-active", on);
+  marker.setZIndexOffset(on ? 1000 : 0);
+  if (on) marker.openTooltip();
+  else marker.closeTooltip();
+  const node = element?.querySelector<HTMLElement>("[data-marker]");
+  if (!node) return;
+  node.style.background = on ? "#A3835F" : "#000";
+  node.style.color = on ? "#000" : "#E0E0E0";
+}
+
 /** Leaflet map with price-label markers. Loaded on demand (see results-map.tsx). */
 export default function LeafletMap({
   points,
@@ -112,7 +126,9 @@ export default function LeafletMap({
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
-  const markers = useRef(new Map<string, L.Marker>());
+  const markers = useRef(new Map<string, MarkerEntry<L.Marker>>());
+  /** The markers lit for the highlighted result. */
+  const lit = useRef(new Set<MarkerEntry<L.Marker>>());
   const onSelectRef = useRef(onSelect);
   const onHoverRef = useRef(onHover);
   const onViewChangeRef = useRef(onViewChange);
@@ -133,6 +149,7 @@ export default function LeafletMap({
 
   useEffect(() => {
     if (!el.current || map.current) return;
+    const live = markers.current;
     const m = L.map(el.current, { scrollWheelZoom: true, zoomControl: false, attributionControl: !el.current.classList.contains("rez-map"), maxZoom: MAX_ZOOM, ...(minZoomRef.current === undefined ? {} : { minZoom: minZoomRef.current }) });
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -198,6 +215,8 @@ export default function LeafletMap({
       m.getContainer().removeEventListener("click", navigatePopup);
       m.remove();
       map.current = null;
+      // Their map is gone: a new map starts with none.
+      live.clear();
     };
   }, []);
 
@@ -205,9 +224,10 @@ export default function LeafletMap({
     const m = map.current;
     const group = layer.current;
     if (!m || !group) return;
-    group.clearLayers();
-    markers.current.clear();
-    for (const p of points) {
+    // Only the markers that changed are added or removed; the rest stay on the map as they are
+    // (performance audit PERF-09: every marker used to be rebuilt on each change, even a hover).
+    const { added, removed } = syncMarkers(markers.current, points, (entry) => {
+      const p = entry.point;
       const marker = L.marker(p.position, {
         title: p.title,
         alt: p.title,
@@ -218,12 +238,14 @@ export default function LeafletMap({
       // GeoEstate shows the price (or "N listings · tap to zoom") above the pin on hover.
       if (p.kind) marker.bindTooltip(escapeHtml(p.label), { direction: "top", offset: [0, -40] });
       if (p.popupHtml) marker.bindPopup(p.popupHtml, { className: "rez-map-popup", closeButton: false, minWidth: 240, maxWidth: 290, offset: [0, -40] });
+      // The handlers read entry.point: a marker kept across updates acts on its latest point.
       marker.on("click", () => {
-        if (onPointClickRef.current) onPointClickRef.current(p);
-        else if (p.kind === "cluster" || p.kind === "project") m.setView(p.position, Math.min(m.getZoom() + GROUP_ZOOM_STEP, MAX_ZOOM));
-        else onSelectRef.current?.(p);
+        const point = entry.point;
+        if (onPointClickRef.current) onPointClickRef.current(point);
+        else if (point.kind === "cluster" || point.kind === "project") m.setView(point.position, Math.min(m.getZoom() + GROUP_ZOOM_STEP, MAX_ZOOM));
+        else onSelectRef.current?.(point);
       });
-      marker.on("mouseover", () => onHoverRef.current?.(p.id));
+      marker.on("mouseover", () => onHoverRef.current?.(entry.point.id));
       marker.on("mouseout", () => onHoverRef.current?.(null));
       marker.addTo(group);
       // Keyboard users get the same card highlight as mouse users.
@@ -234,10 +256,10 @@ export default function LeafletMap({
         event.preventDefault();
         if (!event.repeat) marker.fire("click");
       });
-      node?.addEventListener("focus", () => onHoverRef.current?.(p.id));
+      node?.addEventListener("focus", () => onHoverRef.current?.(entry.point.id));
       node?.addEventListener("blur", () => onHoverRef.current?.(null));
-      markers.current.set(p.id, marker);
-    }
+      return marker;
+    }, (marker) => group.removeLayer(marker));
     if (fit) {
       if (points.length) {
         m.fitBounds(L.latLngBounds(points.map((p) => p.position)), { padding: [60, 60], maxZoom: 14 });
@@ -245,26 +267,25 @@ export default function LeafletMap({
         m.setView([20.59, 78.96], 4);
       }
     }
+    // Re-measured only when markers came or went (layout changes are the ResizeObserver's job).
+    if (!added && !removed) return;
     const t = setTimeout(() => m.invalidateSize(), 50);
     return () => clearTimeout(t);
   }, [points, fit]);
 
+  // Which pins a highlighted id lights up, worked out once per points list (PERF-10).
+  const highlights = useMemo(() => highlightIndex(points), [points]);
   useEffect(() => {
-    const activeIds = new Set(points.filter(point => point.id === highlightedId || point.listingIds?.includes(highlightedId ?? "")).map(point => point.id));
-    markers.current.forEach((marker, id) => {
-      const element = marker.getElement();
-      const on = activeIds.has(id);
-      element?.classList.toggle("is-active", on);
-      marker.setZIndexOffset(on ? 1000 : 0);
-      if (on) marker.openTooltip();
-      else marker.closeTooltip();
-      const node = element?.querySelector<HTMLElement>("[data-marker]");
-      if (!node) return;
-      node.style.background = on ? "#A3835F" : "#000";
-      node.style.color = on ? "#000" : "#E0E0E0";
-      marker.setZIndexOffset(on ? 1000 : 0);
-    });
-  }, [highlightedId, points]);
+    // Only the pins that go off or come on are touched, not every pin on the map (performance
+    // audit PERF-10). New markers start unlit, and markers kept across updates keep their state.
+    const next = new Set<MarkerEntry<L.Marker>>();
+    for (const id of highlightedId ? highlights.get(highlightedId) ?? [] : []) {
+      for (const entry of markersWithId(markers.current, id)) next.add(entry);
+    }
+    for (const entry of lit.current) if (!next.has(entry)) light(entry.marker, false);
+    for (const entry of next) light(entry.marker, true);
+    lit.current = next;
+  }, [highlightedId, highlights]);
 
   return <div ref={el} className={`[&_.rez-map-popup-list:has(article+article)]:pr-2 [&_.rez-map-popup-item_a]:bg-white! [&_.rez-map-popup-item_a]:border [&_.rez-map-popup-item_a]:border-rez-smoke [&_.rez-map-popup-item_a]:text-[#111]! ${className ?? ""}`} role="region" aria-label="Map of results" />;
 }

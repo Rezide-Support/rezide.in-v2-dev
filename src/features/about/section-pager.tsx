@@ -37,9 +37,12 @@ export function useSectionPager(count: number) {
     [count, topOf],
   );
 
-  // Which section is on screen.
+  // Which section is on screen. Measured at most once per frame: scroll events can fire many
+  // times between two paints, and each measurement makes the browser compute layout.
   useEffect(() => {
+    let frame = 0;
     const update = () => {
+      frame = 0;
       const line = window.innerHeight * 0.4;
       let current = 0;
       sections.current.forEach((el, i) => {
@@ -47,12 +50,16 @@ export function useSectionPager(count: number) {
       });
       setActive(current);
     };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
     update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
     };
   }, []);
 

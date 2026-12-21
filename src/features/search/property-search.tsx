@@ -15,8 +15,6 @@ import { Button } from "@/components/ui/button";
 import {
   PropertyCard,
   PropertyCardSkeleton,
-  PropertyPhotoCard,
-  PropertyRow,
 } from "@/features/properties/property-card";
 import { BUDGET_POINTS, CATEGORIES, categoryById } from "@/lib/constants";
 import { formatPrice, pluralize } from "@/lib/format";
@@ -38,14 +36,15 @@ import {
 import { BoundaryNotFoundError, boundaryFilter, fetchCityBoundary, mapFiltersFor, searchMap, spatialCriteriaFor, type MapBoundary } from "@/services/map-search";
 import { FilterDrawer, filterGroups, mapFilterGroups } from "./filter-drawer";
 import { LocalityGrid, ProjectGrid, groupByLocality, groupByProject } from "./grouped-views";
-import { matchesAnyTerm, type MapArea } from "./match";
+import { matchesAnyTerm, projectHeadIds, type MapArea } from "./match";
 import { joinQueryTerms, queryTerms } from "./query-terms";
 import { MatchingTerms, SearchTermChips } from "./search-term-chips";
 import { addSearchTerm } from "./search-terms";
 import type { MapView } from "./leaflet-map";
 import type { MapResultsState } from "./map-explorer";
 import { LoadMore } from "./load-more";
-import { MapExplorer } from "./results-map";
+import { createHighlightStore } from "./highlight-store";
+import { HighlightableCard, HighlightedMap } from "./highlighted-results";
 import { useUrlCriteria } from "./use-url-criteria";
 import { useSearchSuggestions } from "./use-search-suggestions";
 import type { SearchSuggestion, SuggestionKind } from "@/services/locations";
@@ -248,7 +247,9 @@ function PropertyListingSearch() {
   }, [closeDrawer]);
   const drawerCriteria = drawerOpen && draftCriteria ? draftCriteria : criteria;
   const updateDraft = (patch: Partial<PropertySearchCriteria>) => setDraftCriteria(current => ({ ...(current ?? criteria), ...patch, page: 1 }));
-  const [highlighted, setHighlighted] = useState<string | null>(null);
+  // The hovered result, outside this component's state: a hover re-renders only the cards going
+  // on or off and the map, not this whole page (performance audit PERF-11).
+  const [highlight] = useState(createHighlightStore);
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchActive, setSearchActive] = useState(-1);
@@ -338,6 +339,12 @@ function PropertyListingSearch() {
   });
 
   const data = isMap ? mapData : query.data;
+  // Which cards head a project shown on the map: the first card of each such project. Worked out
+  // once per results change, not for every card on every render (performance audit PERF-11).
+  const projectHeads = useMemo(
+    () => (isMap && data && mapResults?.city === criteria.city ? projectHeadIds(data.items, mapResults.items) : new Set<string>()),
+    [isMap, data, mapResults, criteria.city],
+  );
   const listQuery = isMap ? mapQuery : query;
   const filterCount = countActiveFilters(criteria) - (drilledLoc ? 1 : 0) - (drilledProj ? 1 : 0);
   const chips = activeChips(criteria, update).filter(
@@ -605,11 +612,11 @@ function PropertyListingSearch() {
           {data.items.map((p, i) => (
             <li key={p.id} className="flex">
               <div className="w-full">
-              {isMap && p.projectId && mapResults?.city === criteria.city && mapResults.items.some(item => item.type === "project" && item.projectId === p.projectId) && data.items.findIndex(item => item.projectId === p.projectId) === i && <p className="mb-2 text-xs font-semibold text-rez-graphite">{p.projectName || "Organisation"}</p>}
+              {projectHeads.has(p.id) && <p className="mb-2 text-xs font-semibold text-rez-graphite">{p.projectName || "Organisation"}</p>}
                 {variant === "compact" ? (
-                  <PropertyRow property={p} highlighted={highlighted === p.id} onHover={setHighlighted} priority={i < 3} />
+                  <HighlightableCard store={highlight} variant="compact" property={p} priority={i < 3} />
                 ) : variant === "photo" ? (
-                  <PropertyPhotoCard property={p} highlighted={highlighted === p.id} onHover={setHighlighted} priority={i < 2} />
+                  <HighlightableCard store={highlight} variant="photo" property={p} priority={i < 2} />
                 ) : (
                   <PropertyCard property={p} priority={i < 3} />
                 )}
@@ -728,7 +735,7 @@ function PropertyListingSearch() {
         <div className="grid grid-cols-1 lg:h-[calc(100dvh-65px)] lg:grid-cols-[minmax(0,1fr)_clamp(300px,28vw,340px)] lg:grid-rows-[minmax(0,1fr)] fold-x:h-auto! fold-x:grid-cols-[var(--seg-0-width)_var(--seg-1-width)]! fold-x:grid-rows-none! fold-x:gap-x-(--hinge-width) fold-y:h-auto! fold-y:grid-cols-1! fold-y:grid-rows-none!">
           <div className="relative isolate h-[60svh] min-h-[360px] overflow-hidden bg-rez-cloud max-sm:h-[calc(60svh+80px)] max-sm:min-h-[440px] lg:h-full lg:min-h-0 fold-x:sticky fold-x:top-0 fold-x:h-dvh! fold-x:self-start fold-y:sticky fold-y:top-0 fold-y:z-10 fold-y:h-(--seg-0-height)! fold-y:min-h-0">
             {/* Keyed by city so choosing another city re-centres the map. */}
-            <MapExplorer spatialFilters={spatialFilters} boundary={mapBoundary} cityBoundary={cityBoundary.data} boundaryNotice={boundaryNotice} onBoundaryChange={changeMapBoundary} markersEnabled={boundaryReady} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} highlightedId={data?.items.find(property => property.id === highlighted)?.listingCode ?? highlighted} highlightedProperty={data?.items.find(property => property.id === highlighted)} onHover={id => setHighlighted(data?.items.find(property => property.id === id || property.listingCode === id)?.id ?? id)} renderToolbar={({ focused, clearFocus }) => (
+            <HighlightedMap store={highlight} spatialFilters={spatialFilters} boundary={mapBoundary} cityBoundary={cityBoundary.data} boundaryNotice={boundaryNotice} onBoundaryChange={changeMapBoundary} markersEnabled={boundaryReady} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} renderToolbar={({ focused, clearFocus }) => (
             <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex flex-col gap-2 sm:gap-2.5">
             <div className="flex items-center gap-2 sm:gap-2.5">
               <form
