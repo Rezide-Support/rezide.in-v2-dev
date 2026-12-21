@@ -85,7 +85,7 @@ export function suggestionFilter(suggestion: DirectorySuggestion): Partial<Direc
     default: return null;
   }
 }
-export const directoryFirmHref = (firm: Pick<DirectoryFirm, "name">) => `/realtors/${encodeURIComponent(firm.name)}`;
+export const directoryFirmHref = (firm: Pick<DirectoryFirm, "name">) => `/brokers/${encodeURIComponent(firm.name)}`;
 /** Decode a route segment once; preserve literal percent signs in already-decoded names. */
 export function decodeDirectorySegment(value: string) {
   try { return decodeURIComponent(value); } catch { return value; }

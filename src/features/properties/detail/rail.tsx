@@ -10,15 +10,21 @@ import { cn } from "@/lib/utils";
  * and trackpads work; arrow buttons page by one viewport; the track is
  * focusable so arrow keys scroll it. Respects reduced motion.
  */
-export function Rail({ label, children, itemClassName, mobileStack = false, className }: { label: string; children: ReactNode; itemClassName?: string; mobileStack?: boolean; className?: string }) {
+export function Rail({ label, children, itemClassName, mobileStack = false, showMobileCounter = false, className }: { label: string; children: ReactNode; itemClassName?: string; mobileStack?: boolean; showMobileCounter?: boolean; className?: string }) {
   const track = useRef<HTMLUListElement>(null);
+  const [activeSlide, setActiveSlide] = useState(1);
   const [edges, setEdges] = useState({ start: true, end: false });
 
   const update = useCallback(() => {
     const el = track.current;
     if (!el) return;
+    if (showMobileCounter) {
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      const stride = el.clientWidth + gap;
+      if (stride > 0) setActiveSlide(Math.round(el.scrollLeft / stride) + 1);
+    }
     setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
-  }, []);
+  }, [showMobileCounter]);
 
   useEffect(() => {
     update();
@@ -73,6 +79,9 @@ export function Rail({ label, children, itemClassName, mobileStack = false, clas
           </li>
         ))}
       </ul>
+      {showMobileCounter && items.length > 1 && (
+        <p className="text-center text-xs text-rez-graphite min-[431px]:hidden">{activeSlide} / {items.length}</p>
+      )}
       <button type="button" className={cn(arrow, "-right-4 min-[1400px]:-right-12")} onClick={() => page(1)} disabled={edges.end} aria-label={`Next: ${label}`}>
         <ArrowRight className="size-4" aria-hidden />
       </button>

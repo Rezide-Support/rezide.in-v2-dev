@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countLabel } from "@/features/home/rails";
 import { api } from "@/lib/api/client";
 import { frontendService } from "@/services/frontend-service";
+import { cdnImage } from "@/services/property-mapper";
 import { loadProjectRail, loadPropertyRail, parseCount, shownCount, toLocality } from "@/services/home";
 
 /* The Rezide backend's home-page endpoints, answered by a test double. Shapes follow live responses. */
@@ -252,12 +253,19 @@ describe("home rails from the listings service (the lists' own source)", () => {
     expect(backend.history.post).toHaveLength(0);
   });
 
-  it("keeps homes' Location tab on the locality endpoint (its cards carry the localities' photos)", async () => {
-    backend.onGet("/inventory/project/home-page/locality/city").reply(200, [{ locality: "Kothrud", totalPropertiesForSale: 130, totalPropertiesForRent: 4 }]);
-    const loc = await loadPropertyRail("buy", "Pune", "homes", "loc");
-    expect(loc).toMatchObject({ localities: [{ name: "Kothrud", forSale: 130 }], localityCity: "Pune" });
-    expect(backend.history.get[0].params).toMatchObject({ city: "Pune", property: "sale" });
-    expect(service.history.get).toHaveLength(0);
+  it("serves homes' Location tab from the service too, with the localities' photos", async () => {
+    service.onGet("/v2/customers/listings/rails").reply(200, { cards: [card("Kothrud", 130, { image: "kothrud-key" }), card("Baner", 4)] });
+    const loc = await loadPropertyRail("rent", "Pune", "homes", "loc");
+    expect(loc).toMatchObject({
+      localities: [
+        { name: "Kothrud", image: cdnImage("kothrud-key"), forSale: 130, forRent: 130, shown: { count: 115, plus: true } },
+        { name: "Baner", image: undefined, forRent: 4, shown: { count: 4, plus: false } },
+      ],
+      localityCity: "Pune",
+    });
+    expect(service.history.get.map((r) => r.params)).toEqual([{ city: "Pune", purpose: "rent", category: "home", rail: "locality" }]);
+    // The v1 locality endpoint is no longer asked.
+    expect(backend.history.get).toHaveLength(0);
   });
 });
 

@@ -98,7 +98,7 @@ export function AccountSidebar({ session, active, className, compact = false }: 
     <aside
       className={cn(
         "flex min-w-0 flex-col gap-3.5",
-        compact && "md:gap-0 md:overflow-hidden md:border md:border-rez-smoke md:bg-white",
+        compact && "lg:gap-0 lg:overflow-hidden lg:border lg:border-rez-smoke lg:bg-white",
         className,
       )}
     >
@@ -127,32 +127,32 @@ export function AccountSidebar({ session, active, className, compact = false }: 
         ]}
         className={cn(
           "border border-rez-smoke bg-white",
-          compact && "grid grid-cols-2 items-stretch overflow-visible md:my-[calc(10px*var(--property-space-scale,1))] md:mx-2 md:w-[calc(100%_-_16px)] md:p-1.5",
+          compact && "grid grid-cols-2 items-stretch overflow-visible lg:my-[calc(10px*var(--property-space-scale,1))] lg:mx-2 lg:w-[calc(100%_-_16px)] lg:p-1.5",
         )}
       />
       <nav
         aria-label="Account"
         className={cn(
           "rounded-xl border border-rez-smoke bg-white p-2",
-          compact && "md:rounded-none md:border-0 md:p-0",
+          compact && "lg:rounded-none lg:border-0 lg:p-0",
         )}
       >
-        <ul className={cn("flex gap-1 overflow-x-auto scrollbar-none md:flex-col", compact && "md:gap-0")}>
+        <ul className={cn("flex gap-1 overflow-x-auto scrollbar-none lg:flex-col", compact && "lg:gap-0")}>
           {menu.map(([id, label, icon]) => {
             const on = pathname === accountHref(id, owner) || (id === "profile" && pathname === "/dashboard/profile/form") || (pathname === "/account" && active === id);
             const count = counts[id];
             const MenuIcon = COMPACT_ICONS[id];
             return (
-              <li key={id} className={cn("shrink-0", compact && "md:border-b md:border-rez-smoke md:last:border-0")}>
+              <li key={id} className={cn("shrink-0", compact && "lg:border-b lg:border-rez-smoke lg:last:border-0")}>
                 <Link
                   href={accountHref(id, owner)}
                   scroll={false}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "relative flex h-11 w-full items-center gap-3 rounded-[14px] px-4 text-left text-[max(12px,calc(15px*var(--property-type-scale,1)))] hover:bg-rez-cloud md:h-12",
+                    "relative flex h-11 w-full items-center gap-3 rounded-[14px] px-4 text-left text-[max(12px,calc(15px*var(--property-type-scale,1)))] hover:bg-rez-cloud lg:h-12",
                     on ? "bg-rez-cloud font-bold" : "font-medium",
-                    compact && "md:h-[calc(60px*var(--property-space-scale,1))] md:gap-4 md:rounded-none md:px-5 md:text-[max(12px,calc(16px*var(--property-type-scale,1)))] md:font-normal",
-                    compact && on && "md:bg-[#F3F4F6] md:font-medium",
+                    compact && "lg:h-[calc(60px*var(--property-space-scale,1))] lg:gap-4 lg:rounded-none lg:px-5 lg:text-[max(12px,calc(16px*var(--property-type-scale,1)))] lg:font-normal",
+                    compact && on && "lg:bg-[#F3F4F6] lg:font-medium",
                   )}
                 >
                   {compact && MenuIcon ? (
@@ -176,7 +176,7 @@ export function AccountSidebar({ session, active, className, compact = false }: 
               </li>
             );
           })}
-          <li className={cn("shrink-0", compact && "md:border-b md:border-rez-smoke md:last:border-0")}>
+          <li className={cn("shrink-0", compact && "lg:border-b lg:border-rez-smoke lg:last:border-0")}>
             <button
               type="button"
               onClick={() => {
@@ -185,8 +185,8 @@ export function AccountSidebar({ session, active, className, compact = false }: 
                 router.push("/");
               }}
               className={cn(
-                "flex h-11 w-full items-center gap-3 rounded-[14px] px-4 text-left text-[max(12px,calc(15px*var(--property-type-scale,1)))] font-medium hover:bg-rez-cloud md:h-12",
-                compact && "md:h-[calc(60px*var(--property-space-scale,1))] md:gap-4 md:rounded-none md:px-5 md:text-[max(12px,calc(16px*var(--property-type-scale,1)))]",
+                "flex h-11 w-full items-center gap-3 rounded-[14px] px-4 text-left text-[max(12px,calc(15px*var(--property-type-scale,1)))] font-medium hover:bg-rez-cloud lg:h-12",
+                compact && "lg:h-[calc(60px*var(--property-space-scale,1))] lg:gap-4 lg:rounded-none lg:px-5 lg:text-[max(12px,calc(16px*var(--property-type-scale,1)))]",
               )}
             >
               {compact ? <LogOut size={18} strokeWidth={1.8} aria-hidden /> : <Icon name="arrow-right" size={18} />}

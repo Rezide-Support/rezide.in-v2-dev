@@ -42,7 +42,7 @@ export function FirmProfileView({ slug }: { slug: string }) {
     <div className="px-4 pt-5 pb-20 md:px-8">
       <div className="mx-auto flex max-w-[1200px] flex-col gap-14">
         <div className="flex flex-col gap-6">
-          <Breadcrumbs items={[{ label: "Find Realtor", href: "/realtors?by=firm" }, { label: firm.name }]} />
+          <Breadcrumbs items={[{ label: "Find Realtor", href: "/brokers?by=firm" }, { label: firm.name }]} />
 
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
             <div className="flex min-w-0 flex-col gap-7">

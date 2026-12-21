@@ -39,7 +39,7 @@ describe("rezide.in formats", () => {
     expect(experienceLabel(undefined)).toBe("N/A");
   });
 
-  it("checks the Contact Builder form as rezide.in does", () => {
+  it("validates the required Contact Builder fields", () => {
     const empty = { name: "", mobile: "", email: "", homeLoan: false, siteVisits: false, terms: false };
     expect(validateContact(empty)).toEqual({
       name: "Name cannot be empty",
@@ -48,8 +48,13 @@ describe("rezide.in formats", () => {
       broker: "Please specify if you are a broker",
       terms: "You must accept the terms & conditions",
     });
-    expect(validateContact({ ...empty, name: "A", mobile: "1", email: "e", broker: false, terms: true })).toEqual({ reason: "Reason to buy cannot be empty" });
-    expect(validateContact({ ...empty, name: "A", mobile: "1", email: "e", broker: true, terms: true })).toEqual({});
+    const valid = { ...empty, name: "Asha Rao", mobile: "+91 9820012345", email: "asha@example.com", terms: true };
+    expect(validateContact({ ...valid, broker: false })).toEqual({ reason: "Reason to buy cannot be empty" });
+    expect(validateContact({ ...valid, broker: true })).toEqual({});
+    expect(validateContact({ ...valid, mobile: "1", email: "e", broker: true })).toEqual({
+      mobile: "Enter a valid 10-digit Indian mobile number.",
+      email: "Enter a valid email address.",
+    });
   });
 });
 

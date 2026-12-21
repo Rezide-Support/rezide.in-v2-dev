@@ -20,7 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { id: "projects", label: "Projects", href: "/projects", match: ["/projects"] },
   { id: "list", label: "List Property", href: "/list-property", match: ["/list-property"] },
-  { id: "realtor", label: "Find Realtor", href: "/realtors", match: ["/realtors"] },
+  { id: "realtor", label: "Find Realtor", href: "/brokers", match: ["/brokers"] },
   { id: "corner", label: "Realtor Corner", href: "/realtor-corner", match: ["/realtor-corner"], separatorBefore: true },
 ];
 

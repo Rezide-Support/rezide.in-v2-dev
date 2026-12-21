@@ -82,9 +82,21 @@ describe("the realtor's profile page", () => {
   const value = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
 
   it("lists the realtor's sub regions and localities", async () => {
-    await show({ subRegions: ["Andheri West", "Bandra East"], localities: ["Bandra Fort", "Khar Danda"] });
-    expect(value("Sub Regions")).toBe("Andheri West, Bandra East");
-    expect(value("Localities")).toBe("Bandra Fort, Khar Danda");
+    const backend = new MockAdapter(api);
+    backend.onPost("/api/brokers/area-counts", { brokerId: ID, kind: "sub-region", names: ["Andheri West", "Bandra East"] })
+      .reply(200, { data: [{ _id: "Andheri West", listing_count: 2 }] });
+    backend.onPost("/api/brokers/area-counts", { brokerId: ID, kind: "locality", names: ["Bandra Fort", "Khar Danda"] })
+      .reply(200, { data: [] });
+    try {
+      await show({ subRegions: ["Andheri West", "Bandra East"], localities: ["Bandra Fort", "Khar Danda"] });
+      const count = await screen.findByText("2");
+      expect(count.closest("li")).toHaveTextContent("Andheri West");
+      expect(screen.getByText("Bandra East")).toBeInTheDocument();
+      expect(screen.getByText("Bandra Fort")).toBeInTheDocument();
+      expect(screen.getByText("Khar Danda")).toBeInTheDocument();
+    } finally {
+      backend.restore();
+    }
   });
 
   it("reads N/A for what the realtor hasn't filled in", async () => {

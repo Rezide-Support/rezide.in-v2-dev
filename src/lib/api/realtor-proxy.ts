@@ -11,6 +11,7 @@ import { toProperty, type BackendListing } from "@/services/property-mapper";
 import { toBackendCity } from "@/services/locations";
 import { personalNameText } from "@/lib/validation";
 import { realtorContactInput } from "@/features/realtors/contact-input";
+import { connection } from "next/server";
 
 
 const stringList = z.array(z.string().trim().min(1).max(200)).max(100).optional();
@@ -69,8 +70,10 @@ export async function countsRoute(request: Request) {
 }
 /** Firm-name lookup shared by the current and legacy public profile URLs. */
 export async function firmProfileRoute(request: Request) {
+  await connection();
+  const params = new URL(request.url).searchParams;
   return handle(async () => {
-    const firmName = z.string().trim().min(1).max(200).parse(new URL(request.url).searchParams.get("name"));
+    const firmName = z.string().trim().min(1).max(200).parse(params.get("name"));
     const raw = record(await upstream(`/brokers/filter/web?searchParams=${encodeURIComponent(firmName)}&page=1&pageSize=1`, { searchParams: firmName }, 60));
     if (!Array.isArray(raw.data)) throw new ProxyError("The firm service returned an invalid response.", 502);
     if (!raw.data.length) throw new ProxyError("Firm not found.", 404);
@@ -83,8 +86,9 @@ export async function firmProfileRoute(request: Request) {
 
 /** Map listings on the server; raw prices and private backend fields never leave here. */
 export async function firmListingsRoute(request: Request) {
+  await connection();
+  const params = new URL(request.url).searchParams;
   return handle(async () => {
-    const params = new URL(request.url).searchParams;
     const firmId = params.get("firm_id"), brokerId = params.get("broker_id");
     if (!!firmId === !!brokerId) throw new ProxyError("Provide either a firm ID or a realtor ID.", 422);
     const targetId = z.string().trim().min(1).max(200).parse(brokerId || firmId);
@@ -153,8 +157,10 @@ function cachedPerson(lookupId: string, now = Date.now()): Promise<PersonProfile
 export const resetPersonCache = () => personCache.clear();
 
 export async function personProfileRoute(request: Request) {
+  await connection();
+  const params = new URL(request.url).searchParams;
   return handle(async () => {
-    const lookupId = z.string().regex(BACKEND_ID_PATTERN, "A valid realtor ID is required.").parse(new URL(request.url).searchParams.get("lookupId"));
+    const lookupId = z.string().regex(BACKEND_ID_PATTERN, "A valid realtor ID is required.").parse(params.get("lookupId"));
     return cachedPerson(lookupId);
   }, 60);
 }
@@ -174,7 +180,9 @@ async function loadPerson(lookupId: string) {
   return { lookupId, id, firstName, name: [firstName, text(person.lname)].filter(Boolean).join(" ") || "Name unavailable", photo: image(person.logo),
     firmId: text(raw.firm_id) || text(record(raw.firm_id)._id), firmName: text(info.firm_name), since: typeof since === "number" ? String(since) : text(since),
     about: text(person.bio), languages: membershipNames(person.language), specializations, memberOf: membershipNames(person.member_of),
-    subRegions: membershipNames(person.Sub_regions ?? person.subRegions), localities: membershipNames(person.localities), projects: membershipNames(person.projects),
+    subRegions: membershipNames(info.allSubRegions ?? person.Sub_regions ?? person.subRegions),
+    localities: membershipNames(info.allLocalities ?? person.localities),
+    projects: membershipNames(info.allProjects ?? person.projects),
     addresses: publicAddresses(raw.addresses), socials,
     maskedPhone: phone.length >= 10 ? `+${phone.slice(0, -10) || "91"}${phone.slice(-10, -5)}XXXXX` : "Not provided" };
 }

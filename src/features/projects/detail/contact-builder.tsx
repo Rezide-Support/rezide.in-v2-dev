@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api/client";
 import { cleanPersonalNameInput, personalNameMessage, personalNamePattern } from "@/lib/personal-name";
+import { indianMobile, requiredEmail } from "@/lib/validation";
 import { fetchDeveloperContact, fetchProjectDeveloperContact, type DeveloperContact } from "@/services/developers";
 import { sendDeveloperContactLead, type DeveloperContactLead } from "@/services/mutations";
 import { useSession } from "@/stores/session";
@@ -43,13 +44,17 @@ type Values = {
 };
 type Errors = Partial<Record<"name" | "mobile" | "email" | "broker" | "reason" | "terms", string>>;
 
-/** rezide.in's checks: the three fields filled, broker answered, a reason (unless a broker) and the terms. */
 export function validateContact(v: Values): Errors {
   const e: Errors = {};
   if (!v.name.trim()) e.name = "Name cannot be empty";
   else if (!personalNamePattern.test(v.name.trim())) e.name = personalNameMessage;
+  else if (v.name.trim().length > 60) e.name = "Keep your name to 60 characters or fewer.";
   if (!v.mobile.trim()) e.mobile = "Mobile cannot be empty";
+  else if (!indianMobile.safeParse(v.mobile.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, "")).success) {
+    e.mobile = "Enter a valid 10-digit Indian mobile number.";
+  }
   if (!v.email.trim()) e.email = "Email cannot be empty";
+  else if (!requiredEmail.safeParse(v.email).success) e.email = "Enter a valid email address.";
   if (v.broker === undefined) e.broker = "Please specify if you are a broker";
   if (v.broker === false && !v.reason) e.reason = "Reason to buy cannot be empty";
   if (!v.terms) e.terms = "You must accept the terms & conditions";
@@ -154,11 +159,12 @@ function ContactForm({ project: p, developerName, developerId, onContact }: { pr
   const [submitError, setSubmitError] = useState<string | null>(null);
   const set = <K extends keyof Values>(k: K, value: Values[K]) => {
     setV((prev) => ({ ...prev, [k]: value }));
-    setErrors((prev) => ({ ...prev, [k === "reason" ? "reason" : k]: undefined }));
+    setErrors((prev) => ({ ...prev, [k]: undefined, ...(k === "broker" && value === true ? { reason: undefined } : {}) }));
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const found = validateContact(v);
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -167,9 +173,9 @@ function ContactForm({ project: p, developerName, developerId, onContact }: { pr
     try {
       // As on rezide.in: the lead is sent first, and a failure there doesn't stop the details.
       await sendDeveloperContactLead({
-        name: v.name,
-        mobile: v.mobile,
-        email: v.email,
+        name: v.name.trim(),
+        mobile: v.mobile.trim(),
+        email: v.email.trim(),
         developerName,
         projectName: p.name,
         location: `${p.locality}, ${p.city}`,
@@ -214,7 +220,7 @@ function ContactForm({ project: p, developerName, developerId, onContact }: { pr
           </label>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Mobile number</span>
-            <input value={v.mobile} onChange={(e) => set("mobile", e.target.value)} placeholder="Mobile No." inputMode="tel" autoComplete="tel" aria-invalid={!!errors.mobile} className={inputCls(errors.mobile)} />
+            <input value={v.mobile} onChange={(e) => set("mobile", e.target.value.replace(/[^\d+ -]/g, "").replace(/(?!^)\+/g, ""))} placeholder="Mobile No." inputMode="tel" autoComplete="tel" aria-invalid={!!errors.mobile} className={inputCls(errors.mobile)} />
             {errorText(errors.mobile)}
           </label>
           <label className="flex flex-col gap-1">
@@ -321,16 +327,18 @@ export function ContactBuilderDialog({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-32px)] w-full overflow-y-auto sm:max-w-[1200px] md:rounded-2xl">
+      <DialogContent className="max-h-[calc(100dvh-32px)] w-full overflow-y-auto max-sm:overflow-hidden max-sm:px-2 max-sm:pt-12 max-sm:pb-3 max-sm:[&>[data-slot=dialog-close]]:top-2 max-sm:[&>[data-slot=dialog-close]]:right-3 max-sm:[&>[data-slot=dialog-close]]:border-0 max-sm:[&>[data-slot=dialog-close]]:shadow-none max-sm:[&>[data-slot=dialog-close]_svg]:size-3.5 sm:max-w-[1200px] md:rounded-2xl">
         <DialogTitle className="sr-only">Contact {developerName}</DialogTitle>
         <DialogDescription className="sr-only">
           {contact ? `${developerName}'s contact details.` : "Fill in your details to get the developer's contact details."}
         </DialogDescription>
-        {contact ? (
-          <ContactDetails contact={contact} fallbackName={developerName} />
-        ) : (
-          <ContactForm project={project} developerName={developerName} developerId={developerId} onContact={setContact} />
-        )}
+        <div className="min-h-0 max-sm:max-h-[calc(100dvh-32px-3.75rem)] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-4 max-sm:[scrollbar-color:#e1e1e6_transparent] max-sm:[scrollbar-width:thin] sm:contents">
+          {contact ? (
+            <ContactDetails contact={contact} fallbackName={developerName} />
+          ) : (
+            <ContactForm project={project} developerName={developerName} developerId={developerId} onContact={setContact} />
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

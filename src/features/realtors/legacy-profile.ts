@@ -11,7 +11,7 @@ export const resolveLegacyProfile = cache(async (id: string, agent?: string): Pr
     const firms=array(raw.data).map(publicFirm);
     for(const firm of firms) {
       const person=firm.people.find(person=>person.id===(agent || id));
-      if(firm.id===id || (!agent && person)) return `/realtors/${encodeURIComponent(firm.name)}${agent || person ? `/${encodeURIComponent(person?.id || agent!)}` : ""}`;
+      if(firm.id===id || (!agent && person)) return `/brokers/${encodeURIComponent(firm.name)}${agent || person ? `/${encodeURIComponent(person?.id || agent!)}` : ""}`;
     }
     if(!firms.length || firms.length<100 || page*100>=Number(raw.broker_count))break;
   }

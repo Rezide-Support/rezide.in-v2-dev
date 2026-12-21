@@ -60,20 +60,20 @@ const AREA_BODY_KEY: Record<FirmAreaKind, string> = { "sub-region": "sub_region"
  * How many of the firm's listings are in each of its areas, as rezide.in's firm page shows them
  * (the number next to "Chembur"): POST /brokers/{kind}/count/{firmId} on the Rezide backend.
  */
-export async function fetchFirmAreaCounts(firmId: string, kind: FirmAreaKind, names: string[]): Promise<Record<string, number>> {
+export async function fetchFirmAreaCounts(id: string, kind: FirmAreaKind, names: string[], type: "firm_id" | "broker_id" = "firm_id"): Promise<Record<string, number>> {
   const { api } = await import("@/lib/api/client");
   // The browser goes through this app's server (src/app/api/brokers/area-counts), which shares one
   // firm's counts with every visitor for a few minutes: each is an aggregation over all its listings.
   const { data } = typeof window === "undefined"
     ? await api.post<{ data?: { _id?: string; listing_count?: number }[] }>(
-        `/brokers/${kind}/count/${encodeURIComponent(firmId)}`,
-        { type: "firm_id", [AREA_BODY_KEY[kind]]: names },
+        `/brokers/${kind}/count/${encodeURIComponent(id)}`,
+        { type, [AREA_BODY_KEY[kind]]: names },
       )
-    : await api.post<{ data?: { _id?: string; listing_count?: number }[] }>("/api/brokers/area-counts", { firmId, kind, names }, { baseURL: "" });
+    : await api.post<{ data?: { _id?: string; listing_count?: number }[] }>("/api/brokers/area-counts", { [type === "broker_id" ? "brokerId" : "firmId"]: id, kind, names }, { baseURL: "" });
   return Object.fromEntries((data?.data ?? []).flatMap((r) => (r._id ? [[r._id, Number(r.listing_count) || 0]] : [])));
 }
 
 export const firmAreaQueries = {
-  counts: (firmId: string, kind: FirmAreaKind, names: string[]) =>
-    queryOptions({ queryKey: ["realtor-directory", "area-counts", firmId, kind, names], queryFn: () => fetchFirmAreaCounts(firmId, kind, names), staleTime: 60_000, enabled: names.length > 0 }),
+  counts: (id: string, kind: FirmAreaKind, names: string[], type: "firm_id" | "broker_id" = "firm_id") =>
+    queryOptions({ queryKey: ["realtor-directory", "area-counts", type, id, kind, names], queryFn: () => fetchFirmAreaCounts(id, kind, names, type), staleTime: 60_000, enabled: names.length > 0 }),
 };

@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("next/server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/server")>(),
+  connection: vi.fn(),
+}));
+
 const { directoryRoute, firmListingsRoute, personProfileRoute, resetPersonCache } = await import("./realtor-proxy");
 const { frontendService } = await import("@/services/frontend-service");
 const { default: MockAdapter } = await import("axios-mock-adapter");
@@ -102,6 +107,23 @@ describe("a realtor's listings (/api/brokers/listings?broker_id)", () => {
     expect(JSON.parse(String(init.body))).toEqual({ page: 2, pageSize: 9, property_purpose: "rent" });
     expect((await listings("firm_id=67f0e8445817e6ef8d80f822&purpose=sale")).status).toBe(200);
     expect(service.history.get).toHaveLength(0);
+  });
+
+  it("maps legacy availability fields for firm listing cards", async () => {
+    fetch.mockImplementation(async () => json({
+      data: [
+        { _id: "listing1", commercial_details: { property_purpose: "sale", availability_means: { _id: "659302fcd10433fa2dbb7c8a" }, available_from: "2027-01-15T00:00:00Z" } },
+        { _id: "listing2", commercial_details: { property_purpose: "sale", availablility_status: "000000000000000000000000", availability_status: { name: "Coming Soon" } } },
+      ],
+      result_sale: 2,
+      result_rent: 0,
+    }));
+    const response = await listings("firm_id=67f0e8445817e6ef8d80f822");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ items: [
+      { availability: "Available", availableFrom: "2027-01-15T00:00:00Z" },
+      { availability: "Coming Soon" },
+    ] });
   });
 });
 

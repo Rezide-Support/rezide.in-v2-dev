@@ -274,9 +274,16 @@ export function ProjectSearch() {
           {query.isError ? (
             <ErrorState message="The projects service didn't respond." onRetry={() => query.refetch()} />
           ) : query.isFetching || query.isPlaceholderData || !data ? (
-            <div className="flex flex-col gap-5" aria-label="Loading projects">
+            <div className="flex flex-col gap-4" aria-label="Loading projects">
               {[0, 1].map((i) => (
-                <div key={i} className="h-[300px] animate-pulse rounded-xl bg-rez-cloud" />
+                <div key={i} className="grid animate-pulse gap-4 rounded-xl border border-rez-smoke p-4 sm:grid-cols-[1fr_2fr_1fr]">
+                  <div className="h-[248px] rounded-lg bg-rez-cloud sm:h-52" />
+                  <div className="space-y-4">
+                    <div className="h-6 w-2/3 rounded bg-rez-cloud" />
+                    <div className="h-20 rounded bg-rez-cloud" />
+                  </div>
+                  <div className="hidden rounded-lg bg-rez-cloud sm:block" />
+                </div>
               ))}
             </div>
           ) : data.total === 0 ? (
@@ -301,7 +308,7 @@ export function ProjectSearch() {
             </EmptyState>
           ) : (
             <>
-              <ul className="flex flex-col gap-5">
+              <ul className="flex flex-col gap-4">
                 {data.items.map((p, i) => (
                   <li key={p.id}>
                     <ProjectCard project={p} priority={i < 2} fluid />

@@ -6,17 +6,17 @@ import { firmHref, realtorFirmHref, realtorHref } from "./links";
 import { listingQuery, paginateListings, parseListingParams } from "./listings";
 
 describe("firm and agent URLs", () => {
-  it("builds /realtors/<firm> and /realtors/<firm>/<agent>", () => {
-    expect(firmHref({ id: "assetpro" })).toBe("/realtors/assetpro");
-    expect(realtorHref({ firmId: "assetpro", slug: "rukmani-iyer" })).toBe("/realtors/assetpro/rukmani-iyer");
-    expect(realtorFirmHref({ firmId: "skyline" })).toBe("/realtors/skyline");
+  it("builds /brokers/<firm> and /brokers/<firm>/<agent>", () => {
+    expect(firmHref({ id: "assetpro" })).toBe("/brokers/assetpro");
+    expect(realtorHref({ firmId: "assetpro", slug: "rukmani-iyer" })).toBe("/brokers/assetpro/rukmani-iyer");
+    expect(realtorFirmHref({ firmId: "skyline" })).toBe("/brokers/skyline");
   });
 
   it("gives every profile a unique URL under an existing firm", () => {
     const urls = ALL_REALTORS.map(realtorHref);
     expect(new Set(urls).size).toBe(urls.length);
     for (const r of ALL_REALTORS) expect(FIRMS.some((f) => f.id === r.firmId)).toBe(true);
-    // Firm slugs must not collide with old realtor ids, which share the /realtors/<x> segment.
+    // Firm slugs must not collide with old realtor ids, which share the /brokers/<x> segment.
     for (const f of FIRMS) expect(ALL_REALTORS.some((r) => r.id === f.id)).toBe(false);
   });
 });

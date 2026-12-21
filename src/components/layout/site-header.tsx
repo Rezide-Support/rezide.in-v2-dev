@@ -24,7 +24,7 @@ function HeaderCity({ variant, fullWidth = false, phoneFullWidth = false }: { va
   const router = useRouter();
   const params = useSearchParams();
   const { city: preferred, setCity } = usePreferredCity();
-  const onResults = pathname === "/properties" || pathname === "/projects/search" || pathname === "/realtors";
+  const onResults = pathname === "/properties" || pathname === "/projects/search" || pathname === "/brokers";
   const city = onResults ? params.get("city") || preferred : preferred;
 
   const onSelect = (next: string) => {
@@ -34,7 +34,7 @@ function HeaderCity({ variant, fullWidth = false, phoneFullWidth = false }: { va
       sp.set("city", next);
       sp.delete("loc");
       sp.delete("page");
-      if (pathname === "/realtors") {
+      if (pathname === "/brokers") {
         for (const key of ["subRegions", "locality", "projects"]) sp.delete(key);
       }
       router.push(`${pathname}?${sp.toString()}`);
@@ -173,15 +173,15 @@ function MobileNav({ onNavigate }: { onNavigate: () => void }) {
 }
 
 function RealtorMobileHeader({ openMenu }: { openMenu: () => void }) {
-  if (usePathname() !== "/realtors") return null;
+  if (usePathname() !== "/brokers") return null;
   return <div className="realtor-mobile-header sm:hidden">
     <div className="flex min-h-16 items-center justify-between gap-3 border-b border-[#eaeaea] px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))]"><Link href="/" aria-label="Rezide home" className="flex h-11 min-w-0 max-w-[119px] flex-1 items-center"><Image src="/images/realtors/logo-mobile.png" alt="Rezide" width={119} height={44} priority /></Link><div className="flex shrink-0 items-center gap-2"><AccountButton textOnly /><Button className="size-9 rounded-full p-0" aria-label="Open menu" aria-haspopup="dialog" onClick={openMenu}><MenuIcon className="size-[18px]" aria-hidden /></Button></div></div>
   </div>;
 }
 
-/** The phone city bar's picker; /realtors on phones keeps its own full-width style. */
+/** The phone city bar's picker; /brokers on phones keeps its own full-width style. */
 function PhoneCity() {
-  return <HeaderCity variant="bar" phoneFullWidth={usePathname() === "/realtors"} />;
+  return <HeaderCity variant="bar" phoneFullWidth={usePathname() === "/brokers"} />;
 }
 
 function TeamProfileHeaderMarker() {
@@ -195,7 +195,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
   return (
     <>
     <header data-dashboard-compact={compact || undefined} className="peer group/realtor-header sticky top-0 z-50 border-b border-rez-smoke bg-white max-sm:has-[.realtor-mobile-header]:border-0">
-      {/* /realtors on phones has its own logo row (logo, sign in, menu); it hides the standard bar below. */}
+      {/* /brokers on phones has its own logo row (logo, sign in, menu); it hides the standard bar below. */}
       <Suspense fallback={null}>
         <RealtorMobileHeader openMenu={() => setMenuOpen(true)} />
         <TeamProfileHeaderMarker />
@@ -262,7 +262,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
       </div>
     </header>
     {/* Phone city bar, outside the sticky header so it scrolls away while the logo row stays pinned.
-        On /realtors phones it sits under the realtor logo row, with that header's rounder corners. */}
+        On /brokers phones it sits under the realtor logo row, with that header's rounder corners. */}
     <div className="relative z-40 rounded-b-[20px] bg-white px-4 shadow-rez-sm max-sm:[body:has(.realtor-mobile-header)_&]:rounded-b-3xl peer-has-[[data-team-profile-header]]:hidden md:hidden">
       <Suspense fallback={<CityFallback />}>
         <PhoneCity />

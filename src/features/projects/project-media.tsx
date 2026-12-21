@@ -88,7 +88,7 @@ export function ProjectMediaButtons({ project: p, className }: { project: Pick<P
     >
       <span className={cn(BAR, "group-hover:opacity-90")}>{icon}</span>
       {both && (
-        <span aria-hidden className="self-center text-xs uppercase max-sm:hidden">
+        <span aria-hidden className="self-center text-xs uppercase max-[992px]:hidden">
           {caption}
         </span>
       )}

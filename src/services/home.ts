@@ -161,14 +161,13 @@ export async function loadPropertyRail<R extends PropertyRail>(
 
 /**
  * One tab from the listings service, which also serves the lists the cards open: each card is
- * counted with its list's own filter, every card of the tab in one request (one aggregation). Homes'
- * Location tab stays on the backend's locality endpoint (its cards carry the localities' photos).
+ * counted with its list's own filter, every card of the tab in one request (one aggregation). The
+ * Location tab too, for every category: its cards carry the localities' photos from the locality master.
  */
 async function loadServicePropertyRail(intent: Intent, city: string, category: PropertyCategory, rail: PropertyRail): Promise<PropertyRailData[PropertyRail]> {
   const cards = (name: ServiceListingRail) => serviceListingRail(intent, city, category, name);
   switch (rail) {
     case "loc": {
-      if (category === "homes") return fetchLocalities(city, undefined, intent === "rent" ? "rent" : "sale");
       const localities = (await cards("locality")).map((c) => ({
         name: c.label,
         image: c.image ? cdnImage(c.image) : undefined,

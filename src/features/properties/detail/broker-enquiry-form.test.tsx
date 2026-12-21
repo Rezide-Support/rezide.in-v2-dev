@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BrokerEnquiryForm } from "./broker-enquiry-form";
+import { AgentCard } from "./agent-card";
+import { REALTORS } from "@/mocks/fixtures/realtors";
+import { PLACEHOLDER_IMAGE } from "@/services/property-mapper";
 
 const mocks = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/stores/session", () => ({ useSession: () => ({ session: null }) }));
@@ -15,6 +18,11 @@ const listing = { id: "listing-id", firmId: "firm-id", brokerId: "agent-id", nam
 // Braces matter: a function returned from beforeEach runs as cleanup, and mockReset() returns the mock itself, so
 // the mock would be called once more after each test (an unhandled rejection in the failure test).
 beforeEach(() => { mocks.send.mockReset(); });
+
+it("shows the broker's initials in the enquiry card when the photo is a listing placeholder", () => {
+  render(<AgentCard realtor={{ ...REALTORS[0], name: "Madhu Ganeriwala", photo: PLACEHOLDER_IMAGE }} propertyId={listing.id} />);
+  expect(screen.getByLabelText("Madhu Ganeriwala: no photo")).toHaveTextContent("MG");
+});
 
 async function fillAndSubmit() {
   fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: "Asha Rao" } });

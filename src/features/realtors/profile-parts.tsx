@@ -22,6 +22,26 @@ import { listingQuery, paginateListings, parseListingParams, type ListingIntent 
 
 /* Building blocks shared by the firm and agent pages (layout follows rezide.in v1). */
 
+export function ProfilePills({ names, counts, loading }: { names: string[]; counts?: Record<string, number>; loading?: boolean }) {
+  return (
+    <ul className="flex flex-wrap gap-2 pt-1 sm:gap-2.5" aria-busy={loading}>
+      {names.map(name => {
+        const count = counts?.[name] ?? 0;
+        return (
+          <li key={name} className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#e1e1e3] px-3 py-1.5 text-xs font-semibold text-black sm:px-4 sm:py-2 sm:text-sm">
+            <span className="min-w-0 wrap-anywhere">{name}</span>
+            {count > 0 && (
+              <span className="inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-full bg-[#18181b] px-2.5 text-xs font-semibold text-white shadow-sm sm:h-7 sm:text-sm">
+                {count}<span className="sr-only"> listings</span>
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
   return (
     <nav aria-label="Breadcrumb" className="text-[13px]">

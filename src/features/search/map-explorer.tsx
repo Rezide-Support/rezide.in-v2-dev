@@ -128,8 +128,11 @@ export default function MapExplorer({
     }
   }, [map, searchView]);
 
+  const previousFilters = useRef(filters);
   useEffect(() => {
-    // Cluster membership belongs to the filters used when that cluster was created.
+    // Recreating Leaflet on browser Back should preserve the selected cluster.
+    if (previousFilters.current === filters) return;
+    previousFilters.current = filters;
     clearFocus();
   }, [filters, clearFocus]);
 
@@ -336,6 +339,7 @@ export default function MapExplorer({
           highlightedId={highlightedId}
           onHover={onHover}
           initialView={start}
+          viewportCity={city}
           minZoom={MIN_MAP_ZOOM}
           fit={false}
           onViewChange={reportView}

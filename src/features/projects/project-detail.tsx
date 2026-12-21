@@ -293,7 +293,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           {similar.length > 0 && (
             <section aria-labelledby="similar-heading" className="flex flex-col gap-5 py-10">
               <SectionHeading id="similar-heading">Similar projects</SectionHeading>
-              <Rail label="Similar projects" className={OUTSIDE_ARROWS}>
+              <Rail label="Similar projects" className={OUTSIDE_ARROWS} showMobileCounter>
                 {similar.map((s) => (
                   <ProjectWideCard key={s.id} project={s} similar />
                 ))}
@@ -304,9 +304,9 @@ export function ProjectDetailView({ id }: { id: string }) {
           {nearby.length > 0 && (
             <section aria-labelledby="nearby-heading" className="flex flex-col py-10">
               <SectionHeading id="nearby-heading" className="mb-2 lg:my-10">Nearby projects</SectionHeading>
-              <Rail label="Nearby projects" className={OUTSIDE_ARROWS}>
+              <Rail label="Nearby projects" className={OUTSIDE_ARROWS} showMobileCounter>
                 {nearby.map((s) => (
-                  <ProjectWideCard key={s.id} project={s} nearby />
+                  <ProjectWideCard key={s.id} project={s} />
                 ))}
               </Rail>
             </section>

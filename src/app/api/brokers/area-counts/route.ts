@@ -7,11 +7,12 @@ const BODY_KEY: Record<(typeof KINDS)[number], string> = { "sub-region": "sub_re
 /** How long a firm's area counts are shared by every visitor: each is an aggregation over all its listings. */
 const TTL_SECONDS = 300;
 
-const input = z.object({
-  firmId: z.string().regex(BACKEND_ID_PATTERN),
+const areaInput = z.object({
   kind: z.enum(KINDS),
   names: z.array(z.string().max(300)).max(2000),
 });
+const id = z.string().regex(BACKEND_ID_PATTERN);
+const input = z.union([areaInput.extend({ firmId: id }), areaInput.extend({ brokerId: id })]);
 
 /**
  * POST /api/brokers/area-counts { firmId, kind, names }: how many of a firm's listings are in each
@@ -25,9 +26,11 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ message: "Invalid request." }, { status: 400 });
   }
-  const { firmId, kind, names } = parsed;
+  const { kind, names } = parsed;
+  const targetId = "brokerId" in parsed ? parsed.brokerId : parsed.firmId;
+  const type = "brokerId" in parsed ? "broker_id" : "firm_id";
   try {
-    const raw = await upstream(`/brokers/${kind}/count/${encodeURIComponent(firmId)}`, { type: "firm_id", [BODY_KEY[kind]]: names }, TTL_SECONDS);
+    const raw = await upstream(`/brokers/${kind}/count/${encodeURIComponent(targetId)}`, { type, [BODY_KEY[kind]]: names }, TTL_SECONDS);
     const rows = Array.isArray((raw as { data?: unknown }).data) ? ((raw as { data: { _id?: string; listing_count?: number }[] }).data) : [];
     return Response.json({ data: rows.map((r) => ({ _id: r._id, listing_count: r.listing_count })) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

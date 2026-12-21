@@ -76,6 +76,7 @@ export default function LeafletMap({
   onHover,
   onViewChange,
   initialView,
+  viewportCity,
   minZoom,
   fit = true,
   onMapReady,
@@ -92,6 +93,7 @@ export default function LeafletMap({
   onViewChange?: (view: MapView) => void;
   /** Where the map starts, instead of fitting the first points. */
   initialView?: { center: LatLng; zoom: number };
+  viewportCity: string;
   /** Farthest the map may zoom out (Leaflet's minZoom); unset allows the whole world. Read once, when the map is created. */
   minZoom?: number;
   /** Fit the map to the points whenever they change (off for markers that follow the view). */
@@ -115,6 +117,7 @@ export default function LeafletMap({
   const onHoverRef = useRef(onHover);
   const onViewChangeRef = useRef(onViewChange);
   const initialViewRef = useRef(initialView);
+  const viewportCityRef = useRef(viewportCity);
   const minZoomRef = useRef(minZoom);
   const onMapReadyRef = useRef(onMapReady);
   const onPointClickRef = useRef(onPointClick);
@@ -149,11 +152,25 @@ export default function LeafletMap({
     m.getContainer().addEventListener("click", navigatePopup);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
-    const start = initialViewRef.current;
+    const pathname = window.location.pathname;
+    const city = viewportCityRef.current;
+    const saved = window.history.state?.rezideMapViewport;
+    const start = saved?.pathname === pathname && saved.city === city
+      ? saved.view as typeof initialView
+      : initialViewRef.current;
     if (start) m.setView(start.center, start.zoom);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const report = () => {
+      // Activity recreates the Leaflet instance on return, but preserves this ref.
+      const center = m.getCenter();
+      initialViewRef.current = { center: [center.lat, center.lng], zoom: m.getZoom() };
+      if (window.location.pathname === pathname) {
+        window.history.replaceState({
+          ...window.history.state,
+          rezideMapViewport: { pathname, city, view: initialViewRef.current },
+        }, "");
+      }
       clearTimeout(timer);
       timer = setTimeout(() => {
         const b = m.getBounds();

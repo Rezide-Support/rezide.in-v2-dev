@@ -188,7 +188,7 @@ describe("project card: configurations Details (as rezide.in)", () => {
     })} />);
     expect(screen.getByText("1125 - 2550 sqft.")).toBeInTheDocument();
     expect(screen.getByText("Sale range")).toBeInTheDocument();
-    expect(screen.getByText("₹ 3.95 Cr. - 11.47 Cr.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Project metrics" })).getByText("₹ 3.95 Cr. - 11.47 Cr.")).toBeInTheDocument();
     expect(screen.getByText("(Rs 44,961/- psf)")).toBeInTheDocument();
     expect(screen.getByText("(Rental Yield: 3.2%)")).toBeInTheDocument();
   });

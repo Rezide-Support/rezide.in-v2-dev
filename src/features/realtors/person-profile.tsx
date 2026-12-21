@@ -15,13 +15,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { propertyHref } from "@/features/properties/property-card";
 import Link from "next/link";
 import { CoverImage } from "@/components/common/cover-image";
-import { DirectoryRequestError, directoryQueries } from "@/services/realtor-directory";
+import { DirectoryRequestError, directoryQueries, firmAreaQueries } from "@/services/realtor-directory";
 import type { DirectoryPersonDetail } from "./directory-model";
 import type { ListingRealtor } from "@/types/models";
 import { directoryFirmHref, directoryPersonHref } from "./directory-model";
 import { DirectoryPhoto } from "./directory-cards";
 import { DirectoryLeadForm } from "./directory-forms";
-import { AgentCarousel, Breadcrumbs } from "./profile-parts";
+import { AgentCarousel, Breadcrumbs, ProfilePills } from "./profile-parts";
 import { realtorQueries } from "@/lib/queries";
 import { FirmListings } from "./firm-listings";
 import { cn } from "@/lib/utils";
@@ -93,7 +93,20 @@ function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetai
         <div><dt>Spoken Language</dt><dd>{person.languages.join(", ") || NA}</dd></div>
         {/* As rezide.in: Address is always a "View" button (the realtor's or, failing that, the firm's address). */}
         <div><dt>Address</dt><dd><PersonAddressButton person={person} /></dd></div>
-        {[["Area of Specialization", person.specializations], ["Sub Regions", person.subRegions], ["Localities", person.localities], ["Projects", person.projects]].map(([label, values]) => <div key={String(label)} className="sm:col-span-3"><dt>{String(label)}</dt><dd>{(values as string[]).join(", ") || NA}</dd></div>)}
+        {([
+          ["Area of Specialization", person.specializations, undefined],
+          ["Sub Regions", person.subRegions, "sub-region"],
+          ["Localities", person.localities, "locality"],
+          ["Projects", person.projects, "project"],
+        ] as const).map(([label, values, kind]) => (
+          <div key={label} className="sm:col-span-3 [&_dt]:text-base sm:[&_dt]:text-xl">
+            <dt>{label}</dt>
+            <dd>{values.length ? kind
+              ? <BrokerAreaPills brokerId={person.lookupId} kind={kind} names={values} />
+              : <ProfilePills names={values} />
+              : NA}</dd>
+          </div>
+        ))}
       </dl>
     </div>
     <aside className={cn("mx-auto flex w-full min-w-0 max-w-[400px] flex-col gap-3 lg:max-w-none", !popup && "max-sm:order-2 max-sm:mb-5")}>
@@ -120,11 +133,16 @@ function PersonFeedback({ lookupId, popup = false }: { lookupId: string; popup?:
   return <PersonDetails person={query.data} popup={popup} />;
 }
 
+function BrokerAreaPills({ brokerId, kind, names }: { brokerId: string; kind: "sub-region" | "locality" | "project"; names: string[] }) {
+  const counts = useQuery(firmAreaQueries.counts(brokerId, kind, names, "broker_id"));
+  return <ProfilePills names={names} counts={counts.data} loading={counts.isPending} />;
+}
+
 export function LivePersonProfile({ lookupId }: { lookupId: string }) {
   const query = useQuery(directoryQueries.person(lookupId));
   const person = query.data;
-  return <div className="mx-auto flex w-full max-w-[1400px] flex-col px-3 py-5 sm:px-6 sm:py-6">
-    <div className="mb-6 [&_a]:text-[#0066ff] [&_nav]:text-sm"><Breadcrumbs items={[{ label: "Find-realtor", href: "/realtors" }, ...(person?.firmName ? [{ label: person.firmName, href: directoryFirmHref({ name: person.firmName }) }] : []), { label: person?.name || "Realtor profile" }]} /></div>
+  return <div className="mx-auto flex w-full max-w-[1344px] flex-col px-4 py-5 sm:py-6 md:px-8">
+    <div className="mb-6 [&_a]:text-[#0066ff] [&_nav]:text-sm"><Breadcrumbs items={[{ label: "Find-realtor", href: "/brokers" }, ...(person?.firmName ? [{ label: person.firmName, href: directoryFirmHref({ name: person.firmName }) }] : []), { label: person?.name || "Realtor profile" }]} /></div>
     <PersonFeedback lookupId={lookupId} />
     {person && <div className="mx-auto mt-8 w-full max-w-[1100px]"><DirectoryLeadForm firmId={person.firmId} recipient={person.name} wide /></div>}
     {person && <div className="min-w-0 max-sm:[&_section>div>h2]:text-center max-sm:[&_section>div>h2]:text-base"><FirmListings brokerId={person.id} heading={`${person.name} Listings`} /></div>}

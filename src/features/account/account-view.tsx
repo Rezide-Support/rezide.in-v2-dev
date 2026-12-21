@@ -387,8 +387,8 @@ export function AccountView() {
   })();
 
   return (
-    <div className="mx-auto grid w-full max-w-[1156px] flex-1 grid-cols-1 items-start gap-4 px-4 py-2 md:w-[calc(100%_-_64px)] md:max-w-[1280px] md:grid-cols-[calc(280px*var(--property-space-scale,1))_minmax(0,1fr)] md:gap-6 md:px-0 xl:grid-cols-[calc(364px*var(--property-space-scale,1))_minmax(0,1fr)] xl:gap-9">
-      <div className="flex min-w-0 flex-col md:sticky md:top-5">
+    <div className="mx-auto grid w-full max-w-[1156px] flex-1 grid-cols-1 items-start gap-4 px-4 py-2 md:w-[calc(100%_-_64px)] md:max-w-[1280px] lg:grid-cols-[calc(280px*var(--property-space-scale,1))_minmax(0,1fr)] md:gap-6 md:px-0 xl:grid-cols-[calc(364px*var(--property-space-scale,1))_minmax(0,1fr)] xl:gap-9">
+      <div className="flex min-w-0 flex-col lg:sticky lg:top-5">
         <AccountSidebar key={pathname} session={session} active={tab} compact />
       </div>
       <section className="flex min-w-0 flex-col gap-6 pt-2 md:gap-9 md:pt-1" aria-label={tab === "settings" ? "Settings" : undefined} aria-labelledby={tab === "settings" ? undefined : "account-title"}>
@@ -414,7 +414,8 @@ export function AccountView() {
                     { value: "rent", label: "Rental" },
                     ...(hasProjectActivity(tab) ? [{ value: "project", label: "Projects" }] : []),
                   ]}
-                  className="border border-rez-smoke bg-white"
+                  className="border border-rez-smoke bg-white max-sm:w-full"
+                  itemClassName="max-sm:min-w-0 max-sm:flex-1 max-sm:px-2"
                 />
               )}
               {/* My Listings add action is temporarily disabled.

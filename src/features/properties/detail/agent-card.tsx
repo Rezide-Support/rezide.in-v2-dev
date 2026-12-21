@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { Realtor } from "@/types/models";
 import { type LeadListing } from "./lead-form";
 import { BrokerEnquiryForm } from "./broker-enquiry-form";
+import { RealtorAvatar } from "../realtor-avatar";
 
 /** Resolve only the selected listing's public broker phone when WhatsApp is clicked. */
 export function ListingWhatsAppButton({ listingId, brokerId, title, className }: { listingId: string; brokerId: string; title: string; className?: string }) {
@@ -36,9 +37,7 @@ export function AgentCard({ realtor, listing, defaultIntent }: { realtor: Realto
     <section id="enquire" aria-labelledby="agent-name" className="scroll-mt-24 rounded-[12px] border border-rez-smoke bg-[#fafafa] p-3 shadow-rez-sm">
       {realtor ? (
         <div className="mb-7 flex items-start gap-4">
-          <span className="relative size-10 shrink-0 overflow-hidden rounded-full bg-rez-cloud">
-            <Image src={realtor.photo} alt="" fill sizes="48px" quality={70} className="object-cover" />
-          </span>
+          <RealtorAvatar name={realtor.name} photo={realtor.photo} className="size-10" />
           <div className="min-w-0">
             <h2 id="agent-name" className="text-base leading-normal font-semibold">
               {/* <Link href={realtorHref(realtor)} className="hover:underline">

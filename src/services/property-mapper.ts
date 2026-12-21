@@ -109,7 +109,9 @@ export type BackendListing = {
     };
   };
   commercial_details?: {
+    availability_means?: Named;
     availablility_status?: Named;
+    availability_status?: Named;
     avg_rate_per_sqft?: number | string;
     property_purpose?: string;
     property_price?: number;
@@ -148,6 +150,10 @@ export const isObjectId = (v: unknown): v is string => typeof v === "string" && 
 /** Names of the master records a listing points at, for rows that carry only their ids. */
 const MASTER_NAMES: Record<string, string> = {
   "659302fcd10433fa2dbb7c8a": "Available",
+  "6593031bd10433fa2dbb7c92": "Rented",
+  "65930323d10433fa2dbb7c96": "Sold",
+  "659ffb68f524ad70b2692abf": "Coming Soon",
+  "65f1e1a12eea64cbff9e7042": "Ready to Move",
 };
 
 /** A lookup's display name. A bare id is never shown: it becomes its known name, or nothing. */
@@ -322,6 +328,9 @@ export function listingEnquiryReference(details: BackendListing["property_detail
 export function toProperty(raw: BackendListing): Property {
   const d = raw.listing_details ?? {};
   const c = raw.commercial_details ?? {};
+  const availabilityOptions = [c.availability_means, c.availablility_status, c.availability_status];
+  const availabilityName = (value: Named) => named(value) || MASTER_NAMES[namedId(value) ?? ""];
+  const availability = availabilityOptions.find(availabilityName);
   const address = raw.listing_address ?? {};
   const rent = c.property_purpose === "rent";
   const hidden = isPriceHidden(raw);
@@ -412,8 +421,8 @@ export function toProperty(raw: BackendListing): Property {
     galleryPhotos: photos,
     propertyPhotos: propertyPhotosOf(raw.images?.apartment),
     photoSource: urls(raw.images?.apartment).length ? "listing" : urls(raw.images?.sample_flats ?? project?.media?.sample_flats).length ? "sample-flat" : urls(project?.media?.images).length ? "project" : urls(raw.images?.amenities).length ? "listing" : "placeholder",
-    availability: named(c.availablility_status) || undefined,
-    availabilityId: namedId(c.availablility_status),
+    availability: availabilityName(availability),
+    availabilityId: namedId(availability) ?? availabilityOptions.map(namedId).find(Boolean),
     locationLabel: d.listing_location?.trim() || [projectAddress?.locality, projectAddress?.sub_region].filter(Boolean).join(", ") || undefined,
     ratePerSqft: hidden ? undefined : num(c.avg_rate_per_sqft),
     coords: lat && lng ? [lat, lng] : [0, 0],

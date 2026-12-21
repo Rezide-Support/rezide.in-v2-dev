@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/brand/icon";
 import { RemovableChip } from "@/components/common/chip";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
@@ -219,11 +219,33 @@ function PropertyListingSearch() {
   const [localityOptionsOpen, setLocalityOptionsOpen] = useState(false);
   const [drawerOpen, setDrawerOpenState] = useState(false);
   const [draftCriteria, setDraftCriteria] = useState<PropertySearchCriteria | null>(null);
-  const setDrawerOpen = (open: boolean) => {
+  const closeDrawer = useCallback(() => {
+    setDrawerOpenState(false);
+    setDraftCriteria(null);
     setLocalityOptionsOpen(false);
-    if (open) setDraftCriteria(criteria);
-    setDrawerOpenState(open);
+  }, []);
+  const setDrawerOpen = (open: boolean) => {
+    if (open) {
+      // A same-URL history entry lets the phone's Back button dismiss the drawer.
+      if (!window.history.state?.rezidePropertyFilterDrawer) {
+        window.history.pushState({ rezidePropertyFilterDrawer: true }, "", window.location.href);
+      }
+      setLocalityOptionsOpen(false);
+      setDraftCriteria(criteria);
+      setDrawerOpenState(true);
+    } else {
+      closeDrawer();
+      if (window.history.state?.rezidePropertyFilterDrawer) window.history.back();
+    }
   };
+  useEffect(() => {
+    window.addEventListener("popstate", closeDrawer);
+    window.addEventListener("pageshow", closeDrawer);
+    return () => {
+      window.removeEventListener("popstate", closeDrawer);
+      window.removeEventListener("pageshow", closeDrawer);
+    };
+  }, [closeDrawer]);
   const drawerCriteria = drawerOpen && draftCriteria ? draftCriteria : criteria;
   const updateDraft = (patch: Partial<PropertySearchCriteria>) => setDraftCriteria(current => ({ ...(current ?? criteria), ...patch, page: 1 }));
   const [highlighted, setHighlighted] = useState<string | null>(null);
@@ -678,7 +700,10 @@ function PropertyListingSearch() {
       onOpenChange={setDrawerOpen}
       criteria={drawerCriteria}
       update={updateDraft}
-      onApply={() => { update(drawerCriteria); setDrawerOpen(false); }}
+      onApply={() => {
+        update(drawerCriteria, { replace: !!window.history.state?.rezidePropertyFilterDrawer });
+        closeDrawer();
+      }}
       total={isMap ? mapCount.data?.count : drawerCount.data}
       pending={countSettling || (isMap ? mapCount.isFetching : drawerCount.isFetching || drawerCount.data === undefined)}
       countError={isMap ? mapCount.isError : drawerCount.isError}

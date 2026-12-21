@@ -1,9 +1,9 @@
 "use client";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { RealtorAvatar } from "./realtor-avatar";
 import { useQuery } from "@tanstack/react-query";
 import { priceLabel } from "./price-label";
 export { priceLabel } from "./price-label";
@@ -57,17 +57,6 @@ const depositLabel = (v: number) =>
   : v >= 1_00_000 ? `₹ ${(v / 1_00_000).toFixed(2)} Lac`
   : `₹ ${formatNumber(v)}`;
 
-function RealtorAvatar({ name, photo }: { name: string; photo?: string }) {
-  const [failedSrc, setFailedSrc] = useState("");
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "R";
-
-  return <div className="relative size-11 shrink-0 overflow-hidden rounded-full bg-rez-cloud">
-    {photo && failedSrc !== photo
-      ? <Image src={photo} alt={`${name} profile`} fill unoptimized sizes="44px" className="object-cover object-top" onError={() => setFailedSrc(photo)} />
-      : <span aria-label={`${name}: no photo`} className="flex size-full items-center justify-center text-xs font-semibold text-rez-graphite">{initials}</span>}
-  </div>;
-}
-
 function PropertyCardRealtorFooter({ property: p, listing, canContact }: {
   property: Property;
   listing?: LeadListing;
@@ -112,7 +101,7 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
   const features = [
     { Icon: retail ? Store : office ? Building2 : BedDouble, label: retail ? "Retail type" : office ? "Office type" : "Bedrooms", value: office || retail ? p.specs[0]?.value || p.unitType || "NA" : p.bhk ? `${p.bhk} BHK` : p.specs[0]?.value || p.unitType || "NA" },
     { Icon: Bath, label: "Bathrooms", value: p.bathrooms ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "NA" },
-    { Icon: Car, label: "Parking", value: p.parking ? `${p.parking} Parks` : "NA" },
+    { Icon: Car, label: "Parking", value: p.parking ? `${p.parking} ${p.parking === 1 ? "Park" : "Parks"}` : "NA" },
     { Icon: Sofa, label: "Furnishing", value: p.furnishing || p.specs.find(spec => spec.label === "Furnishing")?.value || "NA" },
   ];
   return <article className={cn("group relative flex h-full w-full max-w-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-[0_1px_3px_#0000001f]", row && "md:grid md:max-w-none md:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] md:rounded-lg")}>

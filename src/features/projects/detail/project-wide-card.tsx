@@ -1,11 +1,9 @@
 "use client";
 
-import Image from "next/image";
-import { isRezideMediaUrl } from "@/lib/listing-media";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Building2, ChevronDown, ChevronUp, House, LayoutGrid } from "lucide-react";
-import { ConfigurationTable, MobileStatusLine, ProjectCardFooter, ProjectLogoBadge } from "@/features/projects/project-card";
+import { ConfigurationTable, MobileStatusLine, PROJECT_CARD_METRICS, PROJECT_CARD_PHOTO, ProjectCardFooter, ProjectLogoBadge, ProjectPhotoRanges } from "@/features/projects/project-card";
 import { ConfigurationRangeSheet } from "@/features/projects/configuration-range-sheet";
 import { ProjectMediaButtons } from "@/features/projects/project-media";
 import { ShareButton } from "@/features/properties/share-button";
@@ -19,20 +17,20 @@ import type { Project } from "@/types/models";
 
 function Row({ icon: IconCmp, label, children }: { icon: typeof Building2; label: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-4 border-b border-rez-smoke py-3 last:border-b-0">
-      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-rez-cloud">
+    <div className="flex items-start gap-4 border-b border-rez-smoke py-3 max-[992px]:py-0 min-[992px]:last:border-b-0">
+      <span aria-hidden className="hidden size-10 shrink-0 min-[992px]:flex items-center justify-center rounded-full bg-rez-cloud">
         <IconCmp className="size-5" strokeWidth={1.5} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-rez-graphite">{label}</div>
-        <div className="text-[15px]">{children}</div>
+        <div className="text-sm text-rez-graphite">{label}</div>
+        <div className="text-sm max-[992px]:mt-2 max-[992px]:pb-1 max-[992px]:font-semibold min-[992px]:text-[15px]">{children}</div>
       </div>
     </div>
   );
 }
 
 /** Wide project card for account activity and the Similar / Nearby rails. */
-export function ProjectWideCard({ project: p, similar = false, nearby = false }: { project: Project; similar?: boolean; nearby?: boolean }) {
+export function ProjectWideCard({ project: p, similar = false }: { project: Project; similar?: boolean }) {
   const amen = p.amenities.slice(0, 2).join(" · ");
   const extra = p.amenities.length - 2;
   // rezide.in's "Details": the per-configuration table, opened from the Configurations row or the side panel.
@@ -55,88 +53,40 @@ export function ProjectWideCard({ project: p, similar = false, nearby = false }:
   const rentRangeLabel = p.rentRangeLabel ? currencyLabel(p.rentRangeLabel) : null;
   const numericRentRange = (rentMin ?? 0) > 0 && (rentMax ?? 0) > 0 ? formatPriceRange(rentMin, rentMax) : null;
   const rentRange = similar ? numericRentRange ?? rentRangeLabel : rentRangeLabel ?? numericRentRange;
-  const related = similar || nearby;
   const href = projectPath(p);
   const projectSize = `${p.acres} ${p.acres === 1 ? "Acre" : "Acres"} · ${p.towers} ${p.towers === 1 ? "Tower" : "Towers"} · ${p.units} ${p.units === 1 ? "Unit" : "Units"}`;
   const toggle = () => setConfigOpen((o) => !o);
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white">
-      {related && (
-        <div className="min-[992px]:hidden">
-          <div className="relative isolate h-[248px] overflow-hidden rounded-t-xl rounded-b-2xl bg-rez-cloud">
-            <div className="absolute inset-0 [&_a]:after:pointer-events-none [&_a]:after:absolute [&_a]:after:inset-0 [&_a]:after:bg-black/40">
-              <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={href} />
-            </div>
-            <div className="absolute inset-0 pointer-events-none [&>span]:top-2 [&>span]:left-2 [&>span]:size-10"><ProjectLogoBadge project={p} /></div>
-            <div className="absolute top-2 right-2 flex gap-3 [&_button]:size-6 [&_button]:p-0 [&_svg]:size-3.5!">
-              <SaveIconButton list="shortlist" kind="project" id={p.id} title={p.name} />
-              <SaveIconButton list="compare" kind="project" id={p.id} title={p.name} />
-              <ShareButton iconOnly title={p.name} path={href} className="bg-white text-[#747480] hover:bg-white hover:text-black" />
-            </div>
-            <div className="absolute inset-x-2 bottom-2 flex items-end justify-between gap-2 empty:hidden">
-              {([["sale", "Sale Range", saleRange], ["rent", "Rent Range", rentRange]] as const).map(([kind, label, value]) => value && (
-                <ConfigurationRangeSheet key={kind} projectName={p.name} rows={ranges} initialKind={kind} trigger={
-                  <button type="button" className="min-w-0 text-left text-white last:not-first:text-right">
-                    <span className="block text-sm text-gray-100">{label}</span>
-                    <span className="block text-base font-semibold">{value}</span>
-                  </button>
-                } />
-              ))}
-            </div>
+    <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white">
+      <div className="grid flex-1 grid-cols-1 min-[992px]:grid-cols-12 min-[992px]:gap-6 min-[992px]:p-4">
+        <div className="flex min-w-0 flex-col min-[992px]:col-span-3 min-[992px]:gap-2">
+          <div className={cn(PROJECT_CARD_PHOTO, p.videoUrl || p.vrTourUrl ? "min-[992px]:h-[200px]" : "min-[992px]:h-[300px]")}>
+            <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={href} cardTarget="_blank" dots />
+            <ProjectPhotoRanges project={p} sale={saleRange} rent={rentRange} />
+            <ProjectLogoBadge project={p} />
           </div>
-          <ProjectMediaButtons project={p} className="px-4 pt-2" />
-          <div className="space-y-4 px-4 py-4">
-            <div>
-              <h3 className="text-lg font-semibold"><Link href={href}>{p.name}</Link></h3>
-              <p className="text-xs font-medium text-rez-graphite">{[p.developer, p.locality, p.city].filter(Boolean).join(", ")}</p>
-              <MobileStatusLine project={p} related />
-            </div>
-            <div className="border-b border-rez-smoke">
-              <p className="mb-2 text-sm text-rez-graphite">Project Size</p>
-              <p className="text-sm font-semibold">{projectSize}</p>
-            </div>
-            <div className="border-b border-rez-smoke">
-              <p className="mb-2 text-sm text-rez-graphite">Configurations</p>
-              <div className="flex items-center justify-between gap-3">
-                <p className="min-w-0 text-sm font-semibold">{[p.configurations, areaRange === "N/A" ? null : areaRange].filter(Boolean).join(" · ")}</p>
-                {(hasRanges || (areaRange && areaRange !== "N/A")) && <ConfigurationRangeSheet projectName={p.name} rows={ranges} />}
-              </div>
-            </div>
-          </div>
+          <ProjectMediaButtons project={p} className="max-[992px]:px-2 max-[992px]:pt-2" />
         </div>
-      )}
-      <div className={cn("grid grid-cols-1 flex-1 gap-5 p-4 md:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_200px]", related && "max-[992px]:hidden min-[992px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)_minmax(0,2fr)] min-[992px]:gap-6")}>
-        <div className="relative aspect-[4/3] w-full self-start overflow-hidden rounded-lg bg-rez-cloud md:min-h-[240px]">
-          <div className="absolute inset-0">
-            {related ? (
-              <Viewer key={p.id} images={p.images.slice(0, 5)} label={p.name} cardHref={href} cardTarget="_blank" dots />
-            ) : (
-              <Link href={href} target="_blank" rel="noopener noreferrer" aria-label={`View ${p.name}`} className="absolute inset-0">
-                <Image src={p.images[0]} unoptimized={isRezideMediaUrl(p.images[0])} alt={p.name} fill sizes="(min-width: 768px) 300px, 100vw" quality={70} className="object-cover" />
-              </Link>
-            )}
-          </div>
-          <ProjectLogoBadge project={p} />
-        </div>
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col max-[992px]:px-4 max-[992px]:py-4 min-[992px]:col-span-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="text-xl leading-tight font-semibold">
+              <h3 className="text-lg leading-tight font-semibold min-[992px]:text-xl">
                 <Link href={projectPath(p)} target="_blank" rel="noopener noreferrer" className="hover:underline">
                   {p.name}
                 </Link>
               </h3>
-              <p className="text-sm text-rez-graphite">
+              <p className="text-xs font-medium text-rez-graphite min-[992px]:text-sm">
                 {p.developer} · {p.locality}, {p.city}
               </p>
+              <MobileStatusLine project={p} />
             </div>
-            <div className="flex shrink-0 gap-1 [&_button]:size-9">
+            <div className="z-20 flex shrink-0 gap-1 [&_button]:size-9 max-[992px]:absolute max-[992px]:top-2 max-[992px]:right-2 max-[992px]:gap-3 max-[992px]:[&_button]:size-6 max-[992px]:[&_button]:bg-white max-[992px]:[&_button]:p-0 max-[992px]:[&_svg]:size-3.5">
               <SaveIconButton list="shortlist" kind="project" id={p.id} title={p.name} />
               <SaveIconButton list="compare" kind="project" id={p.id} title={p.name} />
               <ShareButton iconOnly title={p.name} path={projectPath(p)} className="size-9 border-transparent" />
             </div>
           </div>
-          <div className="mt-2">
+          <div className="mt-2 max-[992px]:mt-4 max-[992px]:space-y-4">
             <Row icon={Building2} label="Project Size">
               {/* Singular for 1: "1 Tower", "2 Towers". */}
               {projectSize}
@@ -153,7 +103,7 @@ export function ProjectWideCard({ project: p, similar = false, nearby = false }:
                       aria-expanded={configOpen}
                       aria-controls={tableId}
                       aria-label={configOpen ? "Hide configuration details" : "Show configuration details"}
-                      className="-m-1 rounded p-1 text-black hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
+                      className="-m-1 rounded p-1 text-black max-[992px]:hidden hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
                     >
                       {configOpen ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
                     </button>
@@ -161,28 +111,36 @@ export function ProjectWideCard({ project: p, similar = false, nearby = false }:
                 </span>
               }
             >
-              {configOpen && hasRanges ? <ConfigurationTable id={tableId} rows={ranges} /> : p.configurations}
+              <div className="min-[992px]:hidden flex items-center justify-between gap-2">
+                <span>{[p.configurations, areaRange === "N/A" ? null : areaRange].filter(Boolean).join(" · ")}</span>
+                {(hasRanges || (areaRange && areaRange !== "N/A")) && <ConfigurationRangeSheet projectName={p.name} rows={ranges} />}
+              </div>
+              <div className="max-[992px]:hidden">
+                {configOpen && hasRanges ? <ConfigurationTable id={tableId} rows={ranges} /> : p.configurations}
+              </div>
             </Row>
-            <Row icon={House} label="Amenities">
-              {amen}
-              {extra > 0 && ` +${extra}`}
-            </Row>
+            <div className="max-[992px]:hidden">
+              <Row icon={House} label="Amenities">
+                {amen}
+                {extra > 0 && ` +${extra}`}
+              </Row>
+            </div>
           </div>
         </div>
-        <div className={cn("flex flex-col items-center justify-center gap-4 rounded-lg bg-rez-cloud px-4 py-5 text-center md:col-span-2 md:flex-row md:justify-around xl:col-span-1 xl:flex-col", related && "min-[992px]:col-span-1 min-[992px]:flex-col")}>
+        <div className={PROJECT_CARD_METRICS}>
           {areaRange && <dl>
-            <dt className="text-[13px] text-rez-graphite">Area range</dt>
-            <dd className="text-base font-semibold">{areaRange}</dd>
+            <dt className="text-sm font-semibold text-rez-graphite">Area range</dt>
+            <dd className="text-lg font-semibold">{areaRange}</dd>
           </dl>}
           {saleRange && <dl>
-            <dt className="text-[13px] text-rez-graphite">Sale range</dt>
-            <dd className="text-base font-semibold">{saleRange}</dd>
-            {p.ratePerSqft > 0 && <dd className="text-[11px] text-rez-graphite">(Rs {formatNumber(p.ratePerSqft)}/- psf)</dd>}
+            <dt className="text-sm font-semibold text-rez-graphite">Sale range</dt>
+            <dd className="text-lg font-semibold">{saleRange}</dd>
+            {p.ratePerSqft > 0 && <dd className="text-xs text-rez-graphite">(Rs {formatNumber(p.ratePerSqft)}/- psf)</dd>}
           </dl>}
           {rentRange && <dl>
-            <dt className="text-[13px] text-rez-graphite">Rent range</dt>
-            <dd className="text-base font-semibold">{rentRange}</dd>
-            {!!p.rentalYield && <dd className="text-[11px] text-rez-graphite">(Rental Yield: {p.rentalYield}%)</dd>}
+            <dt className="text-sm font-semibold text-rez-graphite">Rent range</dt>
+            <dd className="text-lg font-semibold">{rentRange}</dd>
+            {!!p.rentalYield && <dd className="text-xs text-rez-graphite">(Rental Yield: {p.rentalYield}%)</dd>}
           </dl>}
           {/* As on development: no Details without configuration ranges (the title and photo open the project). */}
           {hasRanges && (
@@ -200,7 +158,7 @@ export function ProjectWideCard({ project: p, similar = false, nearby = false }:
 
         </div>
       </div>
-      <ProjectCardFooter project={p} backendBadges related={related} />
+      <ProjectCardFooter project={p} backendBadges />
     </article>
   );
 }
