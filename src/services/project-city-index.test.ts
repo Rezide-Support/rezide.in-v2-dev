@@ -1,5 +1,5 @@
 import MockAdapter from "axios-mock-adapter";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
 import { isProjectCityIndexReady, projectCityLookup, resetProjectCityIndex, withSearchCity } from "@/services/project-city-index";
 
@@ -22,7 +22,10 @@ describe("project city index", () => {
     // One project download per build (the city list itself is kept for a day).
     backend.onPost(PROJECTS).reply(() => (builds++, [200, { data: [{ _id: projectId }], result_count: 1 }]));
   });
-  afterEach(() => backend.restore());
+  afterEach(() => {
+    backend.restore();
+    vi.restoreAllMocks();
+  });
 
   it("never makes a request wait for a cold build", async () => {
     const cityOf = await projectCityLookup({ now: 0 });
@@ -69,6 +72,35 @@ describe("project city index", () => {
     await projectCityLookup({ now: 183 * MIN });
     await settle();
     expect(builds).toBe(3);
+  });
+
+  it("times the back-off from when a slow build failed, not from when it started (PERF-32)", async () => {
+    let clock = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    let fail: (reply: [number]) => void = () => undefined;
+    backend.reset();
+    backend.onPost(LOCALITIES).reply(200, { data: [{ general_information: { city: { name: "Mumbai" } } }], result_count: 1 });
+    backend.onPost(PROJECTS).replyOnce(() => (builds++, new Promise<[number]>((resolve) => (fail = resolve))));
+    backend.onPost(PROJECTS).reply(() => (builds++, [200, { data: [{ _id: "p1" }], result_count: 1 }]));
+    await projectCityLookup({ now: 0 });
+    await settle();
+    await settle();
+    expect(builds).toBe(1);
+    // The build takes 4 minutes, far longer than the 60 s back-off, and then fails.
+    clock += 4 * MIN;
+    fail([500]);
+    await settle();
+    await settle();
+    // 30 s after the failure: still backing off, so no new build.
+    await projectCityLookup({ now: 4 * MIN + 30_000 });
+    await settle();
+    await settle();
+    expect(builds).toBe(1);
+    // 61 s after the failure: one new build.
+    await projectCityLookup({ now: 4 * MIN + 61_000 });
+    await settle();
+    await settle();
+    expect(builds).toBe(2);
   });
 
   it("falls back to the searched city for projects it doesn't know", () => {

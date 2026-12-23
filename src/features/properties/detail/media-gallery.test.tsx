@@ -181,6 +181,51 @@ vi.mock("./locality-map", () => ({ LocalityMap: () => <div data-testid="marker-m
 
 describe("Listing locality", () => {
  const property = {projectId:"67f0e8445817e6ef8d80f822",projectLocality:{name:"Lalbaug",coords:[19.12,72.91]}} as Property;
+ // The section loads once it is near the screen (PERF-37). By default these tests see it on screen at once;
+ // `hidden` keeps it off screen until `reveal()` is called.
+ const original = globalThis.IntersectionObserver;
+ let hidden = false;
+ let reveal: (() => void) | undefined;
+ beforeEach(() => {
+  hidden = false;
+  reveal = undefined;
+  globalThis.IntersectionObserver = class {
+   constructor(private callback: IntersectionObserverCallback) {}
+   observe() {
+    const show = () => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    if (hidden) reveal = show; else show();
+   }
+   disconnect() {}
+   unobserve() {}
+   takeRecords() { return []; }
+   root = null; rootMargin = ""; thresholds = [];
+  } as unknown as typeof IntersectionObserver;
+ });
+ afterEach(() => {
+  globalThis.IntersectionObserver = original;
+ });
+ it("loads the photo, landmarks and map only once the section is about to be seen (PERF-37)", async () => {
+  vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY", "test-key");
+  hidden = true;
+  const request = vi.spyOn(globalThis,"fetch").mockImplementation(async input => {
+   const url = String(input);
+   return {ok:true,json:async () => url.includes("landmarks") ? [{_id:"one",placeName:"School",latitude:19.2,longitude:72.8,distance:1.419,icon:"/school.svg"}] : {id:"locality-id",image:"/images/empty.gif"}} as Response;
+  });
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = render(<QueryClientProvider client={client}><ListingLocality property={property}/></QueryClientProvider>);
+  // Off screen: the same loading states as before, and no requests or map.
+  expect(screen.getByText("Loading locality…")).toBeInTheDocument();
+  expect(screen.getByText("Loading landmarks…")).toBeInTheDocument();
+  expect(screen.getByText("Loading map?")).toBeInTheDocument();
+  expect(screen.queryByTestId("marker-map")).not.toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+  // Scrolled near: everything loads.
+  act(() => reveal?.());
+  expect(await screen.findByText("1.42 kms")).toBeInTheDocument();
+  expect(await screen.findByTestId("marker-map")).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(2);
+  view.unmount(); client.clear(); vi.unstubAllEnvs();
+ });
  it("toggles row directions, clears selection on category change, and preserves backend distances", async () => {
   vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY", "test-key");
   const request = vi.spyOn(globalThis,"fetch").mockImplementation(async input => {
@@ -218,25 +263,27 @@ describe("Listing locality", () => {
   expect(request).toHaveBeenCalled();
   view.unmount(); client.clear();
  });
- it.each([undefined, "67f0e8445817e6ef8d80f822"])("uses the listing locality for a hidden project with ID %s", async projectId => {
+ it("uses the listing locality for a hidden project with an ID", async () => {
+  const projectId = "67f0e8445817e6ef8d80f822";
   const request = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => [] } as Response);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(<QueryClientProvider client={client}><ListingLocality property={{ ...property, projectId, projectHidden: true, localityName: "15th Road" }} /></QueryClientProvider>);
   expect(await screen.findByText("Explore 15th Road")).toBeInTheDocument();
   expect(request.mock.calls[0][0]).toBe("/api/localities?page=1&pageSize=1");
-  if (projectId) {
-   expect(request).toHaveBeenCalledWith(`/api/localities/landmarks?projectId=${projectId}&category=school`, undefined);
-   expect(screen.getByRole("button", { name: "Schools" })).toBeInTheDocument();
-  } else {
-   expect(request).toHaveBeenCalledTimes(1);
-   expect(screen.queryByRole("button", { name: "Schools" })).not.toBeInTheDocument();
-  }
+  expect(request).toHaveBeenCalledWith(`/api/localities/landmarks?projectId=${projectId}&category=school`, undefined);
+  expect(screen.getByRole("button", { name: "Schools" })).toBeInTheDocument();
   view.unmount();
   client.clear();
  });
  it("hides locality and skips requests when no locality name is available", () => {
   const request = vi.spyOn(globalThis,"fetch");
-  const {container}=render(<ListingLocality property={{...property,projectLocality:undefined}}/>);
+  const {container}=render(<ListingLocality property={{...property,projectLocality:undefined,locality:"Ghatkopar East"}}/>);
+  expect(container).toBeEmptyDOMElement();
+  expect(request).not.toHaveBeenCalled();
+ });
+ it("hides locality when the listing has no project ID", () => {
+  const request = vi.spyOn(globalThis, "fetch");
+  const { container } = render(<ListingLocality property={{ ...property, projectId: undefined, localityName: "15th Road" }} />);
   expect(container).toBeEmptyDOMElement();
   expect(request).not.toHaveBeenCalled();
  });

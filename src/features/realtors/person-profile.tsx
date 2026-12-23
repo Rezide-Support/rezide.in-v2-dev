@@ -29,17 +29,20 @@ import { cn } from "@/lib/utils";
 /** What rezide.in's realtor page shows for a field the realtor hasn't filled in. */
 const NA = "N/A";
 
-/**
- * rezide.in's Address "View" button. It's always shown: it opens the realtor's own addresses
- * or, when they have none (most realtors), their firm's office addresses, read only once opened.
- */
+const hasAddressText = (value: string) => !!value.trim() && !/^n\/?a$/i.test(value.trim());
+
 function PersonAddressButton({ person }: { person: DirectoryPersonDetail }) {
-  const [open, setOpen] = useState(false);
-  const ownAddresses = person.addresses;
-  const firm = useQuery({ ...directoryQueries.profile(person.firmName), enabled: open && ownAddresses.length === 0 && !!person.firmName });
-  const firmCards = firm.data?.addressCards ?? [];
+  const ownAddresses = person.addresses.filter(hasAddressText);
+  const useFirmAddress = ownAddresses.length === 0 && !!person.firmName;
+  const firm = useQuery({ ...directoryQueries.profile(person.firmName), enabled: useFirmAddress });
+  const firmCards = (firm.data?.addressCards ?? []).filter(address =>
+    [address.line1, address.line2, address.city, address.pincode].some(hasAddressText),
+  );
+  if (useFirmAddress && firm.isPending) return <span aria-busy="true">Loading address…</span>;
+  if (!ownAddresses.length && !firmCards.length) return <span>{NA}</span>;
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog>
       <DialogTrigger className="font-semibold text-[#0066ff] underline-offset-4 hover:underline">
         View<span className="sr-only"> address of {person.name}</span>
       </DialogTrigger>
@@ -58,9 +61,7 @@ function PersonAddressButton({ person }: { person: DirectoryPersonDetail }) {
               </address>
             ))}
           </div>
-        ) : firm.isFetching && !firm.data ? (
-          <div aria-busy="true" aria-label="Loading address" className="h-28 animate-pulse rounded-xl bg-rez-cloud" />
-        ) : firmCards.length ? (
+        ) : (
           <div className="flex flex-wrap items-stretch gap-3">
             {firmCards.map((a, i) => (
               <div key={i} className="min-w-[220px] flex-1 rounded-xl border border-rez-smoke p-6 shadow-sm">
@@ -74,8 +75,6 @@ function PersonAddressButton({ person }: { person: DirectoryPersonDetail }) {
               </div>
             ))}
           </div>
-        ) : (
-          <p className="rounded-xl border border-rez-smoke p-6 text-[15px] text-rez-graphite">{firm.isError ? "The address couldn't be loaded. Please try again." : NA}</p>
         )}
       </DialogContent>
     </Dialog>
@@ -84,6 +83,15 @@ function PersonAddressButton({ person }: { person: DirectoryPersonDetail }) {
 
 function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetail; popup?: boolean }) {
   const Heading = popup ? "h2" : "h1";
+  const socialLinks = [
+    { label: "LinkedIn", icon: "linkedin" },
+    { label: "Facebook", icon: "facebook" },
+    { label: "Instagram", icon: "instagram" },
+    { label: "YouTube", icon: "youtube" },
+  ].flatMap(social => {
+    const url = person.socials.find(link => link.label.toLowerCase() === social.label.toLowerCase())?.url;
+    return url && (url.startsWith("https://") || url.startsWith("http://")) ? [{ ...social, url }] : [];
+  });
   return <div className={cn("grid min-w-0 gap-6", popup ? "lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8" : "lg:grid-cols-[minmax(0,1fr)_336px] lg:gap-4")}>
     <div className={cn("flex min-w-0 flex-col gap-6", !popup && "max-sm:contents")}>
       <header className="border-b border-rez-smoke pb-1 max-sm:order-1"><Heading className="text-base font-semibold [overflow-wrap:anywhere]">{person.name}</Heading><p className="mt-1 text-sm text-rez-graphite">{person.firmName || "Firm not provided"}</p></header>
@@ -110,16 +118,14 @@ function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetai
       </dl>
     </div>
     <aside className={cn("mx-auto flex w-full min-w-0 max-w-[400px] flex-col gap-3 lg:max-w-none", !popup && "max-sm:order-2 max-sm:mb-5")}>
-      <DirectoryPhoto src={person.photo} name={person.name} portrait className={cn("aspect-[8/7] min-h-0 w-full rounded-[12px] border border-rez-smoke bg-white p-0 sm:w-full [&_img]:object-contain [&_img]:p-1", !popup && "max-sm:aspect-[1.95/1] max-sm:[&_img]:p-0")} />
-      <nav aria-label="Realtor social links" className={cn("flex justify-around gap-3", !popup && "max-sm:mt-1 max-sm:border-t max-sm:border-rez-smoke max-sm:pt-3")}>
-        {[{ label: "LinkedIn", icon: "linkedin" }, { label: "Facebook", icon: "facebook" }, { label: "Instagram", icon: "instagram" }, { label: "YouTube", icon: "youtube" }].map(social => {
-          const url = person.socials.find(link => link.label.toLowerCase() === social.label.toLowerCase())?.url;
-          const safeUrl = url && (url.startsWith("https://") || url.startsWith("http://")) ? url : undefined;
-          const icon = <Image src={`/images/social-${social.icon}.svg`} width={18} height={18} alt="" />;
-          const className = "flex size-9 items-center justify-center rounded-[6px] bg-black text-white shadow-sm";
-          return safeUrl ? <a key={social.label} href={safeUrl} target="_blank" rel="noopener noreferrer" aria-label={social.label} className={className}>{icon}</a> : <span key={social.label} role="img" aria-label={`${social.label} unavailable`} title={`${social.label} unavailable`} className={className}>{icon}</span>;
-        })}
-      </nav>
+      <DirectoryPhoto src={person.photo} name={person.name} portrait emptyFallback={!popup} className={cn("aspect-[8/7] min-h-0 w-full rounded-[12px] border border-rez-smoke bg-white p-0 sm:w-full [&_img]:object-contain [&_img]:p-1", !popup && "max-sm:aspect-[1.95/1] max-sm:[&_img]:p-0")} />
+      {!!socialLinks.length && <nav aria-label="Realtor social links" className={cn("flex justify-around gap-3", !popup && "max-sm:mt-1 max-sm:border-t max-sm:border-rez-smoke max-sm:pt-3")}>
+        {socialLinks.map(social => (
+          <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-black text-white shadow-sm">
+            <Image src={`/images/social-${social.icon}.svg`} width={18} height={18} alt="" />
+          </a>
+        ))}
+      </nav>}
       {popup && <div className="mt-6"><DirectoryLeadForm firmId={person.firmId} recipient={person.name} stacked /></div>}
     </aside>
   </div>;
@@ -220,8 +226,8 @@ function PopupProfile({ lookupId, purpose, known, listing }: { lookupId: string;
         </div>
       </div>
     </div>
-    <section className="mt-7"><h3 className="text-base font-semibold text-black">Working since</h3><p className="mt-3 text-sm text-rez-graphite">{person.since || "Not provided"}</p></section>
-    <section className="mt-7"><h3 className="text-base font-semibold text-black">Spoken Languages</h3><p className="mt-3 text-sm text-rez-graphite">{person.languages.join(", ") || "Not provided"}</p></section>
+    <section className="mt-7"><h3 className="text-base font-semibold text-black">Working since</h3><p className="mt-3 text-sm text-rez-graphite">{person.since || NA}</p></section>
+    <section className="mt-7"><h3 className="text-base font-semibold text-black">Spoken Languages</h3><p className="mt-3 text-sm text-rez-graphite">{person.languages.join(", ") || NA}</p></section>
     <div className="mt-6 border-t border-rez-smoke pt-4"><PersonListingCarousel key={`${person.id}:${purpose}`} personId={person.id} firstName={person.firstName} purpose={purpose} /></div>
   </div>;
 }

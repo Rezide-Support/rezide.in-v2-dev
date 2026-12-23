@@ -30,7 +30,7 @@ type Index = Map<string, string>;
 type State = {
   /** The last index that built successfully. Kept (even past its TTL) until a new one replaces it. */
   index?: Index;
-  /** When `index` was requested. */
+  /** When `index` finished building. */
   builtAt?: number;
   /** A build under way. Only one runs at a time. */
   building?: Promise<Index>;
@@ -111,16 +111,19 @@ const lookupOf = (index: Index): ProjectCityOf => (id) => index.get(id);
 /** Starts a build unless one is running. A success replaces the index; a failure keeps the old one. */
 function startBuild(now: number): Promise<Index> {
   if (state.building) return state.building;
+  const started = Date.now();
   const building = build();
   state.building = building;
   building.then(
     (index) => {
       state.index = index;
-      state.builtAt = now;
+      // Timed from when the build finished, not when it started: a build takes minutes, and its
+      // failure back-off must not have run out before it even fails (performance audit PERF-32).
+      state.builtAt = now + (Date.now() - started);
       delete state.failedAt;
     },
     () => {
-      state.failedAt = now;
+      state.failedAt = now + (Date.now() - started);
     },
   ).finally(() => {
     if (state.building === building) delete state.building;

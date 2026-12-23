@@ -101,13 +101,18 @@ export type HeroKey =
   | "realtor"
   | "corner";
 
-/** Hero photography with the credits shown in the prototype. */
+/**
+ * Hero photography with the credits shown in the prototype.
+ * The local heroes are WebP (quality 90, 2880 px wide), not the original 1.9–3.6 MB PNGs, so the
+ * image optimizer resizes them with less CPU. Retail and industrial were the same picture, so they
+ * share one file and its resized copies (performance audit PERF-08).
+ */
 export const HERO_IMAGES: Record<HeroKey, { src: string; credit: string; href: string }> = {
   homes: { src: unsplash("photo-1758448755856-01d3add0177b", 2400), credit: "Aalo Lens", href: "https://unsplash.com/@aalolens" },
-  offices: { src: "/images/property/office-hero.png", credit: "", href: "" },
-  retail: { src: "/images/property/retail-hero.png", credit: "", href: "" },
-  industrial: { src: "/images/property/industrial-hero.png", credit: "", href: "" },
-  land: { src: "/images/property/land-hero.png", credit: "", href: "" },
+  offices: { src: "/images/property/office-hero.webp", credit: "", href: "" },
+  retail: { src: "/images/property/retail-hero.webp", credit: "", href: "" },
+  industrial: { src: "/images/property/retail-hero.webp", credit: "", href: "" },
+  land: { src: "/images/property/land-hero.webp", credit: "", href: "" },
   uc: { src: unsplash("photo-1786618315979-2dbbfd3b38a7", 2400), credit: "Timur Seyfelmlyukov", href: "https://unsplash.com/@timurse" },
   rtm: { src: unsplash("photo-1759845565036-cbecbcfcb8e2", 2400), credit: "Joachim Lesne", href: "https://unsplash.com/@joaching" },
   nl: { src: unsplash("photo-1751054770504-c69daeec4721", 2400), credit: "John Kakuk", href: "https://unsplash.com/@lensatic" },

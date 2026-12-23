@@ -9,6 +9,7 @@ import { Icon } from "@/components/brand/icon";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AccountMenu } from "@/features/account/account-menu";
 import { CompareMenu } from "@/features/compare/compare-menu";
 import { CityPicker } from "@/features/location/city-picker";
 import { initials } from "@/lib/format";
@@ -56,12 +57,29 @@ function HeaderCity({ variant, fullWidth = false, phoneFullWidth = false }: { va
   );
 }
 
+/*
+ * The city controls read the page address, so they show these until it is known. Each is drawn like
+ * its CityPicker trigger (pin, sizes and arrow included), so nothing pops in or moves when the real
+ * control takes over.
+ */
 function CityFallback() {
   const { city } = usePreferredCity();
   return (
-    <span className="flex h-9 items-center gap-1.5 px-3 text-sm font-bold md:text-[13px]">
-      {city}
+    <span className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-black md:text-[13px]">
+      <Icon name="map-pin" size={14} />
+      <span>{city}</span>
       <Icon name="chevron-left" size={12} className="-rotate-90" />
+    </span>
+  );
+}
+/** The phone city bar's version; /brokers phones use 14px text there, as PhoneCity does. */
+function PhoneCityFallback() {
+  const { city } = usePreferredCity();
+  return (
+    <span className="flex h-11 w-full items-center gap-2 text-[13px] font-semibold text-black max-sm:[body:has(.realtor-mobile-header)_&]:text-sm">
+      <Icon name="map-pin" size={15} />
+      <span>{city}</span>
+      <Icon name="chevron-left" size={12} className="ml-auto -rotate-90" />
     </span>
   );
 }
@@ -69,10 +87,11 @@ function CityFallback() {
 function AccountButton({ textOnly = false }: { textOnly?: boolean }) {
   const { session, status } = useSession();
   if (status === "authenticated" && session) {
-    const href = session.user.role === "realtor" ? "/dashboard" : "/account";
+    // Customers get their account menu here; a realtor's initials open the realtor dashboard.
+    if (session.user.role !== "realtor") return <AccountMenu session={session} />;
     return (
       <Link
-        href={href}
+        href="/dashboard"
         className="flex items-center rounded-full transition-opacity hover:opacity-85 md:order-last"
         aria-label={`Your account: ${session.user.firstName} ${session.user.lastName}`}
       >
@@ -264,7 +283,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
     {/* Phone city bar, outside the sticky header so it scrolls away while the logo row stays pinned.
         On /brokers phones it sits under the realtor logo row, with that header's rounder corners. */}
     <div className="relative z-40 rounded-b-[20px] bg-white px-4 shadow-rez-sm max-sm:[body:has(.realtor-mobile-header)_&]:rounded-b-3xl peer-has-[[data-team-profile-header]]:hidden md:hidden">
-      <Suspense fallback={<CityFallback />}>
+      <Suspense fallback={<PhoneCityFallback />}>
         <PhoneCity />
       </Suspense>
     </div>

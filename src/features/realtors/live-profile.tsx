@@ -7,7 +7,7 @@ import { DirectoryRequestError, directoryQueries } from "@/services/realtor-dire
 import { DirectoryCard, DirectoryPhoto } from "./directory-cards";
 import { FirmListings } from "./firm-listings";
 import Image from "next/image";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { FirmAddress } from "./directory-model";
 import { FirmConnectForm } from "./firm-connect-form";
 import { firmAreaQueries, type FirmAreaKind } from "@/services/realtor-directory";
@@ -36,16 +36,20 @@ function FirmAreas({ firmId, kind, title, names }: { firmId: string; kind: FirmA
 }
 
 /** rezide.in's address popup: one card per office ("Registered Address", lines, "City - Pincode"). */
-function FirmAddressDialog({ addresses }: { addresses: FirmAddress[] }) {
-  if (!addresses.length) return <span className="italic">Not listed</span>;
+function FirmAddressDialog({ firmName, addresses }: { firmName: string; addresses: FirmAddress[] }) {
+  if (!addresses.length) return <span>N/A</span>;
   return (
     <Dialog>
       <DialogTrigger className="font-semibold text-[#0066ff] underline-offset-4 hover:underline">
         View<span className="sr-only"> firm addresses</span>
       </DialogTrigger>
-      <DialogContent className="pt-16 sm:max-w-[750px]">
-        <DialogTitle className="sr-only">Firm addresses</DialogTitle>
-        <DialogDescription className="sr-only">As provided by the firm.</DialogDescription>
+      <DialogContent className="sm:max-w-[750px]">
+        <DialogHeader>
+          <DialogTitle className="text-lg font-semibold">Address</DialogTitle>
+          <DialogDescription className="text-xs text-rez-graphite">
+            {firmName}&apos;s office address, as provided by the firm.
+          </DialogDescription>
+        </DialogHeader>
         <div className="flex flex-wrap items-stretch gap-3">
           {addresses.map((a, i) => (
             <div key={i} className="min-w-[220px] flex-1 rounded-xl border border-rez-smoke p-6 shadow-sm">
@@ -88,19 +92,19 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
         <dl className="grid gap-5 text-sm sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:text-base [&_dt]:font-semibold [&_dd]:mt-2 [&_dd]:text-xs [&_dd]:text-rez-graphite sm:[&_dd]:text-sm">
           <div><dt>Operating since</dt><dd>{firm.since || "Not provided"}</dd></div>
           <div><dt>Team Size</dt><dd>{firm.people.length}</dd></div>
-          <div className="hidden sm:block [&_button]:text-[#0066ff]"><dt>Address</dt><dd><FirmAddressDialog addresses={firm.addressCards ?? []} /></dd></div>
+          <div className="hidden sm:block [&_button]:text-[#0066ff]"><dt>Address</dt><dd><FirmAddressDialog firmName={firm.name} addresses={firm.addressCards ?? []} /></dd></div>
           <div className={PILL_SECTION}>
             <dt>Area of Specialization</dt>
             <dd>
               {firm.specializations.length ? (
                 <ProfilePills names={firm.specializations} />
-              ) : "Not provided"}
+              ) : "N/A"}
             </dd>
           </div>
           <FirmAreas firmId={firm.id} kind="sub-region" title="Sub Regions" names={firm.subRegions} />
           <FirmAreas firmId={firm.id} kind="locality" title="Localities" names={firm.localities} />
           <FirmAreas firmId={firm.id} kind="project" title="Projects" names={firm.projects} />
-          <div className="flex flex-col gap-4 sm:hidden">{firm.addresses.length ? firm.addresses.map((address,i)=><div key={i}><dt className="flex items-center gap-1"><MapPin className="size-3 text-rez-graphite" aria-hidden/>Registered Address</dt><dd className="pl-5 leading-relaxed [overflow-wrap:anywhere]">{address}</dd></div>):<dd>Not provided</dd>}</div>
+          <div className="flex flex-col gap-4 sm:hidden">{firm.addresses.length ? firm.addresses.map((address,i)=><div key={i}><dt className="flex items-center gap-1"><MapPin className="size-3 text-rez-graphite" aria-hidden/>Registered Address</dt><dd className="pl-5 leading-relaxed [overflow-wrap:anywhere]">{address}</dd></div>):<div><dt>Address</dt><dd>N/A</dd></div>}</div>
         </dl>
       </div>
       <aside aria-label="Firm logo and contact" className="flex flex-col gap-5 self-start">

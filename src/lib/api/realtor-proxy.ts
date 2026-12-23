@@ -70,7 +70,7 @@ async function allDirectoryFirms(city: string): Promise<DirectoryFirm[]> {
     for (const firm of next.data) if (!seen.has(firm.id)) { seen.add(firm.id); firms.push(firm); added++; }
     if (!next.data.length || !added) throw new ProxyError("The directory returned an incomplete set of firms.", 502);
     received += next.data.length;
-  }
+  } 
   return firms;
 }
 
@@ -85,6 +85,9 @@ const directoryOptionsCache = sharedCache("realtorDirectoryOptions.v1", 50);
  * downloading every firm one page after another (performance audit PERF-06).
  */
 export async function directoryOptionsRoute(request: Request) {
+  // Per request, as the other GET routes here: without it the build tries to prerender this route
+  // and its interruption would be caught and logged as a failure below.
+  await connection();
   return handle(async () => {
     guardSearch(request, Date.now(), "broker-options");
     const city = citySchema.parse(new URL(request.url).searchParams.get("city") || "");
@@ -215,10 +218,12 @@ export async function personProfileRoute(request: Request) {
 async function loadPerson(lookupId: string) {
   const result = record(await upstream(`/brokers/get-broker/${encodeURIComponent(lookupId)}`, undefined, 60));
   const raw = Object.keys(record(result.data)).length ? record(result.data) : result;
-  const person = record(raw.manager ?? raw.agent), info = record(raw.general_information);
+  const role = text(raw.role);
+  const person = record(role === "agent" ? raw.agent : role ? raw.manager : raw.manager ?? raw.agent);
+  const info = record(raw.general_information);
   const id = text(person._id);
   if (!id) throw new ProxyError("Realtor not found.", 404);
-  const firstName = text(person.fname), since = record(info.operating_since).value;
+  const firstName = text(person.fname), since = record(person.operating_since).value;
   const phone = (text(person.full_mobile_no) || text(person.mobile_no)).replace(/\D/g, "");
   const socials = publicSocials(info);
   // As on the directory card (publicFirm): the realtor's own specializations or, when they have none, their firm's.

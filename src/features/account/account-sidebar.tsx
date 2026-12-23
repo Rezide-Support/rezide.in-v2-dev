@@ -6,20 +6,8 @@ import { accountHref, isOwnerAccountPath } from "./account-routes";
 import { useSavedStore } from "@/stores/saved";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueries } from "@tanstack/react-query";
-import {
-  CalendarDays,
-  Eye,
-  FileText,
-  Heart,
-  LogOut,
-  Settings,
-  Share2,
-  Tag,
-  ThumbsDown,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
-import { Icon, type IconName } from "@/components/brand/icon";
+import { LogOut } from "lucide-react";
+import { Icon } from "@/components/brand/icon";
 import { Segmented } from "@/components/common/segmented";
 import { formatPhone, initials } from "@/lib/format";
 import { accountQueries } from "@/lib/queries";
@@ -27,37 +15,11 @@ import { cn } from "@/lib/utils";
 import type { ActivityTab } from "@/services/account";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/models";
+import { COMPACT_ICONS, OWNER_MENU, SEEKER_MENU, type AccountTab } from "./account-menu-items";
 
-export type AccountTab = ActivityTab | "visits" | "offers" | "listings" | "profile" | "settings";
-
-export const SEEKER_MENU: [AccountTab, string, IconName][] = [
-  ["viewed", "Viewed", "compass"],
-  ["shared", "Shared", "share"],
-  ["shortlisted", "Shortlisted", "star"],
-  ["visits", "Visits", "map-pin"],
-  ["offers", "Offers", "bag"],
-  ["rejected", "Rejected", "x"],
-  ["profile", "Profile", "user"],
-  ["settings", "Settings", "settings"],
-];
-export const OWNER_MENU: [AccountTab, string, IconName][] = [
-  // ["listings", "My Listings", "file-text"], // Temporarily disabled; retain for later.
-  ["visits", "Visits", "map-pin"],
-  ["offers", "Offers", "bag"],
-];
+export { OWNER_MENU, SEEKER_MENU, type AccountTab } from "./account-menu-items";
 
 const ACTIVITY: ActivityTab[] = ["viewed", "shared", "shortlisted", "rejected"];
-const COMPACT_ICONS: Partial<Record<AccountTab, LucideIcon>> = {
-  viewed: Eye,
-  shared: Share2,
-  shortlisted: Heart,
-  visits: CalendarDays,
-  offers: Tag,
-  rejected: ThumbsDown,
-  listings: FileText,
-  profile: UserRound,
-  settings: Settings,
-};
 
 /** Item counts for the menu badges, taken from the same data the tabs show. */
 function useMenuCounts(owner: boolean, user: Session["user"], enabled: boolean): Partial<Record<AccountTab, number>> {

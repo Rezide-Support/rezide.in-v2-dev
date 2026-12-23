@@ -108,6 +108,7 @@ const remember = (key: string, entry: Entry, now: number) => setBounded(cache, k
 
 /** Starts a cold load. A failure isn't kept, and blocks new loads for this key for FAILURE_BACKOFF_MS. */
 function load(key: string, city: string, intent: Intent, category: PropertyCategory, now: number): Promise<Property[]> {
+  const started = Date.now();
   const listings = loadAll(city, intent, category);
   const entry: Entry = { at: now, listings };
   remember(key, entry, now);
@@ -118,7 +119,9 @@ function load(key: string, city: string, intent: Intent, category: PropertyCateg
     },
     () => {
       if (cache.get(key) === entry) cache.delete(key);
-      failures.set(key, now);
+      // The back-off runs from when the load failed, not when it started: a slow load can take
+      // longer than the back-off itself (performance audit PERF-32).
+      failures.set(key, now + (Date.now() - started));
     },
   );
   return listings;
@@ -127,6 +130,7 @@ function load(key: string, city: string, intent: Intent, category: PropertyCateg
 /** Refreshes a stale entry in the background; the older listings keep being served until it works. */
 function refresh(key: string, city: string, intent: Intent, category: PropertyCategory, hit: Entry, now: number) {
   hit.refreshing = true;
+  const started = Date.now();
   const listings = loadAll(city, intent, category);
   listings.then(
     () => {
@@ -134,7 +138,8 @@ function refresh(key: string, city: string, intent: Intent, category: PropertyCa
     },
     () => {
       delete hit.refreshing;
-      hit.failedAt = now;
+      // From when it failed, as in load() (PERF-32).
+      hit.failedAt = now + (Date.now() - started);
     },
   );
 }
@@ -167,6 +172,9 @@ export function listingIndex(city: string, intent: Intent, category: PropertyCat
     cache.set(key, hit);
   }
   if (hit && now - hit.at < TTL_MS) return hit.listings;
+  // A first load still under way, however long it is taking: share it rather than start a second
+  // one (a failed first load is removed, so an entry that isn't ready is always in flight; PERF-32).
+  if (hit && !hit.ready) return hit.listings;
   if (hit?.ready && now - hit.at < STALE_MS) {
     const backingOff = hit.failedAt !== undefined && now - hit.failedAt < FAILURE_BACKOFF_MS;
     if (!hit.refreshing && !backingOff) refresh(key, city, intent, category, hit, now);

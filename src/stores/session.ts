@@ -19,6 +19,8 @@ import type { Session, UserRole } from "@/types/models";
  * issued by the real auth service (see docs/API.md → Authentication).
  */
 
+const SESSION_KEY = "rezide-demo-session";
+
 type SessionState = {
   session: Session | null;
   signIn: (session: Session) => void;
@@ -59,7 +61,7 @@ export const useSessionStore = create<SessionState>()(
       },
     }),
     {
-      name: "rezide-demo-session",
+      name: SESSION_KEY,
       // Version 1 held demo sessions from the mock API; they are not real accounts, so drop them.
       version: 2,
       migrate: () => ({ session: null }),
@@ -67,6 +69,28 @@ export const useSessionStore = create<SessionState>()(
     },
   ),
 );
+
+/*
+ * Another tab signed out, signed in or switched account: every open tab follows at once, without a
+ * refresh (as the comparison list does in ./saved). Only this tab's state changes; the tab that
+ * signed out already told the backend. A different user here also drops this tab's private data.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea !== localStorage || (event.key !== SESSION_KEY && event.key !== null)) return;
+    const before = useSessionStore.getState().session?.user.id;
+    const settle = () => {
+      if (useSessionStore.getState().session?.user.id !== before) clearPrivateQueries();
+    };
+    if (event.newValue === null) {
+      // The entry was removed (or all storage cleared): nobody is signed in any more.
+      useSessionStore.setState({ session: null });
+      settle();
+    } else {
+      void Promise.resolve(useSessionStore.persist.rehydrate()).then(settle);
+    }
+  });
+}
 
 export const isExpired = (s: Session | null, now = Date.now()) => !s || Date.parse(s.expiresAt) <= now;
 

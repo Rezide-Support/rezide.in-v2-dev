@@ -41,6 +41,20 @@ describe("realtor person lookups (incident review FE-8)", () => {
     expect(await (await ask()).json()).toMatchObject({ subRegions: ["Andheri West", "Bandra East"], localities: ["Bandra Fort"], projects: [], specializations: [] });
   });
 
+  it.each([
+    ["agent", { value: 2023 }, "2023"],
+    ["manager", { value: "2018" }, "2018"],
+    ["agent", undefined, ""],
+  ])("uses the %s year for Working since", async (role, operatingSince, expected) => {
+    fetch.mockImplementation(async () => json({
+      role,
+      agent: { _id: "agent-1", operating_since: role === "agent" ? operatingSince : { value: 2023 } },
+      manager: { _id: "manager-1", operating_since: role === "manager" ? operatingSince : { value: 2018 } },
+      general_information: { firm_name: "Rao Realty", operating_since: { value: 2004 } },
+    }));
+    expect(await (await ask()).json()).toMatchObject({ since: expected });
+  });
+
   it("shows the realtor's own specializations, else their firm's, as the directory card does", async () => {
     const firm = { firm_name: "Creative Realtors", specialization: [{ _id: "s1", value: "v1", label: "Residential Lease" }, { _id: "s2", value: "v2", label: "Residential Outright" }] };
     const specializationsOf = async (details: object, info: object = firm) => {

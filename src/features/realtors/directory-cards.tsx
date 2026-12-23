@@ -39,6 +39,7 @@ export function DirectoryPhoto({
   portrait = false,
   className,
   eager = false,
+  emptyFallback = false,
 }: {
   src: string;
   name: string;
@@ -46,6 +47,7 @@ export function DirectoryPhoto({
   className?: string;
   /** Load at once: the photo is the largest thing on screen (Next.js warns when it loads lazily). */
   eager?: boolean;
+  emptyFallback?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState("");
   return (
@@ -69,6 +71,8 @@ export function DirectoryPhoto({
           }
           onError={() => setFailedSrc(src)}
         />
+      ) : emptyFallback ? (
+        <Image src="/images/empty.gif" alt={`${name}: no photo available`} fill unoptimized sizes="320px" className="object-contain" />
       ) : (
         // No photo: the name's initials on a soft panel that fills the whole slot (small slots shrink the text via [&>span]).
         <span

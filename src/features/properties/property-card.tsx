@@ -7,7 +7,7 @@ import { RealtorAvatar } from "./realtor-avatar";
 import { useQuery } from "@tanstack/react-query";
 import { priceLabel } from "./price-label";
 export { priceLabel } from "./price-label";
-import { Bath, BedDouble, Building2, Car, Sofa, Store } from "lucide-react";
+import { listingFactLabel, listingSpecs } from "./listing-specs";
 import { CoverImage } from "@/components/common/cover-image";
 import { Button } from "@/components/ui/button";
 import { formatArea, formatAreaNumber, formatDate, formatRate, formatNumber } from "@/lib/format";
@@ -26,11 +26,6 @@ import { useNearViewport } from "@/lib/use-near-viewport";
 
 import { propertyHref } from "@/lib/property-url";
 export { propertyHref } from "@/lib/property-url";
-
-function listingFactLabel(value: string) {
-  const label = value.trim();
-  return !label || /^[-\u2013\u2014\u2212]+$|^0\s+baths?$/i.test(label) ? "NA" : label;
-}
 
 function propertyCardLocation(p: Pick<Property, "localityName" | "locality" | "city">) {
   const parts = [p.localityName, p.locality]
@@ -96,14 +91,7 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
   const realListing = BACKEND_ID_PATTERN.test(p.id);
   const listing = realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined;
   const canContact = !!p.realtorId && !!p.realtorFirmId;
-  const office = p.category === "offices" || /office/i.test(p.unitType || p.specs[0]?.value || "");
-  const retail = p.category === "retail" || /shop|showroom/i.test(p.unitType || p.specs[0]?.value || "");
-  const features = [
-    { Icon: retail ? Store : office ? Building2 : BedDouble, label: retail ? "Retail type" : office ? "Office type" : "Bedrooms", value: office || retail ? p.specs[0]?.value || p.unitType || "NA" : p.bhk ? `${p.bhk} BHK` : p.specs[0]?.value || p.unitType || "NA" },
-    { Icon: Bath, label: "Bathrooms", value: p.bathrooms ? `${p.bathrooms} ${p.bathrooms === 1 ? "Bath" : "Baths"}` : "NA" },
-    { Icon: Car, label: "Parking", value: p.parking ? `${p.parking} ${p.parking === 1 ? "Park" : "Parks"}` : "NA" },
-    { Icon: Sofa, label: "Furnishing", value: p.furnishing || p.specs.find(spec => spec.label === "Furnishing")?.value || "NA" },
-  ];
+  const features = listingSpecs(p);
   return <article className={cn("group relative flex h-full w-full max-w-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-[0_1px_3px_#0000001f]", row && "md:grid md:max-w-none md:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] md:rounded-lg")}>
     <div className={cn("relative h-[calc(240px*var(--property-space-scale,1))] shrink-0 bg-rez-cloud", row && "md:h-auto md:min-h-[calc(208px*var(--property-space-scale,1))] xl:min-h-[calc(250px*var(--property-space-scale,1))] 2xl:min-h-[calc(280px*var(--property-space-scale,1))]")}>
       <PropertyCardImageCarousel key={p.id} images={p.images} label={p.title || "Property listing"} href={path} priority={priority} />

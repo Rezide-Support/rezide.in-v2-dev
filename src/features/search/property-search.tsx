@@ -347,6 +347,7 @@ function PropertyListingSearch() {
   );
   const listQuery = isMap ? mapQuery : query;
   const filterCount = countActiveFilters(criteria) - (drilledLoc ? 1 : 0) - (drilledProj ? 1 : 0);
+  const drawerFilterCount = filterCount - (view === "list" ? criteria.localities.length : 0);
   const chips = activeChips(criteria, update).filter(
     (c) => !(drilledLoc && c.key === `localities:${drilledLoc}`) && !(drilledProj && c.key === `projects:${drilledProj}`),
   );
@@ -686,16 +687,16 @@ function PropertyListingSearch() {
     <button
       type="button"
       onClick={() => setDrawerOpen(true)}
-      aria-label={filterCount ? `Filters, ${filterCount} applied` : "Filters"}
+      aria-label={drawerFilterCount ? `Filters, ${drawerFilterCount} applied` : "Filters"}
       className={cn(
         "relative flex size-10 shrink-0 items-center justify-center rounded-md border bg-white hover:border-black sm:size-[clamp(52px,3.55vw,62px)] short:size-12 sm:rounded-full sm:shadow-rez-sm",
-        filterCount ? "border-black" : "border-rez-smoke",
+        drawerFilterCount ? "border-black" : "border-rez-smoke",
       )}
     >
       <Icon name="sliders" size={22} className="max-sm:size-[18px]" />
-      {filterCount > 0 && (
+      {drawerFilterCount > 0 && (
         <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rez-mocaccino px-1 text-[10px] leading-none font-bold text-black sm:-top-0.5 sm:-right-0.5 sm:h-[18px] sm:min-w-[18px] sm:px-1 sm:text-[10px]">
-          {filterCount}
+          {drawerFilterCount}
         </span>
       )}
     </button>
@@ -777,14 +778,14 @@ function PropertyListingSearch() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                aria-label={filterCount ? `Filters, ${filterCount} applied` : "Filters"}
+                aria-label={drawerFilterCount ? `Filters, ${drawerFilterCount} applied` : "Filters"}
                 className="pointer-events-auto flex h-[52px] shrink-0 items-center gap-2 rounded-full bg-white px-5 max-sm:size-11 max-sm:justify-center max-sm:px-0 text-sm font-semibold shadow-rez-md hover:bg-rez-cloud"
               >
                 <Icon name="sliders" size={18} />
                 <span className="max-sm:sr-only">Filters</span>
-                {filterCount > 0 && (
+                {drawerFilterCount > 0 && (
                   <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-rez-mocaccino px-1.5 text-xs font-bold text-black max-sm:hidden">
-                    {filterCount}
+                    {drawerFilterCount}
                   </span>
                 )}
               </button>

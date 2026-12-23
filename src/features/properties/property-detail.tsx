@@ -39,7 +39,9 @@ export function PropertyDetailView({ id }: { id: string }) {
 
   const { property: p, realtor, similar, project, projectStock, configurations } = data;
   const rent = p.intent === "rent";
-  const headerLocation = [...new Set([p.localityName, p.locality].filter(Boolean))].join(", ") || p.city;
+  const headerLocation = (p.localityName ? [p.localityName, p.subRegion] : [p.subRegion, p.region])
+    .filter(Boolean)
+    .join(", ") || "-";
   const headerPrice = !rent && !p.priceHidden && p.price >= 10_000_000 ? `\u20B9 ${(p.price / 10_000_000).toFixed(2)} Cr.` : priceLabel(p);
   const path = propertyHref(p);
   const leadListing = { id: p.id, firmId: p.realtorFirmId ?? "", brokerId: p.contactPersonId ?? "", name: p.title, path };

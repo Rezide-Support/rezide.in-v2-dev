@@ -103,4 +103,27 @@ describe("the realtor's profile page", () => {
     await show({});
     for (const label of ["Area of Specialization", "Sub Regions", "Localities", "Projects"]) expect(value(label)).toBe("N/A");
   });
+
+  it("only shows social icons for valid links", async () => {
+    await show({
+      socials: [
+        { label: "LinkedIn", url: "https://linkedin.com/in/pooja" },
+        { label: "Facebook", url: "" },
+        { label: "Instagram", url: "javascript:alert(1)" },
+      ],
+    });
+    const navigation = screen.getByRole("navigation", { name: "Realtor social links" });
+    expect(navigation.querySelectorAll("a")).toHaveLength(1);
+    expect(navigation.querySelectorAll('[role="img"]')).toHaveLength(0);
+  });
+
+  it("hides social icons when no valid links are available", async () => {
+    await show({ socials: [] });
+    expect(screen.queryByRole("navigation", { name: "Realtor social links" })).not.toBeInTheDocument();
+  });
+
+  it("uses the empty illustration when the profile photo is unavailable", async () => {
+    await show({ photo: "" });
+    expect(screen.getByRole("img", { name: "Gautam Rao: no photo available" })).toHaveAttribute("src", "/images/empty.gif");
+  });
 });

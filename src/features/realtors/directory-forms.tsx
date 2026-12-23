@@ -12,6 +12,7 @@ import { PhoneInput } from "@/components/common/phone-input";
 import { Field, FormError } from "@/components/common/form-field";
 import { personalNameText } from "@/lib/validation";
 import { directoryRequest } from "@/services/realtor-directory";
+import { useSession } from "@/stores/session";
 import { cn } from "@/lib/utils";
 import { realtorContactInput, type RealtorContactInput } from "./contact-input";
 
@@ -32,14 +33,24 @@ const helpOptions = ["Find a suitable property", "Arrange a property viewing", "
 
 /** Realtor enquiries use the server-side lead proxy. */
 function ConnectLeadForm({ firmId, recipient, embedded = false, stacked = false, wide = false }: DirectoryLeadFormProps) {
-  const [values, setValues] = useState(emptyConnect);
+  const user = useSession().session?.user;
+  const digits = user?.phone?.replace(/\D/g, "") ?? "";
+  const mobile = /^91\d{10}$/.test(digits) ? digits.slice(2) : digits;
+  const [edits, setEdits] = useState<Partial<typeof emptyConnect>>({});
+  const values = {
+    ...emptyConnect,
+    name: [user?.firstName?.trim(), user?.lastName?.trim()].filter(Boolean).join(" "),
+    mobile: mobile.length === 10 ? mobile : "",
+    email: user?.email ?? "",
+    ...edits,
+  };
   const [website, setWebsite] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const mutation = useMutation({
     mutationFn: (body: RealtorContactInput) => directoryRequest<{ message: string }>("/api/realtors/contact", { ...body, website }),
-    onSuccess: () => { setValues({ ...emptyConnect }); setErrors({}); },
+    onSuccess: () => { setEdits({}); setErrors({}); },
   });
-  const reset = () => { setValues({ ...emptyConnect }); setErrors({}); mutation.reset(); };
+  const reset = () => { setEdits({}); setErrors({}); mutation.reset(); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (mutation.isPending) return;
@@ -59,18 +70,18 @@ function ConnectLeadForm({ firmId, recipient, embedded = false, stacked = false,
         <input type="hidden" name="firmId" value={firmId ?? ""} />
         <div className={cn("grid grid-cols-1 gap-5", !stacked && "sm:grid-cols-2 sm:gap-6", wide && "lg:col-span-2")}>
           <Field label="Name" required error={errors.name}>
-            <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" name="fname" placeholder="Enter lead name" autoComplete="name" value={values.name} onChange={event => setValues({ ...values, name: event.target.value })} />
+            <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" name="fname" placeholder="Enter lead name" autoComplete="name" value={values.name} onChange={event => setEdits({ ...edits, name: event.target.value })} />
           </Field>
           <Field label="Contact No." required error={errors.mobile}>
-            <PhoneInput name="mobile" className="h-[54px] rounded-xl border-[#e4e4e4] px-4 [&_input]:text-base sm:[&_input]:text-sm [&_input]:font-normal" placeholder="Enter contact no." value={values.mobile} onChange={mobile => setValues({ ...values, mobile })} />
+            <PhoneInput name="mobile" className="h-[54px] rounded-xl border-[#e4e4e4] px-4 [&_input]:text-base sm:[&_input]:text-sm [&_input]:font-normal" placeholder="Enter contact no." value={values.mobile} onChange={mobile => setEdits({ ...edits, mobile })} />
           </Field>
         </div>
         <Field label="Email" required error={errors.email}>
-          <Input name="email" type="email" autoComplete="email" placeholder="Enter email address" className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" value={values.email} onChange={event => setValues({ ...values, email: event.target.value })} />
+          <Input name="email" type="email" autoComplete="email" placeholder="Enter email address" className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" value={values.email} onChange={event => setEdits({ ...edits, email: event.target.value })} />
         </Field>
-        <ConnectChoice name="lookingTo" label="Looking To" options={lookingToOptions} value={values.lookingTo} onChange={lookingTo => setValues({ ...values, lookingTo })} />
-        <ConnectChoice name="propertyType" label="Property Type" options={propertyTypeOptions} value={values.propertyType} onChange={propertyType => setValues({ ...values, propertyType })} />
-        <Select name="remark" value={values.remark} onValueChange={remark => setValues({ ...values, remark })}>
+        <ConnectChoice name="lookingTo" label="Looking To" options={lookingToOptions} value={values.lookingTo} onChange={lookingTo => setEdits({ ...edits, lookingTo })} />
+        <ConnectChoice name="propertyType" label="Property Type" options={propertyTypeOptions} value={values.propertyType} onChange={propertyType => setEdits({ ...edits, propertyType })} />
+        <Select name="remark" value={values.remark} onValueChange={remark => setEdits({ ...edits, remark })}>
           <Field label={`How can ${recipient || "the realtor"} help you?`} required error={errors.remark}>
             <SelectTrigger className="w-full rounded-xl border-[#e4e4e4] bg-white px-4 text-left text-sm text-rez-graphite data-[size=default]:h-[54px] focus-visible:border-rez-mocaccino focus-visible:ring-rez-mocaccino/30">
               <SelectValue placeholder="Select" />

@@ -1,5 +1,5 @@
 import MockAdapter from "axios-mock-adapter";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
 import { clearListingIndex, listingIndex, warmListingIndex } from "@/services/listing-index";
 
@@ -17,7 +17,10 @@ describe("city listing index", () => {
     calls = 0;
     backend = new MockAdapter(api);
   });
-  afterEach(() => backend.restore());
+  afterEach(() => {
+    backend.restore();
+    vi.restoreAllMocks();
+  });
 
   const ids = async (now: number) => (await listingIndex("Mumbai", "buy", "homes", now)).map((p) => p.id);
 
@@ -64,6 +67,42 @@ describe("city listing index", () => {
     await expect(ids(10_000)).rejects.toMatchObject({ status: 503 });
     expect(calls).toBe(0);
     expect(await ids(31_000)).toEqual(["a"]);
+    expect(calls).toBe(1);
+  });
+
+  it("times the back-off from when a slow cold load failed, not from when it started (PERF-32)", async () => {
+    let clock = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    let fail: (reply: [number]) => void = () => undefined;
+    backend.onPost(URL).replyOnce(() => new Promise<[number]>((resolve) => (fail = resolve)));
+    backend.onPost(URL).reply(() => (calls++, [200, page("a")]));
+    const first = ids(0);
+    await settle();
+    // The load takes 45 s, longer than the 30 s back-off, and then fails.
+    clock += 45_000;
+    fail([500]);
+    await expect(first).rejects.toBeDefined();
+    await settle();
+    // 10 s after the failure: still backing off, so no new load.
+    await expect(ids(55_000)).rejects.toMatchObject({ status: 503 });
+    expect(calls).toBe(0);
+    // 31 s after the failure: one new load.
+    expect(await ids(76_000)).toEqual(["a"]);
+    expect(calls).toBe(1);
+  });
+
+  it("shares a slow first load instead of starting a second one (PERF-32)", async () => {
+    let finish: (reply: [number, unknown]) => void = () => undefined;
+    backend.onPost(URL).reply(() => (calls++, new Promise<[number, unknown]>((resolve) => (finish = resolve))));
+    const first = ids(0);
+    await settle();
+    // Past the 3-minute freshness while the first load is still running: it is reused.
+    const second = ids(4 * MIN);
+    await settle();
+    expect(calls).toBe(1);
+    finish([200, page("a")]);
+    expect(await first).toEqual(["a"]);
+    expect(await second).toEqual(["a"]);
     expect(calls).toBe(1);
   });
 

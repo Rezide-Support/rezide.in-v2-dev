@@ -27,7 +27,7 @@ export function propertyFields(p: Property): FieldRow[] {
     { label: "City", value: na(p.city) },
     { label: "Region", value: na(p.region) },
     { label: "Sub region", value: na(p.subRegion ?? p.locality) },
-    { label: "Locality", value: na(p.localityName ?? p.locality) },
+    { label: "Locality", value: na(p.localityName?.trim()) },
     { label: "Project type", value: na(p.projectType) },
     { label: "Unit type", value: na(p.unitType) },
   ];
