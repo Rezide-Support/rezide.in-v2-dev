@@ -224,7 +224,7 @@ function AgentTile({ agent: { realtor: r, saleCount, rentCount }, live = false }
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
           <div className="col-span-2 flex gap-1 whitespace-nowrap">
             <dt className="text-rez-graphite">Operating since:</dt>
-            <dd className="font-semibold">{r.since || "Not provided"}</dd>
+            <dd className="font-semibold">{r.since || "NA"}</dd>
           </div>
           <div className="flex gap-1">
             <dt className="text-rez-graphite">Rental:</dt>

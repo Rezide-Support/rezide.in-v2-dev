@@ -79,11 +79,20 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
   if (query.error instanceof DirectoryRequestError && query.error.status === 404) return <EmptyState icon="user" title="Profile not found."><Link className="underline" href="/brokers">Back to the realtor directory</Link></EmptyState>;
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
   if (!firm) return <div className="mx-auto my-12 w-full max-w-[1344px] px-4 md:px-8"><div aria-busy="true" className="h-80 animate-pulse rounded-xl bg-rez-cloud" /></div>;
+  const socialLinks = firm.socials.length ? (
+    <nav aria-label="Firm social links" className="flex justify-center gap-3">
+      {firm.socials.map(social => {
+        const icon = SOCIAL_ICONS[social.label.toLowerCase()];
+        return <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-[#18181b] text-white shadow-sm">{icon ? <Image src={`/images/social-${icon}.svg`} width={18} height={18} alt="" /> : social.label}</a>;
+      })}
+    </nav>
+  ) : null;
   return <div className="mx-auto w-full max-w-[1344px] px-4 py-3 sm:py-6 md:px-8">
     <div className="[&_a]:text-[#0066ff] [&_nav]:text-sm"><Breadcrumbs items={[{label:"Find-realtor",href:"/brokers?by=firm"},{label:firm.name}]} /></div>
-    <header className="mt-6 border-b border-rez-smoke pb-4 sm:hidden">
+    <header className={socialLinks ? "mt-6 sm:hidden" : "mt-6 border-b border-rez-smoke pb-4 sm:hidden"}>
       <div className="border-b border-rez-smoke pb-1"><h1 className="text-sm font-semibold [overflow-wrap:anywhere]">{firm.name}</h1><p className="mt-1 text-xs text-rez-graphite">{firm.entityType}</p></div>
       <DirectoryPhoto src={firm.logo} name={firm.name} eager className="mt-4 aspect-[7/3] min-h-0 w-full rounded-[10px] border border-rez-smoke bg-white p-0 shadow-sm [&_img]:p-1" />
+      {socialLinks && <div className="mt-4 border-t border-rez-smoke pt-3">{socialLinks}</div>}
     </header>
     <div className="mt-6 grid gap-8 max-sm:mt-12 sm:grid-cols-[minmax(0,1fr)_220px] lg:grid-cols-[minmax(0,1fr)_336px] lg:gap-4">
       <div className="flex min-w-0 flex-col gap-6">
@@ -109,7 +118,7 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
       </div>
       <aside aria-label="Firm logo and contact" className="flex flex-col gap-5 self-start">
         <DirectoryPhoto src={firm.logo} name={firm.name} eager className="hidden aspect-square min-h-0 w-full bg-white p-0 sm:flex sm:w-full [&_img]:p-3"/>
-        {!!firm.socials.length && <nav aria-label="Firm social links" className="flex justify-center gap-3">{firm.socials.map(social=>{const icon=SOCIAL_ICONS[social.label.toLowerCase()];return <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-[#18181b] text-white shadow-sm">{icon ? <Image src={`/images/social-${icon}.svg`} width={18} height={18} alt="" /> : social.label}</a>})}</nav>}
+        {socialLinks && <div className="hidden sm:block">{socialLinks}</div>}
         {/* rezide.in's firm form: First Name, Last Name, phone, Email, "Connect with me". */}
         <div className="rounded-xl border border-rez-smoke bg-[#FAFAFA] shadow-sm"><FirmConnectForm firmId={firm.id} /></div>
       </aside>

@@ -2,11 +2,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { FOOTER_COLUMNS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { version } from "@/version.json";
+import { HomeFooterVersion } from "./home-footer-version";
 
 /** Shared Figma footer for every public page. */
 export function SiteFooter() {
   return (
-    <footer className="bg-black px-5 py-10 text-white sm:px-8 lg:px-[60px] lg:py-20">
+    <footer className="relative bg-black px-5 py-10 text-white sm:px-8 lg:px-[60px] lg:py-20">
       {/* Phones: one column. Tablets: brand | links, copyright below. Laptops up: brand | links, copyright under the brand. */}
       <div className="mx-auto grid max-w-[1320px] gap-10 md:grid-cols-[minmax(0,317px)_minmax(0,1fr)] md:gap-x-12 lg:grid-cols-[minmax(260px,317px)_minmax(0,756px)] lg:justify-between lg:gap-12">
         <div className="flex max-w-[317px] flex-col gap-3 text-sm font-medium text-[#afafaf] sm:text-base">
@@ -36,6 +38,7 @@ export function SiteFooter() {
         </nav>
         <p className="text-center text-sm leading-normal font-medium text-[#afafaf] sm:text-base md:col-span-2 lg:hidden">© 2026 Rezide. All rights reserved.</p>
       </div>
+      <HomeFooterVersion version={version} vercelPreview={process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "development"} />
     </footer>
   );
 }
