@@ -38,7 +38,7 @@ export function SiteFooter() {
         </nav>
         <p className="text-center text-sm leading-normal font-medium text-[#afafaf] sm:text-base md:col-span-2 lg:hidden">© 2026 Rezide. All rights reserved.</p>
       </div>
-      <HomeFooterVersion version={version} vercelPreview={process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "development"} />
+      <HomeFooterVersion version={version} />
     </footer>
   );
 }

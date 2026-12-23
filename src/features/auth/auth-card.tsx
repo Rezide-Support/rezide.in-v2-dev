@@ -292,6 +292,7 @@ function AuthCardFlow({
   const customerRole: "seeker" | "owner" = params.get("as") === "owner" ? "owner" : "seeker";
   const [details, setDetails] = useState<DetailsValues | null>(null);
   const [code, setCode] = useState("");
+  const verifying = useRef(false);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [done, setDone] = useState<Session | null>(null);
 
@@ -309,15 +310,18 @@ function AuthCardFlow({
     setCodeError(null);
   };
 
-  const verify = () => {
-    const parsed = otpCode.safeParse(code);
+  const verify = (enteredCode: string) => {
+    if (!details || verifying.current || flow.send.isPending) return;
+    const parsed = otpCode.safeParse(enteredCode);
     if (!parsed.success) {
       setCodeError(parsed.error.issues[0].message);
       return;
     }
     setCodeError(null);
-    if (!details) return;
-    flow.verify.mutate({ ...details, code: parsed.data, role, phone: details.phone });
+    verifying.current = true;
+    flow.verify.mutate({ ...details, code: parsed.data, role, phone: details.phone }, {
+      onSettled: () => { verifying.current = false; },
+    });
   };
 
   const verifyError =
@@ -384,17 +388,23 @@ function AuthCardFlow({
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            verify();
+            verify(code);
           }}
         >
           <div className="flex items-center justify-between gap-2 text-sm text-rez-graphite">
             <span>Sent to {formatPhone(details?.phone ?? "")}</span>
-            <button type="button" onClick={resetFlow} className="font-semibold text-black underline underline-offset-[3px]">
+            <button type="button" disabled={flow.verify.isPending || flow.send.isPending} onClick={resetFlow} className="font-semibold text-black underline underline-offset-[3px]">
               Change
             </button>
           </div>
           <Field label={`${OTP_LENGTH}-digit code`} required error={codeError ?? verifyError ?? undefined} labelClassName="sr-only">
-            <OtpInput value={code} onChange={setCode} autoFocus />
+            <OtpInput value={code} onChange={(next) => {
+              if (verifying.current || flow.send.isPending) return;
+              setCode(next);
+              setCodeError(null);
+              flow.verify.reset();
+              if (next.length === OTP_LENGTH) verify(next);
+            }} autoFocus />
           </Field>
           <p className="text-center text-[13px] text-rez-graphite">
             Didn’t get it?{" "}
@@ -404,14 +414,20 @@ function AuthCardFlow({
               <button
                 type="button"
                 className="font-semibold text-black underline underline-offset-[3px] disabled:opacity-50"
-                disabled={flow.send.isPending}
-                onClick={() => details && flow.send.mutate(details.phone)}
+                disabled={flow.send.isPending || flow.verify.isPending}
+                onClick={() => details && flow.send.mutate(details.phone, {
+                  onSuccess: () => {
+                    setCode("");
+                    setCodeError(null);
+                    flow.verify.reset();
+                  },
+                })}
               >
                 Resend OTP
               </button>
             )}
           </p>
-          <Button type="submit" size="xl" disabled={flow.verify.isPending} className="tracking-[0.1em] uppercase">
+          <Button type="submit" size="xl" disabled={flow.verify.isPending || flow.send.isPending} className="tracking-[0.1em] uppercase">
             {flow.verify.isPending
               ? "Verifying…"
               : mode === "signup"

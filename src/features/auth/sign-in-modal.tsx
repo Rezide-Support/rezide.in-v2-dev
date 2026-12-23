@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { OtpBoxes } from "@/components/common/otp-boxes";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,7 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
   const [visible, setVisible] = useState(false);
   const [otpFor, setOtpFor] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const verifying = useRef(false);
   const [error, setError] = useState("");
   // As the old site: India by default; the flag opens every country with its dial code.
   const [country, setCountry] = useState<CountryIso2>("in");
@@ -71,10 +72,21 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
     onError: (e) => setError(errorMessage(e)),
   });
   const verify = useMutation({
-    mutationFn: () => verifyOtp({ phone: otpFor ?? "", code, role: "seeker" }, { purpose: "signin" }),
+    mutationFn: (enteredCode: string) => verifyOtp({ phone: otpFor ?? "", code: enteredCode, role: "seeker" }, { purpose: "signin" }),
     onSuccess: onSignedIn,
     onError: (e) => setError(errorMessage(e)),
+    onSettled: () => { verifying.current = false; },
   });
+  const submitCode = (enteredCode: string) => {
+    if (!otpFor || verifying.current || sendOtp.isPending) return;
+    if (enteredCode.length !== OTP_LENGTH || !DIGITS.test(enteredCode)) {
+      setError(`Enter the ${OTP_LENGTH}-digit OTP.`);
+      return;
+    }
+    verifying.current = true;
+    setError("");
+    verify.mutate(enteredCode);
+  };
   const login = useMutation({
     mutationFn: () => loginWithPassword(value, password),
     onSuccess: onSignedIn,
@@ -95,13 +107,17 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length !== OTP_LENGTH) return setError(`Enter the ${OTP_LENGTH}-digit OTP.`);
-            verify.mutate();
+            submitCode(code);
           }}
         >
-          <OtpBoxes value={code} onChange={setCode} />
+          <OtpBoxes value={code} onChange={(next) => {
+            if (verifying.current || sendOtp.isPending) return;
+            setCode(next);
+            setError("");
+            if (next.length === OTP_LENGTH && DIGITS.test(next)) submitCode(next);
+          }} />
           <div className="flex justify-end sm:px-10">
-            <Button type="button" variant="link" className="min-h-8 py-1 text-sm font-normal text-[#6D6D6D]" disabled={sendOtp.isPending} onClick={() => sendOtp.mutate(otpFor)}>
+            <Button type="button" variant="link" className="min-h-8 py-1 text-sm font-normal text-[#6D6D6D]" disabled={sendOtp.isPending || verify.isPending} onClick={() => sendOtp.mutate(otpFor)}>
               Resend OTP
             </Button>
           </div>
@@ -111,7 +127,7 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
             </p>
           )}
           <div className="mb-5 sm:px-10">
-            <Button type="submit" className="w-full" disabled={verify.isPending}>
+            <Button type="submit" className="w-full" disabled={verify.isPending || sendOtp.isPending}>
               {verify.isPending ? "Verifying…" : "Verify"}
             </Button>
           </div>

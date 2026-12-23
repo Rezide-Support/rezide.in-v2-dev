@@ -51,7 +51,6 @@ describe("sign-in popup (as rezide.in's ?modal=signIn)", () => {
     await user.click(screen.getByRole("button", { name: "Send OTP" }));
     expect(await screen.findByText("OTP Verification")).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Digit 1" }), "1234");
-    await user.click(screen.getByRole("button", { name: "Verify" }));
     await waitFor(() => expect(useSessionStore.getState().session?.user.id).toBe("u1"));
     expect(nav.replace).toHaveBeenCalledWith("/projects/search", { scroll: false });
   });

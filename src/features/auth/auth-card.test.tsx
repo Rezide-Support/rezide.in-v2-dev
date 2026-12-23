@@ -79,7 +79,6 @@ describe("login card kept by Next between visits (cacheComponents)", () => {
     const show = renderPage();
     await toOtpStep(user);
     await user.type(screen.getByRole("textbox", { name: /digit code/ }), "1234");
-    await user.click(screen.getByRole("button", { name: /Verify/ }));
     expect(await screen.findByText(/Signed in\. Taking you to/)).toBeInTheDocument();
 
     // Off to the account page (the login page is hidden), sign out, then the account icon brings it back.

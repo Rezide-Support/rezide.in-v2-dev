@@ -7,13 +7,12 @@ const subscribe = () => () => {};
 const getHostname = () => window.location.hostname.toLowerCase();
 const getServerHostname = () => "";
 
-export function HomeFooterVersion({ version, vercelPreview }: { version: number; vercelPreview: boolean }) {
+export function HomeFooterVersion({ version }: { version: number }) {
   const pathname = usePathname();
   const hostname = useSyncExternalStore(subscribe, getHostname, getServerHostname);
-  const localhost = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
   const liveDomain = hostname === "rezide.in" || hostname === "www.rezide.in";
 
-  if (pathname !== "/" || !hostname || liveDomain || (!localhost && !vercelPreview)) return null;
+  if (pathname !== "/" || !hostname || liveDomain) return null;
 
   return <small className="absolute right-4 bottom-1 text-xs text-[#afafaf]">{version}</small>;
 }
