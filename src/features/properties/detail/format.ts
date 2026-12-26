@@ -22,9 +22,9 @@ export function formatFeet(ft: number): string {
 /** Room floor area in sq ft, rounded to two decimals. */
 export const roomArea = (r: Pick<RoomDimension, "length" | "width">) => Math.round(r.length * r.width * 100) / 100;
 
-/** "₹ 6.1 Cr – 14 Cr", "₹ 92 L – 1.9 Cr", or "N/A" when either end is missing. */
+/** "₹ 6.1 Cr – 14 Cr", "₹ 92 L – 1.9 Cr", or "NA" when either end is missing. */
 export function formatPriceRange(from?: number, to?: number, opts: { monthly?: boolean } = {}): string {
-  if (!from || !to) return "N/A";
+  if (!from || !to) return "NA";
   const a = formatPrice(from);
   const b = formatPrice(to).replace(/^₹\s?/, "");
   const range = from === to ? a : `${a} – ${b}`;

@@ -52,7 +52,7 @@ function cells(t: Transaction, kind: TransactionKind): string[] {
     return [
       ...first,
       t.value ? `${rsInr(t.value)}/-` : "-",
-      t.ratePerSqft ? `₹ ${t.ratePerSqft}/-` : "N/A",
+      t.ratePerSqft ? `₹ ${t.ratePerSqft}/-` : "NA",
       t.readyReckoner ? `${rsInr(t.readyReckoner)}/-` : "-",
     ];
   }

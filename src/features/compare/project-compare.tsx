@@ -81,8 +81,8 @@ export function projectAge(iso: string, now = new Date()): string {
   return `${years} year${years > 1 ? "s" : ""} ${months} month${months > 1 ? "s" : ""}`;
 }
 
-/** "₹ 5.04 Cr. - 10.43 Cr.", or "N/A" (rezide.in's configuration prices). */
-const money = (min?: number, max?: number) => (min && max ? `₹ ${shortInr(min)} - ${shortInr(max)}` : "N/A");
+/** "₹ 5.04 Cr. - 10.43 Cr.", or "NA" (rezide.in's configuration prices). */
+const money = (min?: number, max?: number) => (min && max ? `₹ ${shortInr(min)} - ${shortInr(max)}` : "NA");
 
 /** The configurations across the compared projects, in the order they first appear. */
 export function configurationNames(projects: (Project | undefined)[]): string[] {

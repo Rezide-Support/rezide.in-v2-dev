@@ -97,7 +97,7 @@ function InfoTab({ c, onTab }: { c: Contact; onTab: (t: Tab) => void }) {
   const allLabels = useAllLabels();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const name = displayName(c);
-  const na = <span className="text-rez-space">N/A</span>;
+  const na = <span className="text-rez-space">NA</span>;
   const patch = (p: Partial<Contact>) => update.mutate({ id: c.id, ...p });
   const editHref = (section?: string) => `/dashboard/contacts/${c.id}/edit${section ? `?open=${section}` : ""}`;
 

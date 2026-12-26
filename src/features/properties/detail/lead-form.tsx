@@ -21,21 +21,9 @@ import { cn } from "@/lib/utils";
 import { createEnquiry, sendListingEnquiry, sendProjectEnquiry, type ListingEnquiry } from "@/services/mutations";
 import { useSession } from "@/stores/session";
 import type { EnquiryChannel } from "@/types/models";
+import { PROJECT_INTENTS, PROPERTY_INTENTS, VISIT_SLOTS, type LeadListing, type LeadMode, type LeadProject } from "./lead-options";
 
-export type LeadMode = "contact" | "offer" | "visit";
-
-/** v1 agent-card intents. The visit intent is sent as a visit request. */
-export const PROPERTY_INTENTS = [
-  "Request the price for this property",
-  "I'm interested",
-  "Please contact me",
-  "I want to visit the property",
-  "I want to make an offer",
-] as const;
-
-export const PROJECT_INTENTS = ["Request the price list", "I'm interested", "Please contact me", "I want to visit the site"] as const;
-
-export const VISIT_SLOTS = ["Morning (10 AM – 1 PM)", "Afternoon (1 PM – 4 PM)", "Evening (4 PM – 7 PM)"] as const;
+export { PROJECT_INTENTS, PROPERTY_INTENTS, VISIT_SLOTS, type LeadListing, type LeadMode, type LeadProject };
 
 const todayIso = () => localIsoDate();
 
@@ -76,12 +64,6 @@ export function toEnquiry(v: LeadValues): { channel: EnquiryChannel; message?: s
   const visit = /visit/i.test(v.intent);
   return { name, phone: v.phone, channel: visit ? "visit" : "callback", message: `${v.intent}.${extra}` };
 }
-
-/** A real listing: its enquiries go to its broker through the backend, as on rezide.in. */
-export type LeadListing = { id: string; firmId: string; brokerId: string; name: string; path: string };
-
-/** A real project: its enquiries go to the Rezide team, as on rezide.in. */
-export type LeadProject = { developerName: string; projectName: string; location: string; budgetMin?: number; budgetMax?: number };
 
 /** The exact values rezide.in submits, where they differ from the option's label. */
 const INTENT_VALUES: Record<string, string> = {

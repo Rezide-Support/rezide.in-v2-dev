@@ -1,7 +1,8 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { useRef, type ReactNode } from "react";
+import { preload } from "react-dom";
 import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
 import type { CredentialKey } from "./credentials";
 
@@ -12,16 +13,38 @@ const BADGES: { key: CredentialKey; label: string; sub: string }[] = [
   { key: "Tech", label: "Tech enabled", sub: "On Rezide" },
 ];
 
+/** Tailwind's `sm` breakpoint (40rem): the desktop banner from here up, the two phone layers below it. */
+const DESKTOP = "(width >= 40rem)";
+const PHONE = "(width < 40rem)";
+/** A 1×1 transparent GIF, shown by a layer on the screen size it isn't for, so nothing is downloaded there. */
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+/**
+ * One banner layer, downloaded only on its own screen size (PERF-34). CSS alone hid the other size's
+ * layers but every device still downloaded all three; here the <source> swaps in a blank pixel on the
+ * other size, and the head preload carries the same media query.
+ */
+function HeroLayer({ src, media, className }: { src: string; media: typeof DESKTOP | typeof PHONE; className: string }) {
+  preload(src, { as: "image", media, fetchPriority: "high" });
+  const { props } = getImageProps({ src, alt: "", fill: true, unoptimized: true, loading: "eager", fetchPriority: "high", className });
+  return (
+    <picture>
+      <source media={media === DESKTOP ? PHONE : DESKTOP} srcSet={BLANK} />
+      <img {...props} alt="" />
+    </picture>
+  );
+}
+
 export function RealtorHero({ search }: { search?: ReactNode }) {
   const section = useRef<HTMLElement>(null);
   usePauseOffscreen(section);
   return (
     <section ref={section} className="relative z-10 isolate flex min-h-[min(480px,75svh)] items-center bg-black px-5 py-8 sm:min-h-[520px] sm:px-8 sm:py-16 md:min-h-[calc(100svh-65px)] lg:py-24 short:lg:py-12">
       <div aria-hidden className="absolute inset-0 -z-20 overflow-hidden">
-        <Image unoptimized src="/images/realtors/hero.png" alt="" fill priority sizes="100vw" quality={75} className="ken-burns hidden object-cover sm:block" />
+        <HeroLayer src="/images/realtors/hero.webp" media={DESKTOP} className="ken-burns hidden object-cover sm:block" />
         <div className="ken-burns absolute inset-0 overflow-hidden sm:hidden">
-          <Image unoptimized src="/images/realtors/hero-mobile-base.png" alt="" fill priority sizes="640px" className="object-cover object-bottom" />
-          <div className="absolute top-[-440px] left-[calc(50%-482px)] h-[1400px] w-[1114px]"><Image unoptimized src="/images/realtors/hero-mobile.png" alt="" fill priority sizes="1114px" className="object-cover object-bottom" /></div>
+          <HeroLayer src="/images/realtors/hero-mobile-base.webp" media={PHONE} className="object-cover object-bottom" />
+          <div className="absolute top-[-440px] left-[calc(50%-482px)] h-[1400px] w-[1114px]"><HeroLayer src="/images/realtors/hero-mobile.webp" media={PHONE} className="object-cover object-bottom" /></div>
         </div>
       </div>
       <div aria-hidden className="absolute inset-0 -z-10 bg-black/24 sm:bg-black/55" />

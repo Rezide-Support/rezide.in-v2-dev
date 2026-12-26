@@ -45,7 +45,7 @@ describe("Connect on a property card", () => {
     await user.click(screen.getByRole("button", { name: "Connect L1" }));
     expect(await screen.findByRole("dialog", { name: "Contact the realtor" })).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: /Name/ })).toHaveValue("");
   });
 
   it("opens the form straight away when signed in, with their details filled in", async () => {
@@ -55,7 +55,7 @@ describe("Connect on a property card", () => {
     await user.click(screen.getByRole("button", { name: "Connect L1" }));
     expect(push).not.toHaveBeenCalled();
     expect(await screen.findByRole("dialog", { name: "Contact the realtor" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("Asha Rao");
+    expect(await screen.findByRole("textbox", { name: /Name/ })).toHaveValue("Asha Rao");
   });
 
   it("after sign-in, reopens only the card that was clicked, then clears the markers", async () => {

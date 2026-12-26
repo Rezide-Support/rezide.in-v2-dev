@@ -8,7 +8,7 @@ import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Phone, X } from "lucide-react";
 import { LeadDialog } from "@/features/properties/detail/lead-dialog";
-import type { LeadListing } from "@/features/properties/detail/lead-form";
+import type { LeadListing } from "@/features/properties/detail/lead-options";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -20,14 +20,14 @@ import type { DirectoryPersonDetail } from "./directory-model";
 import type { ListingRealtor } from "@/types/models";
 import { directoryFirmHref, directoryPersonHref } from "./directory-model";
 import { DirectoryPhoto } from "./directory-cards";
-import { DirectoryLeadForm } from "./directory-forms";
+import { LazyDirectoryLeadForm, preloadDirectoryLeadForm } from "./lazy-directory-lead-form";
 import { AgentCarousel, Breadcrumbs, ProfilePills } from "./profile-parts";
 import { realtorQueries } from "@/lib/queries";
 import { FirmListings } from "./firm-listings";
 import { cn } from "@/lib/utils";
 
 /** What rezide.in's realtor page shows for a field the realtor hasn't filled in. */
-const NA = "N/A";
+const NA = "NA";
 
 const hasAddressText = (value: string) => !!value.trim() && !/^n\/?a$/i.test(value.trim());
 
@@ -126,7 +126,7 @@ function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetai
           </a>
         ))}
       </nav>}
-      {popup && <div className="mt-6"><DirectoryLeadForm firmId={person.firmId} recipient={person.name} stacked /></div>}
+      {popup && <div className="mt-6"><LazyDirectoryLeadForm firmId={person.firmId} recipient={person.name} stacked /></div>}
     </aside>
   </div>;
 }
@@ -147,10 +147,13 @@ function BrokerAreaPills({ brokerId, kind, names }: { brokerId: string; kind: "s
 export function LivePersonProfile({ lookupId }: { lookupId: string }) {
   const query = useQuery(directoryQueries.person(lookupId));
   const person = query.data;
+  // The contact form shows once the realtor has loaded: fetch its code alongside, so it is ready then
+  // (it isn't bundled with this module, which listing cards also load for their popup; PERF-25).
+  useEffect(preloadDirectoryLeadForm, []);
   return <div className="mx-auto flex w-full max-w-[1344px] flex-col px-4 py-5 sm:py-6 md:px-8">
     <div className="mb-6 [&_a]:text-[#0066ff] [&_nav]:text-sm"><Breadcrumbs items={[{ label: "Find-realtor", href: "/brokers" }, ...(person?.firmName ? [{ label: person.firmName, href: directoryFirmHref({ name: person.firmName }) }] : []), { label: person?.name || "Realtor profile" }]} /></div>
     <PersonFeedback lookupId={lookupId} />
-    {person && <div className="mx-auto mt-8 w-full max-w-[1100px]"><DirectoryLeadForm firmId={person.firmId} recipient={person.name} wide /></div>}
+    {person && <div className="mx-auto mt-8 w-full max-w-[1100px]"><LazyDirectoryLeadForm firmId={person.firmId} recipient={person.name} wide /></div>}
     {person && <div className="min-w-0 max-sm:[&_section>div>h2]:text-center max-sm:[&_section>div>h2]:text-base"><FirmListings brokerId={person.id} heading={`${person.name} Listings`} /></div>}
     {person && <OtherAgents personId={person.id} />}
   </div>;
@@ -158,10 +161,11 @@ export function LivePersonProfile({ lookupId }: { lookupId: string }) {
 
 /**
  * rezide.in's "OTHER AGENTS": colleagues first, then agents in the same city, up to 8 (from
- * /api/realtors/<id>). Nothing shows while loading, on failure, or when there are none.
+ * /api/realtors/<id>?only=others). Nothing shows while loading, on failure, or when there are none.
  */
 function OtherAgents({ personId }: { personId: string }) {
-  const others = useQuery({ ...realtorQueries.detail(personId), select: (detail) => detail.others ?? [] }).data ?? [];
+  // Colleagues only: the full detail also loads the realtor's listings, which this page shows elsewhere (PERF-33).
+  const others = useQuery(realtorQueries.colleagues(personId)).data ?? [];
   if (!others.length) return null;
   return <div className="mt-14 min-w-0"><AgentCarousel id="other-agents" heading="Other agents" agents={others} live /></div>;
 }

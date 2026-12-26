@@ -48,7 +48,7 @@ describe("the realtor popup on a listing card", () => {
     try {
       await open();
       await userEvent.click(await screen.findByRole("button", { name: "Contact Gautam Rao" }));
-      await userEvent.type(screen.getByRole("textbox", { name: /^Name/i }), "Asha Rao");
+      await userEvent.type(await screen.findByRole("textbox", { name: /^Name/i }), "Asha Rao");
       await userEvent.type(screen.getByRole("textbox", { name: /mobile number/i }), "9820012345");
       await userEvent.click(screen.getByRole("button", { name: "Submit" }));
       expect(await screen.findByText("Request sent.")).toBeInTheDocument();
@@ -99,9 +99,9 @@ describe("the realtor's profile page", () => {
     }
   });
 
-  it("reads N/A for what the realtor hasn't filled in", async () => {
+  it("reads NA for what the realtor hasn't filled in", async () => {
     await show({});
-    for (const label of ["Area of Specialization", "Sub Regions", "Localities", "Projects"]) expect(value(label)).toBe("N/A");
+    for (const label of ["Area of Specialization", "Sub Regions", "Localities", "Projects"]) expect(value(label)).toBe("NA");
   });
 
   it("only shows social icons for valid links", async () => {

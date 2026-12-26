@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 // import { realtorHref } from "@/features/realtors/realtor-cards";
 import type { Realtor } from "@/types/models";
-import { type LeadListing } from "./lead-form";
+import type { LeadListing } from "./lead-options";
 import { BrokerEnquiryForm } from "./broker-enquiry-form";
 import { RealtorAvatar } from "../realtor-avatar";
 

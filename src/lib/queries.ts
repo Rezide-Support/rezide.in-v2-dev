@@ -11,6 +11,7 @@ import {
   fetchFirm,
   fetchFirmAgent,
   fetchRealtor,
+  fetchRealtorColleagues,
   fetchRealtors,
   type PropertyGroupBy,
 } from "@/services/catalog";
@@ -307,6 +308,13 @@ export const realtorQueries = {
     queryOptions({
       queryKey: ["realtors", "detail", id] as const,
       queryFn: () => fetchRealtor(id),
+      staleTime: CATALOG_STALE,
+    }),
+  /** A realtor's "Other agents" alone, without the listings the full detail loads (PERF-33). */
+  colleagues: (id: string) =>
+    queryOptions({
+      queryKey: ["realtors", "colleagues", id] as const,
+      queryFn: () => fetchRealtorColleagues(id),
       staleTime: CATALOG_STALE,
     }),
   /** Agent profile by firm + agent slug (/realtors/<firm>/<agent>). */

@@ -12,7 +12,7 @@ import type {
 } from "@/types/models";
 import { countProjects, findProjectsByNames, getProjectDetail, getProjectsByIds, searchProjects } from "./projects";
 import { compareUnits, getCompareListings, searchCompareProjects } from "./compare-listings";
-import { getFirmAgentDetail, getFirmDetail, getRealtorDetail, searchRealtors } from "./realtors";
+import { getFirmAgentDetail, getFirmDetail, getRealtorColleagues, getRealtorDetail, searchRealtors } from "./realtors";
 
 const isServer = typeof window === "undefined";
 
@@ -200,6 +200,13 @@ export async function fetchRealtor(id: string) {
   if (isServer) return getRealtorDetail(id);
   const { data } = await api.get<RealtorDetail>(`/api/realtors/${encodeURIComponent(id)}`, { baseURL: "" });
   return data;
+}
+
+/** A realtor's "Other agents" only: no listings are loaded for it (performance audit PERF-33). */
+export async function fetchRealtorColleagues(id: string): Promise<AgentSummary[]> {
+  if (isServer) return getRealtorColleagues(id);
+  const { data } = await api.get<{ others: AgentSummary[] }>(`/api/realtors/${encodeURIComponent(id)}`, { baseURL: "", params: { only: "others" } });
+  return data.others;
 }
 
 export async function fetchFirm(slug: string) {

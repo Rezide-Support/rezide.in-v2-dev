@@ -6,10 +6,9 @@ import { CanonicalPath } from "@/components/common/canonical-path";
 import { DetailSkeleton } from "@/components/common/detail-skeleton";
 import { LocalityView } from "@/features/localities/locality-view";
 import { localityJsonLd, localityMetadata } from "@/features/localities/seo";
-import { ApiError } from "@/lib/api/client";
 import { localityIdFromParam, localityPath } from "@/lib/locality-url";
 import { jsonLdScript } from "@/lib/seo";
-import { fetchLocality } from "@/services/localities";
+import { getLocality } from "@/services/localities";
 import { fetchCityName } from "@/services/locations";
 
 /*
@@ -18,15 +17,11 @@ import { fetchCityName } from "@/services/locations";
  * load the locality, with a canonical link to the right URL.
  */
 
-/** One request per page view, shared by the metadata and the page. A missing locality is null. */
-const loadLocality = cache(async (id: string) => {
-  try {
-    return await fetchLocality(id, fetchCityName);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
-  }
-});
+/**
+ * Shared by the metadata and the page within a request; getLocality keeps it for every visitor for
+ * 10 minutes (PERF-39). A missing locality is null.
+ */
+const loadLocality = cache((id: string) => getLocality(id, fetchCityName));
 
 export async function generateMetadata({ params }: PageProps<"/locality/[slug]">): Promise<Metadata> {
   const id = localityIdFromParam((await params).slug);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { FOOTER_COLUMNS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-import { version } from "@/version.json";
+import { release, version } from "@/version.json";
 import { HomeFooterVersion } from "./home-footer-version";
 
 /** Shared Figma footer for every public page. */
@@ -13,8 +13,10 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-[1320px] gap-10 md:grid-cols-[minmax(0,317px)_minmax(0,1fr)] md:gap-x-12 lg:grid-cols-[minmax(260px,317px)_minmax(0,756px)] lg:justify-between lg:gap-12">
         <div className="flex max-w-[317px] flex-col gap-3 text-sm font-medium text-[#afafaf] sm:text-base">
           <Link href="/" aria-label="Rezide home" className="block w-fit">
-            {/* Eager: on short pages the logo is the largest thing on screen (Next.js warns when it loads lazily). */}
-            <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" className="w-[251px] max-w-full" style={{ height: "auto" }} />
+            {/* Eager: on short pages the logo is the largest thing on screen (Next.js warns when it loads lazily).
+                Low priority: on every other page it is far below the fold, so it is not preloaded and doesn't
+                compete with the page's hero image (PERF-42). */}
+            <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" fetchPriority="low" className="w-[251px] max-w-full" style={{ height: "auto" }} />
           </Link>
           <p className="leading-normal">The only place for you to browse 100% trusted and authentic properties.</p>
           {/* Phones and tablets show it centred below the links instead (Figma). */}
@@ -38,7 +40,7 @@ export function SiteFooter() {
         </nav>
         <p className="text-center text-sm leading-normal font-medium text-[#afafaf] sm:text-base md:col-span-2 lg:hidden">© 2026 Rezide. All rights reserved.</p>
       </div>
-      <HomeFooterVersion version={version} />
+      <HomeFooterVersion release={release} version={version} />
     </footer>
   );
 }

@@ -1,5 +1,6 @@
-import { api } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 import { localityRowSlug, placeName } from "@/lib/locality-url";
+import { sharedCache } from "@/lib/shared-cache";
 import type { Landmark, LandmarkCategory, LandmarkGroup } from "@/types/models";
 import { cdnImage } from "./property-mapper";
 
@@ -142,22 +143,32 @@ export type LocalityDetail = {
   images: string[];
 };
 
+type CityName = (cityId: string) => Promise<string | undefined>;
+/** A locality, and whether all of it loaded (false when its city name or list row couldn't be read). */
+type LocalityRead = { locality: LocalityDetail | null; complete: boolean };
+
 /** One locality, or null when the backend doesn't have it. */
-export async function fetchLocality(id: string, cityName?: (cityId: string) => Promise<string | undefined>): Promise<LocalityDetail | null> {
-  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+export async function fetchLocality(id: string, cityName?: CityName): Promise<LocalityDetail | null> {
+  return (await readLocality(id, cityName)).locality;
+}
+
+async function readLocality(id: string, cityName?: CityName): Promise<LocalityRead> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return { locality: null, complete: true };
   const { data } = await api.get<BackendLocality>(`/Repository/Locality/${encodeURIComponent(id)}`);
   const g = data?.general_information;
   const name = g?.locality_name?.trim();
-  if (!data?._id || !name) return null;
+  if (!data?._id || !name) return { locality: null, complete: true };
   const text = (s?: string) => s?.trim() ?? "";
   const cityId = typeof g?.city === "string" ? g.city : undefined;
+  let complete = true;
+  const partial = () => { complete = false; return undefined; };
   const [city, row] = await Promise.all([
-    cityId && cityName ? cityName(cityId).catch(() => undefined) : Promise.resolve(undefined),
+    cityId && cityName ? cityName(cityId).catch(partial) : Promise.resolve(undefined),
     // Its list row names its sub-region, region and city; a failed read only leaves them out.
-    findLocalityRow(data._id, name).catch(() => undefined),
+    findLocalityRow(data._id, name).catch(partial),
   ]);
   const rowInfo = row?.general_information;
-  return {
+  return { complete, locality: {
     id: data._id,
     slug: row ? localityRowSlug(row) : "",
     name,
@@ -170,8 +181,38 @@ export async function fetchLocality(id: string, cityName?: (cityId: string) => P
     unexpectedAppeal: text(g?.unexpected_appeal),
     market: text(g?.the_market),
     images: (data.media?.images ?? []).map((i) => i.url?.trim() ?? "").filter(Boolean).map(cdnImage),
-  };
+  } };
 }
+
+/** How long a locality page's content is reused for every visitor (PERF-39). Edits show within this time. */
+const LOCALITY_TTL_MS = 10 * 60_000;
+/** An unknown locality, or one whose city name or list row couldn't be read, is kept only this long. */
+const LOCALITY_BRIEF_TTL_MS = 60_000;
+/** Localities kept; the least recently used is dropped first. */
+const localityPages = sharedCache("localityPages.v1", 1000);
+
+/**
+ * One locality for its page, shared by every visitor for 10 minutes: each view used to cost 2 backend
+ * calls (its record and a 50-row list search for its region). Null when the backend doesn't have it.
+ */
+export async function getLocality(id: string, cityName?: CityName): Promise<LocalityDetail | null> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  const read = await localityPages.get<LocalityRead>(
+    id,
+    (r) => (r.locality && r.complete ? LOCALITY_TTL_MS : LOCALITY_BRIEF_TTL_MS),
+    async () => {
+      try {
+        return await readLocality(id, cityName);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return { locality: null, complete: true };
+        throw e;
+      }
+    },
+  );
+  return read.locality;
+}
+/** Forgets every cached locality (tests). */
+export const resetLocalityCache = () => localityPages.clear();
 
 /** A locality card in the properties page's Localities tab, as rezide.in's NeighborhoodCard. */
 export type LocalityListItem = { id: string; slug: string; name: string; images: string[]; rent: number; sale: number };

@@ -18,7 +18,7 @@ import {
   type DirectoryFirm,
   type DirectoryPerson,
 } from "./directory-model";
-import { DirectoryLeadForm } from "./directory-forms";
+import { LazyDirectoryLeadForm, preloadDirectoryLeadForm } from "./lazy-directory-lead-form";
 import { CredentialPills, type CredentialKey } from "./credentials";
 import { cn } from "@/lib/utils";
 
@@ -228,6 +228,9 @@ export function DirectoryCard({
             variant="outline"
             className="mt-auto h-11 w-full gap-3 border-rez-smoke text-sm uppercase sm:h-[48px] sm:max-w-[172px] sm:text-base sm:normal-case"
             onClick={() => setContactOpen(true)}
+            onPointerEnter={preloadDirectoryLeadForm}
+            onFocus={preloadDirectoryLeadForm}
+            onPointerDown={preloadDirectoryLeadForm}
           >
             <Image
               src="/images/realtors/phone-mobile.svg"
@@ -286,7 +289,7 @@ export function DirectoryCard({
               </DialogDescription>
             </div>
           </DialogHeader>
-          <DirectoryLeadForm firmId={firm.id} recipient={name} embedded />
+          <LazyDirectoryLeadForm firmId={firm.id} recipient={name} embedded />
         </DialogContent>
       </Dialog>
     </article>

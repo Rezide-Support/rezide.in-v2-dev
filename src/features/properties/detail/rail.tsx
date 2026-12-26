@@ -10,10 +10,10 @@ import { cn } from "@/lib/utils";
  * and trackpads work; arrow buttons page by one viewport; the track is
  * focusable so arrow keys scroll it. Respects reduced motion.
  */
-export function Rail({ label, children, itemClassName, mobileStack = false, showMobileCounter = false, className }: { label: string; children: ReactNode; itemClassName?: string; mobileStack?: boolean; showMobileCounter?: boolean; className?: string }) {
+export function Rail({ label, children, itemClassName, mobileStack = false, showMobileCounter = false, showMobileArrows = false, className }: { label: string; children: ReactNode; itemClassName?: string; mobileStack?: boolean; showMobileCounter?: boolean; showMobileArrows?: boolean; className?: string }) {
   const track = useRef<HTMLUListElement>(null);
   const [activeSlide, setActiveSlide] = useState(1);
-  const [edges, setEdges] = useState({ start: true, end: false });
+  const [edges, setEdges] = useState({ start: true, end: showMobileArrows });
 
   const update = useCallback(() => {
     const el = track.current;
@@ -58,12 +58,14 @@ export function Rail({ label, children, itemClassName, mobileStack = false, show
   };
 
   const items = Children.toArray(children);
-  const arrow =
-    "absolute top-1/2 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full border border-rez-smoke bg-white shadow-rez-sm transition-opacity hover:border-black disabled:pointer-events-none disabled:opacity-0 focus-visible:ring-[3px] focus-visible:ring-rez-mocaccino/60 focus-visible:outline-none sm:flex";
+  const arrow = cn(
+    "absolute top-1/2 z-10 size-9 -translate-y-1/2 items-center justify-center rounded-full border border-rez-smoke bg-white shadow-rez-sm transition-opacity hover:border-black disabled:pointer-events-none disabled:opacity-0 focus-visible:ring-[3px] focus-visible:ring-rez-mocaccino/60 focus-visible:outline-none",
+    showMobileArrows ? "flex" : "hidden sm:flex",
+  );
 
   return (
     <div className={cn("relative", className)}>
-      <button type="button" className={cn(arrow, "-left-4 min-[1400px]:-left-12")} onClick={() => page(-1)} disabled={edges.start} aria-label={`Previous: ${label}`}>
+      <button type="button" className={cn(arrow, showMobileArrows ? "-left-2" : "-left-4 min-[1400px]:-left-12")} onClick={() => page(-1)} disabled={edges.start} aria-label={`Previous: ${label}`}>
         <ArrowLeft className="size-4" aria-hidden />
       </button>
       <ul
@@ -82,7 +84,7 @@ export function Rail({ label, children, itemClassName, mobileStack = false, show
       {showMobileCounter && items.length > 1 && (
         <p className="text-center text-xs text-rez-graphite min-[431px]:hidden">{activeSlide} / {items.length}</p>
       )}
-      <button type="button" className={cn(arrow, "-right-4 min-[1400px]:-right-12")} onClick={() => page(1)} disabled={edges.end} aria-label={`Next: ${label}`}>
+      <button type="button" className={cn(arrow, showMobileArrows ? "-right-2" : "-right-4 min-[1400px]:-right-12")} onClick={() => page(1)} disabled={edges.end} aria-label={`Next: ${label}`}>
         <ArrowRight className="size-4" aria-hidden />
       </button>
     </div>

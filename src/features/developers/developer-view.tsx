@@ -94,7 +94,7 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
           </div>
           <div className={cn(BOX, "w-full md:w-1/2")}>
             <h2 className="text-[13px] font-normal text-rez-graphite">Experience</h2>
-            <p className="mt-1 text-base font-bold text-black md:text-[17px]">{experience ?? "N/A"}</p>
+            <p className="mt-1 text-base font-bold text-black md:text-[17px]">{experience ?? "NA"}</p>
           </div>
         </div>
 
@@ -124,16 +124,16 @@ export function DeveloperView({ developer: d, experience, projects }: { develope
                 ))}
               </button>
             ) : (
-              <p className="text-sm font-medium md:text-[15px]">N/A</p>
+              <p className="text-sm font-medium md:text-[15px]">NA</p>
             )}
           </div>
           <div className="flex flex-col gap-2">
             <h2 className={SUBHEADING}>Established In</h2>
-            <p className="text-sm font-medium md:text-[15px]">{d.established ?? "N/A"}</p>
+            <p className="text-sm font-medium md:text-[15px]">{d.established ?? "NA"}</p>
           </div>
           <div className="flex flex-col gap-2">
             <h2 className={SUBHEADING}>Operating In</h2>
-            <p className="text-sm font-medium md:text-[15px]">{d.cities.length ? d.cities.join(", ") : "N/A"}</p>
+            <p className="text-sm font-medium md:text-[15px]">{d.cities.length ? d.cities.join(", ") : "NA"}</p>
           </div>
         </div>
       </section>

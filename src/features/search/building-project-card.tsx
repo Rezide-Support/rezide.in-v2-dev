@@ -68,7 +68,7 @@ export function BuildingProjectCard({ item, priority }: { item: BuildingProject;
   };
   return <article className="min-w-0 overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-rez-sm">
     <div className="relative aspect-[16/9]">
-      <PropertyCardImageCarousel images={p.images} label={p.name} href={path} maxImages={p.images.length} priority={priority} />
+      <PropertyCardImageCarousel images={p.images} label={p.name} href={path} maxImages={5} priority={priority} />
       <div className="absolute right-2 top-2 flex gap-2">
         <SaveIconButton kind="project" list="shortlist" id={p.id} title={p.name} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
         <SaveIconButton kind="project" list="compare" id={p.id} title={p.name} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />

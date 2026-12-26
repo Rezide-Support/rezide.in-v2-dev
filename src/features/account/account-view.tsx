@@ -282,12 +282,12 @@ function Profile({ user, owner }: { user: Session["user"]; owner: boolean }) {
             <span className="text-[13px] font-medium text-rez-graphite">{owner ? "Property owner" : "Property seeker"}</span>
           </div>
         </div>
-        {!editing && (
+        {/* {!editing && (
           <Button variant="secondary" onClick={() => setEditing(true)}>
             <Icon name="pencil" size={16} />
             Edit Profile
           </Button>
-        )}
+        )} */}
       </div>
 
       {editing ? (

@@ -1,8 +1,8 @@
 import { validCoordinates, httpsImage, localityDirectionsUrl } from "@/lib/listing-locality";
 import MockAdapter from "axios-mock-adapter";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
-import { fetchLandmarks, fetchLocality, fetchLocalityPhoto, findLocality, toLandmark } from "@/services/localities";
+import { fetchLandmarks, fetchLocality, fetchLocalityPhoto, findLocality, getLocality, resetLocalityCache, toLandmark } from "@/services/localities";
 import { searchLocalityDirectory } from "@/services/directory-localities";
 import { localityFilters } from "@/features/search/locality-criteria";
 
@@ -158,6 +158,74 @@ describe("locality endpoints", () => {
   it("doesn't ask for a locality whose id isn't the backend's", async () => {
     await expect(fetchLocality("../x")).resolves.toBeNull();
     expect(backend.history.get).toHaveLength(0);
+  });
+});
+
+
+describe("locality page cache (PERF-39)", () => {
+  const id = "65b0c0ffee00000000000001";
+  let backend: MockAdapter;
+  const detail = { _id: id, general_information: { locality_name: "Juhu", city: "c1", description: "By the sea." } };
+  const row = { data: [{ _id: id, general_information: { locality_name: "Juhu", sub_region: { name: "Juhu" }, region: { name: "Western Suburbs" }, city: { name: "Mumbai" } } }] };
+  const city = async () => "Mumbai";
+  const calls = () => backend.history.get.length + backend.history.post.length;
+  beforeEach(() => {
+    backend = new MockAdapter(api);
+    resetLocalityCache();
+  });
+  afterEach(() => {
+    backend.restore();
+    vi.restoreAllMocks();
+  });
+
+  it("serves repeat views from the cache for 10 minutes, with the same content as before", async () => {
+    backend.onGet(`/Repository/Locality/${id}`).reply(200, detail);
+    backend.onPost("/Repository/Locality/filter").reply(200, row);
+    const first = await getLocality(id, city);
+    expect(first).toEqual(await fetchLocality(id, city));
+    backend.resetHistory();
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 9 * 60_000);
+    expect(await getLocality(id, city)).toEqual(first);
+    expect(calls()).toBe(0);
+    vi.spyOn(Date, "now").mockReturnValue(now + 11 * 60_000);
+    await getLocality(id, city);
+    expect(calls()).toBe(2);
+  });
+
+  it("shares one load between visitors who arrive while it is loading", async () => {
+    backend.onGet(`/Repository/Locality/${id}`).reply(200, detail);
+    backend.onPost("/Repository/Locality/filter").reply(200, row);
+    await Promise.all([getLocality(id, city), getLocality(id, city), getLocality(id, city)]);
+    expect(calls()).toBe(2);
+  });
+
+  it("remembers an unknown locality for only a minute", async () => {
+    backend.onGet(`/Repository/Locality/${id}`).reply(404, {});
+    expect(await getLocality(id, city)).toBeNull();
+    expect(await getLocality(id, city)).toBeNull();
+    expect(backend.history.get).toHaveLength(1);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    await getLocality(id, city);
+    expect(backend.history.get).toHaveLength(2);
+  });
+
+  it("keeps a page missing its region only a minute, so a backend hiccup doesn't stick for 10", async () => {
+    backend.onGet(`/Repository/Locality/${id}`).reply(200, detail);
+    backend.onPost("/Repository/Locality/filter").replyOnce(500, {});
+    expect((await getLocality(id, city))?.region).toBeUndefined();
+    backend.onPost("/Repository/Locality/filter").reply(200, row);
+    expect((await getLocality(id, city))?.region).toBeUndefined();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    expect((await getLocality(id, city))?.region).toBe("Western Suburbs");
+  });
+
+  it("doesn't keep a failed load: the next visitor tries again", async () => {
+    backend.onGet(`/Repository/Locality/${id}`).replyOnce(500, {});
+    await expect(getLocality(id, city)).rejects.toThrow();
+    backend.onGet(`/Repository/Locality/${id}`).reply(200, detail);
+    backend.onPost("/Repository/Locality/filter").reply(200, row);
+    expect((await getLocality(id, city))?.name).toBe("Juhu");
   });
 });
 

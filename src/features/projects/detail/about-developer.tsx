@@ -10,13 +10,13 @@ import { projectDeveloperHref } from "../developer-href";
 import { cn } from "@/lib/utils";
 import type { DeveloperStats } from "@/services/catalog";
 import type { Project } from "@/types/models";
-import { ContactBuilderDialog } from "./contact-builder";
+import { ContactBuilderDialog, preloadContactBuilder } from "./contact-builder";
 import { V1Title } from "./v1-ui";
 
 /** rezide.in's "Experience": years since the developer was founded, e.g. "28+ years". */
 export function experienceLabel(established: string | undefined, now = new Date()): string {
   const year = Number(established);
-  if (!Number.isInteger(year) || year < 1800 || year > now.getFullYear()) return "N/A";
+  if (!Number.isInteger(year) || year < 1800 || year > now.getFullYear()) return "NA";
   return `${now.getFullYear() - year}+ years`;
 }
 
@@ -96,6 +96,9 @@ export function AboutDeveloper({ project: p, stats }: { project: Project; stats?
             <Button
               variant="outline"
               onClick={() => setContactOpen(true)}
+              onPointerEnter={preloadContactBuilder}
+              onFocus={preloadContactBuilder}
+              onPointerDown={preloadContactBuilder}
               className="h-auto w-full rounded-md border border-black bg-transparent px-2 py-3.5 text-base font-medium text-black hover:bg-black hover:text-white"
             >
               Contact Builder

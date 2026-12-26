@@ -1,10 +1,21 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/stores/session";
+import { FormLoading } from "@/components/common/form-loading";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { LeadForm, type LeadListing, type LeadMode, type LeadProject } from "./lead-form";
+import type { LeadListing, LeadMode, LeadProject } from "./lead-options";
+
+/**
+ * The form and its validation code (zod, react-hook-form) load when the dialog first opens, or
+ * earlier when the visitor points at or focuses its button, not with every page that has a card
+ * (performance audit PERF-25).
+ */
+const loadLeadForm = () => import("./lead-form");
+const LeadForm = dynamic(() => loadLeadForm().then((m) => m.LeadForm), { loading: () => <FormLoading /> });
+const preloadLeadForm = () => void loadLeadForm();
 
 /** Make an offer / Request visit / Contact builder: the lead form in a dialog (Escape closes). */
 export function LeadDialog({
@@ -90,7 +101,9 @@ export function LeadDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogTrigger asChild onPointerEnter={preloadLeadForm} onFocus={preloadLeadForm} onPointerDown={preloadLeadForm}>
+        {children}
+      </DialogTrigger>
       <DialogContent className={mobileSheet ? "sm:max-w-lg max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[90dvh] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none" : "sm:max-w-lg"}>
         <DialogHeader className="pr-10">
           <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>

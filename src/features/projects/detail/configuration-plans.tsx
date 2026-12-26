@@ -170,7 +170,7 @@ const Loading = () => <div aria-hidden className="my-4 h-96 w-full animate-pulse
 
 /* ---------------- Unit plans ---------------- */
 
-function UnitSlide({ plan, bhk, eager }: { plan: UnitPlan; bhk: string; eager: boolean }) {
+function UnitSlide({ plan, bhk }: { plan: UnitPlan; bhk: string }) {
   const [partIndex, setPartIndex] = useState(0);
   const [viewing, setViewing] = useState(false);
   const download = useDownload();
@@ -197,7 +197,7 @@ function UnitSlide({ plan, bhk, eager }: { plan: UnitPlan; bhk: string; eager: b
         </div>
       </div>
       <div className="relative h-[300px] w-full overflow-hidden">
-        <Image src={part.image} unoptimized={isRezideMediaUrl(part.image)} alt={`${title}${plan.area ? `, ${plan.area} sq ft` : ""}`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
+        <Image src={part.image} unoptimized={isRezideMediaUrl(part.image)} alt={`${title}${plan.area ? `, ${plan.area} sq ft` : ""}`} fill sizes="(min-width: 1280px) 1216px, 100vw" className="object-contain p-2" />
       </div>
       <div className="mb-10 flex max-w-[600px] flex-row items-center justify-start gap-3 overflow-x-auto pb-2 scrollbar-none sm:pl-0 lg:mx-auto lg:justify-center lg:pb-0">
         {plan.combined &&
@@ -267,7 +267,7 @@ function UnitPlanTab({ projectId, config }: { projectId: string; config: Project
           </button>
         </p>
       ) : plans.length > 0 ? (
-        <SnapCarousel carousel={carousel} label={`${config.bhk} unit plans`} slides={plans.map((plan, i) => <UnitSlide key={plan.id} plan={plan} bhk={config.bhk} eager={i === 0} />)} />
+        <SnapCarousel carousel={carousel} label={`${config.bhk} unit plans`} slides={plans.map((plan) => <UnitSlide key={plan.id} plan={plan} bhk={config.bhk} />)} />
       ) : null}
     </div>
   );
@@ -288,14 +288,14 @@ function UnitPlans({ project: p }: { project: Project }) {
 
 /* ---------------- Floor plans ---------------- */
 
-function FloorSlide({ src, tower, eager }: { src: string; tower: string; eager: boolean }) {
+function FloorSlide({ src, tower }: { src: string; tower: string }) {
   const [viewing, setViewing] = useState(false);
   const download = useDownload();
   const save = () => download.run(src, tower);
   return (
     <div className="relative w-full rounded-xl border border-transparent md:border-2 md:border-gray-200">
       <div className="relative h-[400px] w-full overflow-hidden">
-        <Image src={src} unoptimized={isRezideMediaUrl(src)} alt={`${tower} floor plan`} fill sizes="(min-width: 1280px) 1216px, 100vw" priority={eager} className="object-contain p-2" />
+        <Image src={src} unoptimized={isRezideMediaUrl(src)} alt={`${tower} floor plan`} fill sizes="(min-width: 1280px) 1216px, 100vw" className="object-contain p-2" />
       </div>
       <div className="absolute top-0 right-0 p-4">
         <div className="flex flex-row gap-4">
@@ -319,7 +319,7 @@ function FloorPlanTab({ tower, images }: { tower: string; images: string[] }) {
       <PlanBar carousel={carousel} total={images.length} empty="No Floor Plans Available" />
       {images.length > 0 && (
         <div className="w-full space-y-4">
-          <SnapCarousel carousel={carousel} label={`${tower} floor plans`} slides={images.map((src, i) => <FloorSlide key={src} src={src} tower={tower} eager={i === 0} />)} />
+          <SnapCarousel carousel={carousel} label={`${tower} floor plans`} slides={images.map((src) => <FloorSlide key={src} src={src} tower={tower} />)} />
           {images.length > 1 && (
             <div className="my-2 flex w-full items-center justify-center">
               <div className="inline-block rounded-full bg-black px-4 py-1">

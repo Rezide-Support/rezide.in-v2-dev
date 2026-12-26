@@ -18,6 +18,7 @@ import {
   propertySearchHref,
 } from "@/features/search/criteria";
 import { useSearchSuggestions } from "@/features/search/use-search-suggestions";
+import { isSymbolOnlySearch, SYMBOL_ONLY_SEARCH_ERROR } from "@/features/search/search-term";
 import { HeroSuggestions } from "@/features/search/hero-suggestions";
 import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
 import { CATEGORIES, PROJECT_STATUS } from "@/lib/constants";
@@ -187,14 +188,19 @@ function SearchRow({
   projectLayout?: boolean;
 }) {
   const [q, setQ] = useState("");
+  const [invalidSearch, setInvalidSearch] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const inputId = useId();
+  const errorId = `${inputId}-error`;
   const listId = useId();
-  const { suggestions } = useSearchSuggestions(q, { city, kinds, scope });
-  const showList = open && suggestions.length > 0;
+  const symbolOnly = isSymbolOnlySearch(q);
+  const searchError = symbolOnly ? SYMBOL_ONLY_SEARCH_ERROR : invalidSearch ? "Enter a search term." : null;
+  const { suggestions } = useSearchSuggestions(symbolOnly ? "" : q, { city, kinds, scope });
+  const showList = open && !symbolOnly && suggestions.length > 0;
 
   const pick = (s: SearchSuggestion) => {
+    setInvalidSearch(false);
     setQ("");
     setOpen(false);
     setActive(-1);
@@ -202,11 +208,17 @@ function SearchRow({
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (symbolOnly) return;
     if (showList && active >= 0 && suggestions[active])
       return pick(suggestions[active]);
     setOpen(false);
     setActive(-1);
     const query = q.trim();
+    if (q && !query) {
+      setInvalidSearch(true);
+      return;
+    }
+    setInvalidSearch(false);
     setQ("");
     onSearch(query);
   };
@@ -219,6 +231,7 @@ function SearchRow({
   };
 
   return (
+    <>
     <form
       onSubmit={submit}
       role="search"
@@ -242,6 +255,7 @@ function SearchRow({
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
+              setInvalidSearch(false);
               setOpen(true);
               setActive(-1);
             }}
@@ -251,6 +265,8 @@ function SearchRow({
             placeholder={placeholder}
             autoComplete="off"
             role="combobox"
+            aria-invalid={!!searchError || undefined}
+            aria-describedby={searchError ? errorId : undefined}
             aria-autocomplete="list"
             aria-expanded={showList}
             aria-controls={showList ? listId : undefined}
@@ -279,6 +295,7 @@ function SearchRow({
         </div>
         <Button
           type="submit"
+          disabled={symbolOnly}
           size="lg"
           className={cn(
             "shrink-0 max-sm:h-8 max-sm:px-3.5 max-sm:text-[12px] sm:ml-2",
@@ -290,6 +307,8 @@ function SearchRow({
         </Button>
       </div>
     </form>
+    {searchError && <p id={errorId} role="alert" className="mt-2 px-3 text-xs font-medium text-destructive">{searchError}</p>}
+    </>
   );
 }
 

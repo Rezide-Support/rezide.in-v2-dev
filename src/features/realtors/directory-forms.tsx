@@ -14,9 +14,9 @@ import { personalNameText } from "@/lib/validation";
 import { directoryRequest } from "@/services/realtor-directory";
 import { useSession } from "@/stores/session";
 import { cn } from "@/lib/utils";
-import { realtorContactInput, type RealtorContactInput } from "./contact-input";
+import { realtorInvitationName, REALTOR_CONTACT_NAME_LIMIT, REALTOR_CONTACT_NAME_LIMIT_MESSAGE, realtorContactInput, type RealtorContactInput } from "./contact-input";
 
-const formSchema = z.object({ firstName: personalNameText.min(2, "Enter at least 2 characters."), email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: z.string().trim() });
+const formSchema = z.object({ firstName: personalNameText.min(2, "Enter at least 2 characters."), email: z.email("Enter a valid email."), mobile: z.string().transform(v => v.replace(/\s/g, "")).pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")), realtorName: realtorInvitationName });
 const empty = { firstName: "", email: "", mobile: "", realtorName: "" };
 type Values = typeof empty;
 
@@ -69,8 +69,13 @@ function ConnectLeadForm({ firmId, recipient, embedded = false, stacked = false,
         <input aria-hidden="true" tabIndex={-1} autoComplete="off" name="website" value={website} onChange={event => setWebsite(event.target.value)} className="absolute -left-[10000px]" />
         <input type="hidden" name="firmId" value={firmId ?? ""} />
         <div className={cn("grid grid-cols-1 gap-5", !stacked && "sm:grid-cols-2 sm:gap-6", wide && "lg:col-span-2")}>
-          <Field label="Name" required error={errors.name}>
-            <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" name="fname" placeholder="Enter lead name" autoComplete="name" value={values.name} onChange={event => setEdits({ ...edits, name: event.target.value })} />
+          <Field label="Name" required error={values.name.length > REALTOR_CONTACT_NAME_LIMIT ? REALTOR_CONTACT_NAME_LIMIT_MESSAGE : errors.name}>
+            <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" name="fname" placeholder="Enter lead name" autoComplete="name" value={values.name} onChange={event => {
+              const name = event.target.value;
+              const exceedsLimit = name.length > REALTOR_CONTACT_NAME_LIMIT;
+              setErrors(current => ({ ...current, name: exceedsLimit ? REALTOR_CONTACT_NAME_LIMIT_MESSAGE : "" }));
+              if (!exceedsLimit || name.length < values.name.length) setEdits(current => ({ ...current, name }));
+            }} />
           </Field>
           <Field label="Contact No." required error={errors.mobile}>
             <PhoneInput name="mobile" className="h-[54px] rounded-xl border-[#e4e4e4] px-4 [&_input]:text-base sm:[&_input]:text-sm [&_input]:font-normal" placeholder="Enter contact no." value={values.mobile} onChange={mobile => setEdits({ ...edits, mobile })} />
@@ -136,7 +141,6 @@ function InvitationForm({ embedded = false }: Pick<DirectoryLeadFormProps, "embe
     const result = formSchema.safeParse(values);
     const nextErrors: Partial<Record<keyof Values, string>> = {};
     if (!result.success) for (const issue of result.error.issues) nextErrors[issue.path[0] as keyof Values] = issue.message;
-    if (values.realtorName.trim().length < 2) nextErrors.realtorName = "Enter at least 2 characters.";
     setErrors(nextErrors);
     if (!result.success || Object.keys(nextErrors).length) return;
     const v = result.data;
@@ -151,7 +155,10 @@ function InvitationForm({ embedded = false }: Pick<DirectoryLeadFormProps, "embe
           <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
           {([["firstName", "Full name"], ["mobile", "Mobile number"], ["email", "Email"], ["realtorName", "Realtor or firm name"]] as [keyof Values, string][]).map(([key, label]) => (
             <Field key={key} label={label} required error={errors[key]}>
-              <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" placeholder={key === "mobile" ? "Enter contact no." : `Enter ${label.toLowerCase()}`} aria-label={label} aria-invalid={!!errors[key]} value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })} type={key === "email" ? "email" : key === "mobile" ? "tel" : "text"} autoComplete={key === "email" ? "email" : key === "mobile" ? "tel-national" : key === "firstName" ? "name" : "off"} />
+              <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" placeholder={key === "mobile" ? "Enter contact no." : `Enter ${label.toLowerCase()}`} aria-label={label} aria-invalid={!!errors[key]} value={values[key]} onChange={e => {
+                const value = e.target.value;
+                setValues(current => ({ ...current, [key]: key === "realtorName" ? value.replace(/^[^\p{L}]+/u, "") : value }));
+              }} type={key === "email" ? "email" : key === "mobile" ? "tel" : "text"} autoComplete={key === "email" ? "email" : key === "mobile" ? "tel-national" : key === "firstName" ? "name" : "off"} />
             </Field>
           ))}
           </div>

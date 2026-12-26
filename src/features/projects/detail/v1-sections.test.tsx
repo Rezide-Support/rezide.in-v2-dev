@@ -10,7 +10,7 @@ import { PROJECTS } from "@/mocks/fixtures/projects";
 import type { Project } from "@/types/models";
 import { experienceLabel } from "./about-developer";
 import { ConfigurationPlans } from "./configuration-plans";
-import { validateContact } from "./contact-builder";
+import { validateContact } from "./contact-builder-form";
 import { ProjectAmenities, ReraDetails } from "./project-sections";
 import { downloadUrl, rsInr, shortInr } from "./v1-ui";
 
@@ -36,7 +36,7 @@ describe("rezide.in formats", () => {
 
   it("counts experience from the founding year", () => {
     expect(experienceLabel("1998", new Date("2026-11-16"))).toBe("28+ years");
-    expect(experienceLabel(undefined)).toBe("N/A");
+    expect(experienceLabel(undefined)).toBe("NA");
   });
 
   it("validates the required Contact Builder fields", () => {
@@ -124,6 +124,20 @@ describe("Configuration plans", () => {
     expect(await screen.findByRole("tab", { name: "Tower A" })).toBeInTheDocument();
     expect(screen.getByText("1 of 3 Plans")).toBeInTheDocument();
     expect(screen.getByText("1 / 3")).toBeInTheDocument();
+  });
+
+  it("loads plan images only when scrolled near, as the section is far below the fold (PERF-42)", async () => {
+    const user = userEvent.setup();
+    const { container } = wrap(<ConfigurationPlans project={plans} />);
+    await screen.findByText("1 of 2 Plans");
+    await user.click(screen.getByRole("tab", { name: "Floor Plan" }));
+    await screen.findByText("1 of 3 Plans");
+    const images = [...container.querySelectorAll("img")];
+    expect(images.length).toBeGreaterThan(0);
+    for (const img of images) {
+      expect(img).toHaveAttribute("loading", "lazy");
+      expect(img).not.toHaveAttribute("fetchpriority", "high");
+    }
   });
 
   it("says so when there are no configurations", () => {

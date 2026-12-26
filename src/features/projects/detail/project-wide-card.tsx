@@ -47,7 +47,7 @@ export function ProjectWideCard({ project: p, similar = false }: { project: Proj
   const rentMax = similar ? Math.max(...ranges.map((row) => row.rentMax ?? NaN)) : p.rentTo;
   const areaRange = !similar && p.areaRangeLabel ? formatAreaNumber(p.areaRangeLabel)
     : areaMin > 0 || areaMax > 0 ? formatAreaRange(areaMin, areaMax)
-    : similar ? "N/A" : null;
+    : similar ? "NA" : null;
   const saleRange = !similar && p.saleRangeLabel ? currencyLabel(p.saleRangeLabel)
     : saleMin > 0 && saleMax > 0 ? formatPriceRange(saleMin, saleMax) : null;
   const rentRangeLabel = p.rentRangeLabel ? currencyLabel(p.rentRangeLabel) : null;
@@ -112,8 +112,8 @@ export function ProjectWideCard({ project: p, similar = false }: { project: Proj
               }
             >
               <div className="min-[992px]:hidden flex items-center justify-between gap-2">
-                <span>{[p.configurations, areaRange === "N/A" ? null : areaRange].filter(Boolean).join(" · ")}</span>
-                {(hasRanges || (areaRange && areaRange !== "N/A")) && <ConfigurationRangeSheet projectName={p.name} rows={ranges} />}
+                <span>{[p.configurations, areaRange === "NA" ? null : areaRange].filter(Boolean).join(" · ")}</span>
+                {(hasRanges || (areaRange && areaRange !== "NA")) && <ConfigurationRangeSheet projectName={p.name} rows={ranges} />}
               </div>
               <div className="max-[992px]:hidden">
                 {configOpen && hasRanges ? <ConfigurationTable id={tableId} rows={ranges} /> : p.configurations}

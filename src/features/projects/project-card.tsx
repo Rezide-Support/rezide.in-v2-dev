@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ProjectBrochureButton } from "./project-file-buttons";
 import { ConfigurationRangeSheet } from "./configuration-range-sheet";
 import { projectPlace } from "./project-place";
-import { ContactBuilderDialog } from "./detail/contact-builder";
+import { ContactBuilderDialog, preloadContactBuilder } from "./detail/contact-builder";
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { projectPath, type ProjectLinkable } from "@/lib/project-url";
@@ -444,7 +444,7 @@ function ProjectContactButton({ project: p, className }: { project: Project; cla
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button className={className} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <Button className={className} onClick={() => setOpen(true)} onPointerEnter={preloadContactBuilder} onFocus={preloadContactBuilder} onPointerDown={preloadContactBuilder} aria-haspopup="dialog">
         <Phone className="size-4" aria-hidden /> Contact
       </Button>
       <ContactBuilderDialog

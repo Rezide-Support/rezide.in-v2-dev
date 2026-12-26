@@ -18,7 +18,7 @@ import { SaveIconButton } from "./detail/save-actions";
 import { ShareButton } from "./share-button";
 import { BrochureButton } from "./detail/brochure-button";
 import { LeadDialog } from "./detail/lead-dialog";
-import { PROPERTY_INTENTS, type LeadListing } from "./detail/lead-form";
+import { PROPERTY_INTENTS, type LeadListing } from "./detail/lead-options";
 import { RealtorProfilePopup, type KnownRealtor } from "@/features/realtors/person-profile";
 import { ViewedEye } from "./detail/record-view";
 import { directoryQueries } from "@/services/realtor-directory";

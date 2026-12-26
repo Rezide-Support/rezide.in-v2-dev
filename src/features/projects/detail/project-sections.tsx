@@ -72,11 +72,11 @@ export function ProjectSummary({ project: p }: { project: Project }) {
         </dl>
         <dl className={card}>
           <Stat label="Unit config" value={p.configurations} />
-          <Stat label="Size range" value={formatAreaRange(p.areaMin, p.areaMax)} />
-          <Stat label="Sale range" value={formatPriceRange(p.priceFrom, p.priceTo)} note={`Rate: ${formatRupees(p.ratePerSqft)} psf`} />
+          <Stat label="Size range" value={formatAreaRange(p.areaMin, p.areaMax).replace(/sq ft$/, "sqft.")} />
+          <Stat label="Sale range" value={formatPriceRange(p.priceFrom, p.priceTo).replace(/\bCr\b/g, "Cr.")} note={`Rate: ${formatRupees(p.ratePerSqft)} psf`} />
           <Stat
             label="Rent range"
-            value={p.rentFrom && p.rentTo ? formatPriceRange(p.rentFrom, p.rentTo, { monthly: true }) : "NA"}
+            value={p.rentFrom && p.rentTo ? formatPriceRange(p.rentFrom, p.rentTo, { monthly: true }).replace(/ \/ mo$/, "/mo") : "NA"}
             note={`Yield: ${yieldPct ? `${yieldPct.toFixed(1)}%` : "NA"}`}
           />
         </dl>

@@ -4,7 +4,8 @@ import { api } from "@/lib/api/client";
 
 import { realtorsOf, toFirm, toRealtor, type BackendFirm } from "@/services/realtor-mapper";
 import type { RealtorSearchCriteria } from "@/types/models";
-import { findRealtor, getFirmAgentDetail, getFirmDetail, matchesDirectory, resetRealtorCaches, searchRealtors } from "@/services/realtors";
+import { findRealtor, getFirmAgentDetail, getFirmDetail, getRealtorColleagues, getRealtorDetail, matchesDirectory, resetRealtorCaches, searchRealtors } from "@/services/realtors";
+import { GET as getRealtorRoute } from "@/app/api/realtors/[id]/route";
 
 /* The Rezide backend's broker endpoints, answered by a test double. Shapes follow live responses. */
 
@@ -154,6 +155,33 @@ describe("backend reads", () => {
     const detail = await getFirmAgentDetail("f1", "a1");
     // Gautam (m1) has no photo of his own: the firm's logo isn't sent as his; Asha (m2) keeps hers.
     expect(detail.others?.map((o) => [o.realtor.id, o.realtor.photo])).toEqual([["m1", ""], ["m2", "https://cdn.rezide.in/images/asha.jpeg"]]);
+  });
+
+  it("lists an agent's other agents without loading their listings, the same as the full detail (PERF-33)", async () => {
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [listing("l1", "sale")] });
+    const listingSearches = () => backend.history.post.filter((r) => r.url === "/inventory/Listing/mobile/all").length;
+    const colleagues = await getRealtorColleagues("a1");
+    expect(listingSearches()).toBe(0);
+    // The full detail still loads the listings, and its "others" are exactly the same.
+    const detail = await getRealtorDetail("a1");
+    expect(listingSearches()).toBe(2);
+    expect(colleagues).toEqual(detail.others);
+    expect(colleagues.map((o) => [o.realtor.id, o.realtor.photo])).toEqual([["m1", ""], ["m2", "https://cdn.rezide.in/images/asha.jpeg"]]);
+    await expect(getRealtorColleagues("nobody")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("answers ?only=others with the other agents alone, and the full detail otherwise (PERF-33)", async () => {
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [listing("l1", "sale")] });
+    const call = (url: string, id: string) => getRealtorRoute(new Request(url), { params: Promise.resolve({ id }) } as RouteContext<"/api/realtors/[id]">);
+    const only = await call("http://localhost/api/realtors/a1?only=others", "a1");
+    expect(only.status).toBe(200);
+    const body = await only.json();
+    expect(Object.keys(body)).toEqual(["others"]);
+    expect(body.others.map((o: { realtor: { id: string } }) => o.realtor.id)).toEqual(["m1", "m2"]);
+    expect(backend.history.post.some((r) => r.url === "/inventory/Listing/mobile/all")).toBe(false);
+    const full = await (await call("http://localhost/api/realtors/a1", "a1")).json();
+    expect(Object.keys(full).sort()).toEqual(["firm", "listings", "others", "realtor"]);
+    expect((await call("http://localhost/api/realtors/nobody?only=others", "nobody")).status).toBe(404);
   });
 
   it("finds a listing's realtor, and never fails the listing", async () => {

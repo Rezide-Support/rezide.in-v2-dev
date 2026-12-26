@@ -8,8 +8,11 @@
 type Entry = { value: Promise<unknown>; doneAt?: number; ttlMs: number };
 
 export type SharedCache = {
-  /** The cached value for `key`, or the result of `load` (kept for `ttlMs` if it succeeds). */
-  get<T>(key: string, ttlMs: number, load: () => Promise<T>, now?: number): Promise<T>;
+  /**
+   * The cached value for `key`, or the result of `load` (kept for `ttlMs` if it succeeds). `ttlMs`
+   * may be a function of the loaded value, so that, for example, a "not found" is kept briefly.
+   */
+  get<T>(key: string, ttlMs: number | ((value: T) => number), load: () => Promise<T>, now?: number): Promise<T>;
   /** Forgets everything (tests). */
   clear(): void;
 };
@@ -20,7 +23,7 @@ export function sharedCache(name: string, maxEntries: number): SharedCache {
   const map = (store[key] ??= new Map<string, Entry>());
 
   return {
-    get<T>(entryKey: string, ttlMs: number, load: () => Promise<T>, now = Date.now()): Promise<T> {
+    get<T>(entryKey: string, ttlMs: number | ((value: T) => number), load: () => Promise<T>, now = Date.now()): Promise<T> {
       const hit = map.get(entryKey);
       if (hit && (hit.doneAt === undefined || now - hit.doneAt < hit.ttlMs)) {
         // Least recently used order: a read moves the entry to the end.
@@ -29,12 +32,14 @@ export function sharedCache(name: string, maxEntries: number): SharedCache {
         return hit.value as Promise<T>;
       }
       const value = load();
-      const entry: Entry = { value, ttlMs };
+      // While it loads, `doneAt` is unset, so the entry is shared whatever its final lifetime.
+      const entry: Entry = { value, ttlMs: typeof ttlMs === "number" ? ttlMs : 0 };
       map.delete(entryKey);
       map.set(entryKey, entry);
       while (map.size > maxEntries) map.delete(map.keys().next().value as string);
       value.then(
-        () => {
+        (loaded) => {
+          if (typeof ttlMs === "function") entry.ttlMs = ttlMs(loaded);
           entry.doneAt = Date.now();
         },
         () => {

@@ -138,19 +138,25 @@ export const getFirmDetail = cache(async (firmId: string): Promise<FirmDetail> =
   return { firm, team: team.map(toSummary), listings };
 });
 
-async function detailOf(realtor: Realtor, directory: Directory): Promise<RealtorDetail> {
-  const firm = directory.firms.find((f) => f.id === realtor.firmId) ?? null;
-  // "Other agents": the realtor's own firm only, up to 8 (each card fetches its own counts).
+const firmOf = (realtor: Realtor, directory: Directory) => directory.firms.find((f) => f.id === realtor.firmId) ?? null;
+
+/** "Other agents": the realtor's own firm only, up to 8 (each card fetches its own counts). */
+async function colleaguesOf(realtor: Realtor, directory: Directory, firm: Firm | null): Promise<AgentSummary[]> {
   const colleagues = directory.people.filter((r) => r.firmId === realtor.firmId && r.id !== realtor.id).slice(0, 8);
   // The mapper stands the firm's logo (or the listing placeholder) in for a missing photo; a
   // colleague's card shows its own "no photo" picture instead, so send no photo for them.
   const ownPhoto = (r: Realtor): Realtor => (r.photo === firm?.logo || r.photo === PLACEHOLDER_IMAGE ? { ...r, photo: "" } : r);
+  return (await withCounts(colleagues.map(ownPhoto))).map(toSummary);
+}
+
+async function detailOf(realtor: Realtor, directory: Directory): Promise<RealtorDetail> {
+  const firm = firmOf(realtor, directory);
   const [[counted], others, listings] = await Promise.all([
     withCounts([realtor]),
-    withCounts(colleagues.map(ownPhoto)),
+    colleaguesOf(realtor, directory, firm),
     listingsBy({ broker_id: realtor.id }),
   ]);
-  return { realtor: counted, listings, firm, others: others.map(toSummary) };
+  return { realtor: counted, listings, firm, others };
 }
 
 export const getRealtorDetail = cache(async (id: string): Promise<RealtorDetail> => {
@@ -158,6 +164,17 @@ export const getRealtorDetail = cache(async (id: string): Promise<RealtorDetail>
   const realtor = directory.people.find((r) => r.id === id);
   if (!realtor) throw notFound("realtor");
   return detailOf(realtor, directory);
+});
+
+/**
+ * Only the "Other agents" of a realtor: the same colleagues as getRealtorDetail's `others`, from the
+ * cached directory, without the two listing searches the full detail makes (performance audit PERF-33).
+ */
+export const getRealtorColleagues = cache(async (id: string): Promise<AgentSummary[]> => {
+  const directory = await realtorDirectory();
+  const realtor = directory.people.find((r) => r.id === id);
+  if (!realtor) throw notFound("realtor");
+  return colleaguesOf(realtor, directory, firmOf(realtor, directory));
 });
 
 export const getFirmAgentDetail = cache(async (firmId: string, agentId: string): Promise<RealtorDetail> => {

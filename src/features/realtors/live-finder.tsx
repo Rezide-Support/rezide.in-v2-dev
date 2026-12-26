@@ -14,7 +14,7 @@ import { directoryFilters, parseDirectoryCriteria, serializeDirectoryCriteria } 
 import { flattenPeople } from "./directory-model";
 import { directoryOptions, matchesDirectoryPerson, type DirectoryGender } from "./directory-filtering";
 import { DirectoryCard } from "./directory-cards";
-import { DirectoryLeadForm } from "./directory-forms";
+import { LazyDirectoryLeadForm, preloadDirectoryLeadForm } from "./lazy-directory-lead-form";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Icon } from "@/components/brand/icon";
 
@@ -27,8 +27,8 @@ export function LiveRealtorFinder() {
   const { criteria, update } = useUrlCriteria(parseDirectoryCriteria, serializeDirectoryCriteria);
   const filters = directoryFilters(criteria), byName = criteria.by === "name";
   const firms = useQuery({ ...directoryQueries.firms(filters, criteria.page), enabled: !byName });
-  // Specialization is person-specific here; the backend's specialization filter selects firms.
-  const people = useQuery({ ...directoryQueries.people({ ...filters, specializations: undefined }), enabled: byName });
+  // The backend searches firm names and firm specializations. By Name applies both filters to people.
+  const people = useQuery({ ...directoryQueries.people({ ...filters, broker: [], specializations: undefined }), enabled: byName });
   // One small request: the server builds the options from every firm in the city (PERF-06).
   const optionsQuery = useQuery(directoryQueries.options(criteria.city ?? ""));
   const allPeople = people.data ? flattenPeople(people.data).filter(({ person }) => matchesDirectoryPerson(person, criteria)) : undefined;
@@ -79,8 +79,8 @@ export function LiveRealtorFinder() {
     <section className="px-5 pt-3.5 pb-10 sm:px-8 sm:pt-6 sm:pb-12 lg:px-12 xl:px-20"><div className="mx-auto max-w-[1280px]" aria-busy={query.isFetching}>
       {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : !items ? <div className="grid gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8">{[0, 1, 2, 3].map(i => <div key={i} className="h-[246px] animate-pulse rounded-[18px] bg-rez-cloud" />)}</div> : !items.length ? <EmptyState icon="user" title={`No ${byName ? "realtors" : "firms"} match your search.`} action={anyFilter ? <Button onClick={clear}>Clear filters</Button> : undefined}>Try a different name or location.</EmptyState> : <><ul className="grid grid-cols-1 gap-3.5 sm:gap-6 xl:grid-cols-2 xl:gap-8 xl:max-[1599.98px]:gap-6">{items.map(({ firm, person }) => <li key={`${firm.id}:${person?.id || "firm"}`}><DirectoryCard firm={firm} person={person} /></li>)}</ul><Pagination page={page} pageCount={pageCount} onChange={page => update({ page }, { scroll: true })} /></>}
     </div></section>
-    <div className="px-4 pb-12 text-center md:pb-20"><Button variant="link" className="max-w-full text-sm whitespace-normal" onClick={() => setInvitationOpen(true)}>Can’t find your realtor? Request an invitation</Button></div>
-    <Dialog open={invitationOpen} onOpenChange={setInvitationOpen}><DialogContent className="sm:max-w-[583px]"><DialogHeader><DialogTitle>Request a realtor invitation</DialogTitle><DialogDescription>Tell us who you’d like to see on Rezide.</DialogDescription></DialogHeader><DirectoryLeadForm invitation embedded /></DialogContent></Dialog>
+    <div className="px-4 pb-12 text-center md:pb-20"><Button variant="link" className="max-w-full text-sm whitespace-normal" onClick={() => setInvitationOpen(true)} onPointerEnter={preloadDirectoryLeadForm} onFocus={preloadDirectoryLeadForm} onPointerDown={preloadDirectoryLeadForm}>Can’t find your realtor? Request an invitation</Button></div>
+    <Dialog open={invitationOpen} onOpenChange={setInvitationOpen}><DialogContent className="sm:max-w-[583px]"><DialogHeader><DialogTitle>Request a realtor invitation</DialogTitle><DialogDescription>Tell us who you’d like to see on Rezide.</DialogDescription></DialogHeader><LazyDirectoryLeadForm invitation embedded /></DialogContent></Dialog>
     <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}><SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-[32px] p-5 pb-8"><div aria-hidden className="mx-auto h-1 w-12 rounded-sm bg-rez-smoke" /><SheetHeader className="p-0"><SheetTitle className="text-lg">Filter realtors</SheetTitle><SheetDescription>Choose your filters. Gender is temporarily based on salutation.</SheetDescription></SheetHeader><div className="flex flex-col gap-3">{filterControls}</div><Button onClick={() => setFiltersOpen(false)}>Show results</Button></SheetContent></Sheet>
   </>;
 }

@@ -6,6 +6,7 @@ import { ErrorState, EmptyState } from "@/components/common/feedback";
 import { DirectoryRequestError, directoryQueries } from "@/services/realtor-directory";
 import { DirectoryCard, DirectoryPhoto } from "./directory-cards";
 import { FirmListings } from "./firm-listings";
+import { Rail } from "@/features/properties/detail/rail";
 import Image from "next/image";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { FirmAddress } from "./directory-model";
@@ -37,7 +38,7 @@ function FirmAreas({ firmId, kind, title, names }: { firmId: string; kind: FirmA
 
 /** rezide.in's address popup: one card per office ("Registered Address", lines, "City - Pincode"). */
 function FirmAddressDialog({ firmName, addresses }: { firmName: string; addresses: FirmAddress[] }) {
-  if (!addresses.length) return <span>N/A</span>;
+  if (!addresses.length) return <span>NA</span>;
   return (
     <Dialog>
       <DialogTrigger className="font-semibold text-[#0066ff] underline-offset-4 hover:underline">
@@ -80,7 +81,7 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
   if (!firm) return <div className="mx-auto my-12 w-full max-w-[1344px] px-4 md:px-8"><div aria-busy="true" className="h-80 animate-pulse rounded-xl bg-rez-cloud" /></div>;
   const socialLinks = firm.socials.length ? (
-    <nav aria-label="Firm social links" className="flex justify-center gap-3">
+    <nav aria-label="Firm social links" className="flex justify-around gap-3">
       {firm.socials.map(social => {
         const icon = SOCIAL_ICONS[social.label.toLowerCase()];
         return <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-[#18181b] text-white shadow-sm">{icon ? <Image src={`/images/social-${icon}.svg`} width={18} height={18} alt="" /> : social.label}</a>;
@@ -107,13 +108,13 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
             <dd>
               {firm.specializations.length ? (
                 <ProfilePills names={firm.specializations} />
-              ) : "N/A"}
+              ) : "NA"}
             </dd>
           </div>
           <FirmAreas firmId={firm.id} kind="sub-region" title="Sub Regions" names={firm.subRegions} />
           <FirmAreas firmId={firm.id} kind="locality" title="Localities" names={firm.localities} />
           <FirmAreas firmId={firm.id} kind="project" title="Projects" names={firm.projects} />
-          <div className="flex flex-col gap-4 sm:hidden">{firm.addresses.length ? firm.addresses.map((address,i)=><div key={i}><dt className="flex items-center gap-1"><MapPin className="size-3 text-rez-graphite" aria-hidden/>Registered Address</dt><dd className="pl-5 leading-relaxed [overflow-wrap:anywhere]">{address}</dd></div>):<div><dt>Address</dt><dd>N/A</dd></div>}</div>
+          <div className="flex flex-col gap-4 sm:hidden">{firm.addresses.length ? firm.addresses.map((address,i)=><div key={i}><dt className="flex items-center gap-1"><MapPin className="size-3 text-rez-graphite" aria-hidden/>Registered Address</dt><dd className="pl-5 leading-relaxed [overflow-wrap:anywhere]">{address}</dd></div>):<div><dt>Address</dt><dd>NA</dd></div>}</div>
         </dl>
       </div>
       <aside aria-label="Firm logo and contact" className="flex flex-col gap-5 self-start">
@@ -124,6 +125,13 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
       </aside>
     </div>
     <FirmListings firmId={firm.id}/>
-    <section className="mt-12"><h2 className="mb-4 text-xl font-semibold">Team</h2>{firm.people.length ? <div className="grid gap-4 xl:grid-cols-2">{firm.people.map(person=><DirectoryCard key={person.id} firm={firm} person={person} eagerFirmLogo/>)}</div>:<p>No team profiles provided.</p>}</section>
+    <section className="mt-12 min-w-0">
+      <h2 className="mb-4 text-center text-2xl font-semibold">TEAM MEMBERS</h2>
+      {firm.people.length ? (
+        <Rail label="Team members" showMobileArrows itemClassName="xl:w-[calc((100%-1rem)/2)]">
+          {firm.people.map(person => <DirectoryCard key={person.id} firm={firm} person={person} eagerFirmLogo />)}
+        </Rail>
+      ) : <p>No team profiles provided.</p>}
+    </section>
   </div>;
 }

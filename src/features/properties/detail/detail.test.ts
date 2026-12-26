@@ -26,10 +26,10 @@ describe("detail formatting", () => {
     expect(roomArea({ length: 10.5, width: 4.5 })).toBe(47.25);
   });
 
-  it("formats price and area ranges, with N/A for missing data", () => {
+  it("formats price and area ranges, with NA for missing data", () => {
     expect(formatPriceRange(6.1e7, 1.4e8)).toBe("₹ 6.1 Cr – 14 Cr");
     expect(formatPriceRange(1.32e5, 3.03e5, { monthly: true })).toBe("₹ 1.32 L – 3.03 L / mo");
-    expect(formatPriceRange(undefined, 5)).toBe("N/A");
+    expect(formatPriceRange(undefined, 5)).toBe("NA");
     expect(formatAreaRange(728, 794)).toBe("728 – 794 sq ft");
   });
 });

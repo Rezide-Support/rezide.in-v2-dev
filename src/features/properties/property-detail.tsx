@@ -167,7 +167,7 @@ export function PropertyDetailView({ id }: { id: string }) {
                 <UnderlinedField label="Available from" value={p.availableFrom ? formatDate(p.availableFrom) : "Immediately"} />
                 <UnderlinedField label="Visit days" value={p.visit?.days ?? "On request"} />
                 <UnderlinedField label="Visit timings" value={p.visit?.timings ?? "On request"} />
-                <UnderlinedField label="Showing status" value={p.visit?.showingStatus ?? "N/A"} />
+                <UnderlinedField label="Showing status" value={p.visit?.showingStatus ?? "NA"} />
               </dl>
               <div className="hidden grid-cols-2 gap-3 lg:grid">
                 {p.availability?.trim().toLowerCase() !== "rented" && <Button variant="outline" disabled={offerAction.pending} onClick={offerAction.submit} className="h-8 w-full rounded-md border-rez-smoke bg-white px-2 text-[11px] shadow-sm">{offerAction.pending ? "Submitting..." : "Make an offer"}</Button>}

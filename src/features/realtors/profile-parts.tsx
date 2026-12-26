@@ -272,7 +272,7 @@ export function AgentCarousel({ id, heading, agents, note, live = false }: { id:
   if (agents.length === 0) return null;
   // On the cards' left and right, centred on them: beside the cards from tablets, over their edges on phones.
   const arrow =
-    "absolute top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-rez-smoke bg-white shadow-sm transition-colors hover:border-black disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-rez-smoke";
+    "absolute top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-rez-smoke bg-white shadow-sm transition-colors hover:border-black disabled:hidden";
 
   return (
     <section aria-labelledby={id} aria-roledescription="carousel" className="flex flex-col gap-6">
@@ -291,7 +291,7 @@ export function AgentCarousel({ id, heading, agents, note, live = false }: { id:
           onScroll={measure}
           tabIndex={0}
           aria-label={`${heading}, scroll sideways for more`}
-          className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-2 scrollbar-none focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rez-mocaccino motion-reduce:scroll-auto"
+          className="-mx-1 flex snap-x snap-mandatory justify-center-safe gap-4 overflow-x-auto scroll-smooth px-1 pb-2 scrollbar-none focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rez-mocaccino motion-reduce:scroll-auto"
         >
           {agents.map((a, i) => (
             <li
