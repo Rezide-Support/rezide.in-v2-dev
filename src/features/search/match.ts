@@ -9,7 +9,6 @@ import type {
   Realtor,
   RealtorSearchCriteria,
 } from "@/types/models";
-import type { PropertyArrayFilter } from "./criteria";
 import { queryTerms } from "./query-terms";
 import {
   RENT_AVAILABILITY_OPTIONS,
@@ -95,18 +94,19 @@ function inLocalities(p: Property, options: string[]): boolean {
   });
 }
 
+/** A chosen unit type as listings name it (the sale filter's labels differ for three). */
+const unitTypeAlias = (value: string) =>
+  value === "Independent Houses" ? "Independent House" :
+    value === "Pent House" ? "Penthouse" :
+      value === "Row/Town House" ? "Row House" : value;
+
 export function matchesProperty(p: Property, c: PropertySearchCriteria): boolean {
   if (norm(p.city) !== norm(c.city)) return false;
   if (p.intent !== c.intent) return false;
   if (p.category !== c.category) return false;
   if (!matchesAnyTerm(c.q, [p.title, p.locality, p.projectName, p.unitType, p.city])) return false;
   if (!inLocalities(p, c.localities)) return false;
-  const unitTypes = c.unitTypes.map((value) =>
-    value === "Independent Houses" ? "Independent House" :
-      value === "Pent House" ? "Penthouse" :
-        value === "Row/Town House" ? "Row House" : value,
-  );
-  if (!inList(p.unitType, unitTypes)) return false;
+  if (!inList(p.unitType, c.unitTypes.map(unitTypeAlias))) return false;
   if (!matchesBhk(p, c.bhk, c.intent)) return false;
   const furnishingOptions = c.furnishing.map((value) => SALE_FURNISHING_ID_TO_LABEL[value] ?? value);
   if (!inList(p.furnishingLabel ?? p.furnishing, furnishingOptions)) return false;
@@ -310,63 +310,31 @@ export function matchesRealtor(r: Realtor, c: RealtorSearchCriteria): boolean {
 export const searchRealtors = (all: Realtor[], c: RealtorSearchCriteria) =>
   all.filter((r) => matchesRealtor(r, c));
 
-/* ---------------- Facets and groups (reference for GET /properties/facets and /properties/groups) ---------------- */
-
-/** Property filter groups that take several values (see PropertyArrayFilter in criteria.ts). */
-type ArrayFilter = PropertyArrayFilter;
-
-export type PropertyFacets = {
-  /** Listings matching the criteria as given. */
-  total: number;
-  /**
-   * Per filter group, per option value: how many listings would match if that
-   * value were the group's only choice, with every other group unchanged
-   * ("disjunctive" facets). Values with no listings may be omitted (read as 0).
-   */
-  facets: Record<ArrayFilter, Record<string, number>>;
-  /** Option counts that could not be obtained from the listings service. */
-  unavailable?: Partial<Record<ArrayFilter, Record<string, true>>>;
-};
+/* ---------------- Unit-type counts and groups (reference for GET /properties/groups) ---------------- */
 
 /**
- * Faceted counts for the filter drawer. `options` lists the values to count
- * per group; values present in the data are always included.
+ * How many listings match `c` for each unit type, as if that type were the only one chosen (the
+ * home rail's "Type" tab). One pass over the listings (performance audit PERF-01: the old filter
+ * counts filtered every listing again for each value of 16 groups). `options` are counted even if
+ * no listing has them; values with no listings are left out (read as 0).
  */
-export function propertyFacets(
-  all: Property[],
-  c: PropertySearchCriteria,
-  options: Partial<Record<ArrayFilter, string[]>> = {},
-): PropertyFacets {
-  const pool = all.filter((p) => norm(p.city) === norm(c.city) && p.intent === c.intent && p.category === c.category);
-  const present: Record<ArrayFilter, (p: Property) => string[]> = {
-    localities: (p) => [p.locality],
-    unitTypes: (p) => [p.unitType],
-    bhk: () => [],
-    furnishing: (p) => (p.furnishingLabel ? [p.furnishingLabel] : p.furnishing ? [p.furnishing] : []),
-    bathrooms: () => [],
-    parking: () => [],
-    media: (p) => p.media,
-    facing: (p) => (p.facing ? [p.facing] : []),
-    projects: (p) => (p.projectId ? [p.projectId] : []),
-    availability: (p) => (p.availabilityId ? [p.availabilityId] : []),
-    buildingTypes: (p) => (p.buildingType ? [p.buildingType] : []),
-    balconies: (p) => (p.balconies !== undefined ? [String(p.balconies)] : []),
-    buildingAges: (p) => (p.buildingAgeLabel ? [p.buildingAgeLabel] : []),
-    preferredApartment: () => [],
-    floorRanges: () => [],
-    timeOnRezide: () => [],
-  };
-  const facets = {} as PropertyFacets["facets"];
-  for (const key of Object.keys(present) as ArrayFilter[]) {
-    const values = new Set([...(options[key] ?? []), ...pool.flatMap(present[key])]);
-    const counts: Record<string, number> = {};
-    for (const value of values) {
-      const n = pool.filter((p) => matchesProperty(p, { ...c, [key]: [value] })).length;
-      if (n > 0) counts[value] = n;
-    }
-    facets[key] = counts;
+export function unitTypeCounts(all: Property[], c: PropertySearchCriteria, options: readonly string[] = []): Record<string, number> {
+  const anyType = { ...c, unitTypes: [] };
+  const values = new Set(options);
+  const byType = new Map<string, number>();
+  for (const p of all) {
+    if (norm(p.city) !== norm(c.city) || p.intent !== c.intent || p.category !== c.category) continue;
+    values.add(p.unitType);
+    if (!p.unitType || !matchesProperty(p, anyType)) continue;
+    const key = norm(p.unitType);
+    byType.set(key, (byType.get(key) ?? 0) + 1);
   }
-  return { total: pool.filter((p) => matchesProperty(p, c)).length, facets };
+  const counts: Record<string, number> = {};
+  for (const value of values) {
+    const n = value ? (byType.get(norm(unitTypeAlias(value))) ?? 0) : 0;
+    if (n > 0) counts[value] = n;
+  }
+  return counts;
 }
 
 export type PropertyGroupBy = "locality" | "project";

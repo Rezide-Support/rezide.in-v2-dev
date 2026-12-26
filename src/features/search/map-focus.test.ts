@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MapItem } from "@/services/map-search";
+import type { Property } from "@/types/models";
 import { clusterArea, clusterMembers, distanceMetres, mapItemId } from "./map-focus";
 import { escapeHtml, popupHtml, toMapPoints } from "./map-popup";
 
@@ -83,8 +84,22 @@ describe("popups", () => {
     const c: MapItem = { type: "listing", listingId: "C", title: "Third", lat: 20, lng: 72 };
     const points = toMapPoints([a, b, c], CONTEXT, false);
     expect(points).toHaveLength(2);
-    expect(points[0].popupHtml).toContain("First");
-    expect(points[0].popupHtml).toContain("Second");
+    expect(points[0].popup?.()).toContain("First");
+    expect(points[0].popup?.()).toContain("Second");
+  });
+
+  it("builds a pin's popup only when it opens, from the side list as it is then (performance audit PERF-09)", () => {
+    const id = "65b0c0ffee00000000000001";
+    const item: MapItem = { type: "listing", listingId: id, title: "Pin title", lat: 19, lng: 72 };
+    const properties = [{ id: "65b0c0ffee00000000000002" }] as unknown as Property[];
+    const find = vi.spyOn(properties, "find");
+    const [point] = toMapPoints([item], { ...CONTEXT, properties }, false);
+    expect(point.popupHtml).toBeUndefined();
+    expect(find).not.toHaveBeenCalled();
+    const html = point.popup?.() ?? "";
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(html).toContain("Pin title");
+    expect(html).toMatch(new RegExp(`href="/properties/${id}"[^>]*>View property`));
   });
 
   it("says a cluster can't split at the deepest zoom", () => {

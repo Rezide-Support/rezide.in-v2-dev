@@ -47,7 +47,6 @@ import { pluralize } from "@/lib/format";
 import type { PropertySearchCriteria } from "@/types/models";
 import { areaBandsFor, type PropertyArrayFilter } from "./criteria";
 import { SPATIAL_FILTER_OPTIONS } from "@/services/map-search";
-import type { PropertyFacets } from "./match";
 
 type Group = {
   key: PropertyArrayFilter;
@@ -61,23 +60,6 @@ type DropdownOption = { value: number; label: string };
 
 function FilterDropdown({ ariaLabel, placeholder, value, options, onChange }: { ariaLabel: string; placeholder: string; value?: number; options: DropdownOption[]; onChange: (value: number | undefined) => void }) {
   return <FilterOptionsDropdown label={ariaLabel} single selected={[value === undefined ? "" : String(value)]} options={[{ value: "", label: placeholder }, ...options.map(option => ({ value: String(option.value), label: option.label }))]} onToggle={next => onChange(next === "" ? undefined : Number(next))} />;
-}
-
-/** Most locality options the drawer lists; the busiest come first. */
-const MAX_LOCALITIES = 40;
-
-/**
- * The drawer's locality options: the localities that have listings (most listings
- * first). Chosen ones keep their place; a chosen one outside the list goes at the end.
- * Until the counts arrive, only the chosen ones.
- */
-export function localityOptions(c: PropertySearchCriteria, facets?: PropertyFacets["facets"]): string[] {
-  if (!facets) return c.localities;
-  const ranked = Object.entries(facets.localities ?? {})
-    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-    .map(([name]) => name)
-    .slice(0, MAX_LOCALITIES);
-  return [...new Set([...ranked, ...c.localities])];
 }
 
 /**
@@ -152,7 +134,7 @@ function homeFilterGroups(intent: "buy" | "rent", localities: string[]): Group[]
   ];
 }
 
-/** `localities` replaces the built-in list (see localityOptions). */
+/** `localities` replaces the built-in list. */
 export function filterGroups(c: PropertySearchCriteria, localities: string[] = localitiesFor(c.city)): Group[] {
   if (c.category === "homes") return homeFilterGroups(c.intent, localities);
   const groups: Group[] = [

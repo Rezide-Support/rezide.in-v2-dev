@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Rail } from "./rail";
@@ -59,5 +60,37 @@ describe("Rail arrows", () => {
     go("Next");
     expect(screen.getByRole("button", { name: "Previous: Similar projects" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Next: Similar projects" })).toBeDisabled();
+  });
+
+  it("doesn't re-render on scroll events that leave the arrows unchanged (PERF-49)", () => {
+    let commits = 0;
+    render(
+      <Profiler id="rail" onRender={() => { commits++; }}>
+        <Rail label="Listings">{Array.from({ length: 200 }, (_, i) => <p key={i}>Card {i}</p>)}</Rail>
+      </Profiler>,
+    );
+    const track = screen.getByRole("list", { name: "Listings" });
+    let scrolled = 0;
+    Object.defineProperty(track, "scrollLeft", { get: () => scrolled, set: (v: number) => { scrolled = v; } });
+    Object.defineProperty(track, "clientWidth", { value: VIEW });
+    Object.defineProperty(track, "scrollWidth", { value: 200 * VIEW });
+    scrolled = 500;
+    fireEvent.scroll(track); // leaves the start: Previous shows
+    expect(screen.getByRole("button", { name: "Previous: Listings" })).toBeEnabled();
+    const before = commits;
+    // A swipe through the middle: dozens of scroll events, the arrows the same throughout.
+    for (let left = 600; left < 15000; left += 300) {
+      scrolled = left;
+      fireEvent.scroll(track);
+    }
+    // 49 scroll events: none re-renders the rail (React may check once that nothing changed; it
+    // re-rendered on every one before).
+    expect(commits - before).toBeLessThanOrEqual(1);
+    const middle = commits;
+    // Reaching the end changes Next, so the rail updates.
+    scrolled = 199 * VIEW;
+    fireEvent.scroll(track);
+    expect(screen.getByRole("button", { name: "Next: Listings" })).toBeDisabled();
+    expect(commits).toBeGreaterThan(middle);
   });
 });

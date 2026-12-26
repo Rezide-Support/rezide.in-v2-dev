@@ -5,37 +5,12 @@ import { uniqueGalleryPhotos } from "@/lib/listing-media";
 import { cache } from "react";
 import { sharedCache } from "@/lib/shared-cache";
 import { ApiError, api } from "@/lib/api/client";
-import { serializePropertyCriteria, type PropertyArrayFilter } from "@/features/search/criteria";
-import { groupProperties, paginate, sortProperties, propertyFacets, searchProperties, type MapArea } from "@/features/search/match";
-import {
-  BATHROOM_OPTIONS,
-  BHK_OPTIONS,
-  FACING_OPTIONS,
-  FURNISHING_OPTIONS,
-  MEDIA_OPTIONS,
-  PARKING_OPTIONS,
-  UNIT_TYPES,
-} from "@/lib/constants";
-import {
-  SALE_AGE_OPTIONS,
-  SALE_AVAILABILITY_OPTIONS,
-  SALE_BHK_OPTIONS,
-  SALE_BALCONY_OPTIONS,
-  SALE_BATHROOM_OPTIONS,
-  SALE_BUILDING_TYPES,
-  SALE_EXIT_DIRECTIONS,
-  SALE_FLOOR_OPTIONS,
-  SALE_FURNISHING_OPTIONS,
-  SALE_PARKING_OPTIONS,
-  SALE_PREFERRED_APARTMENT_OPTIONS,
-  SALE_PROPERTY_TYPES,
-  SALE_TIME_OPTIONS,
-  RENT_AVAILABILITY_OPTIONS,
-  RENT_BHK_OPTIONS,
-  RENT_TIME_OPTIONS,
-} from "@/features/search/sale-filter-options";
+import { serializePropertyCriteria } from "@/features/search/criteria";
+import { groupProperties, paginate, sortProperties, searchProperties, unitTypeCounts, type MapArea } from "@/features/search/match";
+import { UNIT_TYPES } from "@/lib/constants";
+import { SALE_PROPERTY_TYPES } from "@/features/search/sale-filter-options";
 import type { Paginated, Property, PropertySearchCriteria, PropertyCategory } from "@/types/models";
-import type { PropertyDetail, PropertyFacets, PropertyGroupBy, PropertyGroups } from "./catalog";
+import type { PropertyDetail, PropertyGroupBy, PropertyGroups } from "./catalog";
 import { listingIndex } from "./listing-index";
 import { queryTerms } from "@/features/search/query-terms";
 import { findListingProject, getProjectsByIds, LISTING_EXTRAS_TTL_MS, listingExtras } from "./projects";
@@ -349,39 +324,14 @@ export async function searchListingsInArea(criteria: PropertySearchCriteria, are
 }
 
 /**
- * Server only: disjunctive filter counts, from the cached city listing index.
+ * Server only: how many listings there are of each unit type for these filters (the home rail's
+ * "Type" tab), from the cached city listing index. Counts only the unit types, in one pass
+ * (performance audit PERF-01: it used to count all 16 filter groups, one full scan per option value).
  */
-export async function listingFacets(criteria: PropertySearchCriteria): Promise<PropertyFacets> {
-  const saleHomes = criteria.intent === "buy" && criteria.category === "homes";
-  const rentHomes = criteria.intent === "rent" && criteria.category === "homes";
-  const homeDirectory = saleHomes || rentHomes;
-  const options: Partial<Record<PropertyArrayFilter, string[]>> = {
-    unitTypes: homeDirectory ? SALE_PROPERTY_TYPES.map(({ value }) => value) : UNIT_TYPES[criteria.category],
-    bhk: rentHomes ? RENT_BHK_OPTIONS : saleHomes ? SALE_BHK_OPTIONS : BHK_OPTIONS,
-    furnishing: homeDirectory ? SALE_FURNISHING_OPTIONS.map(({ value }) => value) : FURNISHING_OPTIONS,
-    bathrooms: homeDirectory ? SALE_BATHROOM_OPTIONS : BATHROOM_OPTIONS,
-    parking: homeDirectory ? SALE_PARKING_OPTIONS : PARKING_OPTIONS,
-    media: MEDIA_OPTIONS,
-    facing: homeDirectory ? SALE_EXIT_DIRECTIONS.map(({ value }) => value) : FACING_OPTIONS,
-    availability: saleHomes
-      ? SALE_AVAILABILITY_OPTIONS.map(({ value }) => value)
-      : rentHomes ? RENT_AVAILABILITY_OPTIONS.map(({ value }) => value) : [],
-    buildingTypes: homeDirectory ? SALE_BUILDING_TYPES : [],
-    balconies: homeDirectory ? SALE_BALCONY_OPTIONS : [],
-    buildingAges: homeDirectory ? SALE_AGE_OPTIONS.map(({ value }) => value) : [],
-    preferredApartment: homeDirectory ? SALE_PREFERRED_APARTMENT_OPTIONS : [],
-    floorRanges: homeDirectory ? SALE_FLOOR_OPTIONS.map(({ value }) => value) : [],
-    timeOnRezide: saleHomes
-      ? SALE_TIME_OPTIONS
-      : rentHomes ? RENT_TIME_OPTIONS.map(({ value }) => value) : [],
-  };
-  // Counted from the cached city listing index for every category. Homes used to add one backend
-  // count request per filter option (~134 per call, API inspection P-46 / FO-P-01): no page reads
-  // these homes counts, but the public route let any client or crawler trigger that fan-out.
-  const listings = await indexFor(criteria);
-  // The count scans every listing once per option value, synchronously: reuse it while the
-  // listings it was counted from are still the ones in the index (performance audit PERF-01).
-  return fromSnapshot("facets", listings, JSON.stringify(criteria), MAX_RESULTS_PER_INDEX, () => propertyFacets(listings, criteria, options));
+export async function listingUnitTypeCounts(criteria: PropertySearchCriteria): Promise<Record<string, number>> {
+  const homeDirectory = criteria.category === "homes" && (criteria.intent === "buy" || criteria.intent === "rent");
+  const options = homeDirectory ? SALE_PROPERTY_TYPES.map(({ value }) => value) : UNIT_TYPES[criteria.category];
+  return unitTypeCounts(await indexFor(criteria), criteria, options);
 }
 
 /** Server only: matching listings summarised per locality or per project (the Location / Projects views). */
@@ -395,13 +345,6 @@ export async function listingGroups(criteria: PropertySearchCriteria, groupBy: P
 /** Listing query string without paging, sorting or view (they don't change counts or groups). */
 const filterParams = (criteria: PropertySearchCriteria) =>
   toParams(serializePropertyCriteria({ ...criteria, view: "list", sort: "latest", page: 1, perPage: 9 }));
-
-/** Filter-drawer counts: computed on the server; the browser asks /api/properties/facets. */
-export async function fetchPropertyFacets(criteria: PropertySearchCriteria): Promise<PropertyFacets> {
-  if (isServer) return listingFacets(criteria);
-  const { data } = await api.get<PropertyFacets>("/api/properties/facets", { baseURL: "", params: filterParams(criteria) });
-  return data;
-}
 
 /** Result count for the sale filter drawer, using the backend's dedicated count endpoint. */
 export async function fetchPropertyCount(criteria: PropertySearchCriteria): Promise<number> {

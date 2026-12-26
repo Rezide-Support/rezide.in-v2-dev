@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { MARK, WORDMARK } from "./icon-data";
+import { MARK, WORDMARK } from "./logo-data";
 
 type LogoProps = {
   variant?: "wordmark" | "mark";

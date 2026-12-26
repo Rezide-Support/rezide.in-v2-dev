@@ -82,4 +82,26 @@ describe("lead and search limits (incident review FE-11)", () => {
     // Each allowance is separate: the visitor's suggestion searches still work.
     expect(() => guardSearch(search(visitor))).not.toThrow();
   });
+
+  it("limits the firm, agent, realtor search and listing count routes, each on its own (performance audit PERF-47)", async () => {
+    vi.stubEnv("LEAD_TRUST_PROXY", "true");
+    const visitor = { "x-forwarded-for": "203.0.113.3" };
+    const { GET: firm } = await import("@/app/api/firms/[id]/route");
+    const { GET: agent } = await import("@/app/api/firms/[id]/agents/[agent]/route");
+    const { GET: realtors } = await import("@/app/api/realtors/route");
+    const { POST: counts } = await import("@/app/api/listings/all/route");
+    for (const scope of ["firm", "firm-agent", "realtors", "listing-counts"]) times(120, () => guardSearch(search(visitor), Date.now(), scope));
+    // Checked before the directory or any listing is loaded, so no backend is needed here.
+    const blocked = await Promise.all([
+      firm(new Request("http://localhost/api/firms/f1", { headers: visitor }), { params: Promise.resolve({ id: "f1" }) }),
+      agent(new Request("http://localhost/api/firms/f1/agents/a1", { headers: visitor }), { params: Promise.resolve({ id: "f1", agent: "a1" }) }),
+      realtors(new Request("http://localhost/api/realtors?city=Mumbai", { headers: visitor })),
+      counts(new Request("http://localhost/api/listings/all?firm_id=f1", { method: "POST", headers: visitor })),
+    ]);
+    expect(blocked.map((r) => r.status)).toEqual([429, 429, 429, 429]);
+    // Each allowance is separate: another visitor, and this visitor's other limits, are untouched.
+    expect(() => guardSearch(search({ "x-forwarded-for": "203.0.113.4" }), Date.now(), "firm")).not.toThrow();
+    expect(() => guardSearch(search(visitor), Date.now(), "groups")).not.toThrow();
+    expect(() => guardSearch(search(visitor))).not.toThrow();
+  });
 });

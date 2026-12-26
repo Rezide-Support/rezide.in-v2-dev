@@ -3,7 +3,7 @@ import { PROJECTS } from "@/mocks/fixtures/projects";
 import { PROPERTIES } from "@/mocks/fixtures/properties";
 import { REALTORS } from "@/mocks/fixtures/realtors";
 import { defaultProjectCriteria, defaultPropertyCriteria } from "./criteria";
-import { matchesText, paginate, parseMapArea, propertyFacets, searchProjects, searchProperties, searchRealtors } from "./match";
+import { matchesText, paginate, parseMapArea, searchProjects, searchProperties, searchRealtors } from "./match";
 
 const search = (o: Parameters<typeof defaultPropertyCriteria>[0]) =>
   searchProperties(PROPERTIES, defaultPropertyCriteria({ perPage: 36, ...o }));
@@ -147,19 +147,19 @@ describe("property matching over the fixed inventory", () => {
     expect(searchProperties([listing], { ...criteria, buildingAges: ["> 20"] }).total).toBe(0);
   });
 
-  it("counts sale building-type options from the mapped building type", () => {
+  it("matches sale building-type options against the mapped building type", () => {
     const listing = {
       ...PROPERTIES[0],
       buildingType: "Gated Amenities",
     };
-    const criteria = defaultPropertyCriteria({
+    const criteria = (buildingTypes: string[]) => defaultPropertyCriteria({
       city: listing.city,
       intent: listing.intent,
       category: listing.category,
+      buildingTypes,
     });
-    const result = propertyFacets([listing], criteria, { buildingTypes: ["Gated Amenities", "Standalone"] });
-    expect(result.facets.buildingTypes["Gated Amenities"]).toBe(1);
-    expect(result.facets.buildingTypes.Standalone).toBeUndefined();
+    expect(searchProperties([listing], criteria(["Gated Amenities"])).total).toBe(1);
+    expect(searchProperties([listing], criteria(["Standalone"])).total).toBe(0);
   });
 
   it("sorts by price and area", () => {

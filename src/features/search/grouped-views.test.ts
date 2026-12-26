@@ -4,7 +4,7 @@ import { PROPERTIES } from "@/mocks/fixtures/properties";
 import { localitiesFor } from "@/lib/constants";
 import { defaultPropertyCriteria, parsePropertyCriteria, serializePropertyCriteria } from "./criteria";
 import { groupByLocality, groupByProject } from "./grouped-views";
-import { groupProperties, matchesProperty, propertyFacets } from "./match";
+import { groupProperties, matchesProperty, unitTypeCounts } from "./match";
 
 const mumbaiHomes = PROPERTIES.filter((p) => matchesProperty(p, defaultPropertyCriteria()));
 const byLocality = groupProperties(PROPERTIES, defaultPropertyCriteria(), "locality");
@@ -28,15 +28,27 @@ describe("grouped result views", () => {
     expect(lodha.min).toBeLessThanOrEqual(lodha.max!);
   });
 
-  it("computes disjunctive facet counts", () => {
-    const c = defaultPropertyCriteria({ bhk: ["2 BHK"] });
-    const { total, facets } = propertyFacets(PROPERTIES, c, { bhk: ["1 BHK", "2 BHK", "3 BHK"] });
-    expect(total).toBe(PROPERTIES.filter((p) => matchesProperty(p, c)).length);
-    // A group's own selection is ignored when counting its options...
-    expect(facets.bhk["3 BHK"]).toBe(mumbaiHomes.filter((p) => p.bhk === 3).length);
-    // ...while other groups' selections still apply.
-    const locs = Object.values(facets.localities).reduce((a, b) => a + b, 0);
-    expect(locs).toBe(total);
+  it("counts each unit type as if it were the only one chosen, other filters kept (PERF-01)", () => {
+    const c = defaultPropertyCriteria({ bhk: ["2 BHK"], unitTypes: ["Apartment"] });
+    const counts = unitTypeCounts(PROPERTIES, c);
+    const types = new Set(mumbaiHomes.map((p) => p.unitType).filter(Boolean));
+    expect(Object.keys(counts).length).toBeGreaterThan(0);
+    for (const type of types) {
+      const n = PROPERTIES.filter((p) => matchesProperty(p, { ...c, unitTypes: [type] })).length;
+      expect(counts[type] ?? 0).toBe(n);
+    }
+    // Every counted listing is in exactly one unit type.
+    const all = Object.values(counts).reduce((a, b) => a + b, 0);
+    expect(all).toBe(PROPERTIES.filter((p) => !!p.unitType && matchesProperty(p, { ...c, unitTypes: [] })).length);
+  });
+
+  it("counts the sale filter's three renamed unit types under the names listings use", () => {
+    const home = mumbaiHomes[0];
+    const listings = [{ ...home, id: "h1", unitType: "Independent House" }, { ...home, id: "h2", unitType: "Penthouse" }, { ...home, id: "h3", unitType: "Row House" }];
+    const c = defaultPropertyCriteria({ city: home.city, intent: home.intent, category: home.category });
+    expect(unitTypeCounts(listings, c, ["Independent Houses", "Pent House", "Row/Town House", "Villa"])).toEqual({
+      "Independent Houses": 1, "Independent House": 1, "Pent House": 1, Penthouse: 1, "Row/Town House": 1, "Row House": 1,
+    });
   });
 
   it("round-trips the grouped views and project drill-down through the URL", () => {

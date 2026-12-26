@@ -1,6 +1,6 @@
 import { api } from "@/lib/api/client";
 import { serializeProjectCriteria } from "@/features/search/criteria";
-import type { PropertyFacets, PropertyGroupBy, PropertyGroupSummary } from "@/features/search/match";
+import type { PropertyGroupBy, PropertyGroupSummary } from "@/features/search/match";
 import type {
   Firm,
   Paginated,
@@ -18,7 +18,7 @@ const isServer = typeof window === "undefined";
 
 /* Read-only catalogue endpoints: properties, projects, realtors and firms. */
 
-export type { PropertyFacets, PropertyGroupBy, PropertyGroupSummary };
+export type { PropertyGroupBy, PropertyGroupSummary };
 export type PropertyGroups = { groupBy: PropertyGroupBy; groups: PropertyGroupSummary[] };
 export type PropertyConfigurationOption = {
   id: string;
@@ -89,8 +89,8 @@ export type RealtorDetail = {
 export type FirmDetail = { firm: Firm; team: AgentSummary[]; listings: Property[] };
 
 /*
- * Listing search, detail, filter counts and groups (fetchProperties, fetchProperty,
- * fetchPropertyFacets, fetchPropertyGroups) are live: see ./properties.ts.
+ * Listing search, detail and groups (fetchProperties, fetchProperty, fetchPropertyGroups)
+ * are live: see ./properties.ts.
  */
 
 export async function fetchPropertyStats({ city, intent, category }: PropertyStatsQuery) {

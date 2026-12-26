@@ -16,7 +16,18 @@ import { loginWithPassword, requestOtp, verifyOtp } from "@/services/auth";
 import { useSessionStore } from "@/stores/session";
 import type { Session } from "@/types/models";
 import type { CountryIso2 } from "react-international-phone";
-import { CountryCodeSelect, dialCodeOf } from "@/components/common/country-code-select";
+import dynamic from "next/dynamic";
+
+/*
+ * The country picker (react-international-phone and its list of every country) is in a chunk of its
+ * own: this popup is mounted on every page, and most visits never open it (performance audit PERF-35).
+ * Its code starts loading as the popup opens; the picker only shows once a mobile number is typed.
+ */
+const loadCountries = () => import("@/components/common/country-code-select");
+const preloadCountries = () => void loadCountries().catch(() => {});
+const CountryCodeSelect = dynamic(() => loadCountries().then((m) => m.CountryCodeSelect), {
+  loading: () => <span aria-hidden className="h-12 w-[99px] shrink-0 self-center border-r border-input" />,
+});
 
 /*
  * rezide.in's sign-in popup (?modal=signIn): "Sign In to your Rezide Account" with one field for
@@ -54,7 +65,8 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
 
   const value = identity.trim();
   // Indian numbers go as before; another country's number carries its own code ("+1 4155550123").
-  const phoneFor = (digits: string) => (country === "in" ? digits : `+${dialCodeOf(country)} ${digits}`);
+  // Another country can only have been chosen in the picker, so its module has loaded by then.
+  const phoneFor = async (digits: string) => (country === "in" ? digits : `+${(await loadCountries()).dialCodeOf(country)} ${digits}`);
   const isNumber = DIGITS.test(value);
   const isEmail = !isNumber && EMAIL.test(value);
   // As rezide.in: a number of five digits or more sends an OTP; an email needs a password of eight or more.
@@ -147,7 +159,7 @@ function SignInForm({ onSignedIn, signUpHref }: { onSignedIn: (s: Session) => vo
           e.preventDefault();
           setError("");
           if (canPassword) login.mutate();
-          else if (canOtp) sendOtp.mutate(phoneFor(value));
+          else if (canOtp) phoneFor(value).then((phone) => sendOtp.mutate(phone), () => setError("Couldn't send the OTP. Please try again."));
         }}
       >
         <div className="flex items-center rounded-md border border-[#8C8C8C] focus-within:border-black focus-within:ring-1 focus-within:ring-black">
@@ -227,7 +239,7 @@ export function SignInModal() {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-none" className={cn("gap-4 rounded-lg border border-[#D1D5DB] bg-white px-6 py-10 sm:min-h-[288px] sm:max-w-[576px] sm:px-12 sm:py-12 [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:size-6 [&>[data-slot=dialog-close]]:rounded-none [&>[data-slot=dialog-close]]:border-0 [&>[data-slot=dialog-close]]:bg-transparent [&>[data-slot=dialog-close]]:p-0 [&>[data-slot=dialog-close]]:text-[#555] [&>[data-slot=dialog-close]]:shadow-none")}>
+      <DialogContent onOpenAutoFocus={preloadCountries} overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-none" className={cn("gap-4 rounded-lg border border-[#D1D5DB] bg-white px-6 py-10 sm:min-h-[288px] sm:max-w-[576px] sm:px-12 sm:py-12 [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:size-6 [&>[data-slot=dialog-close]]:rounded-none [&>[data-slot=dialog-close]]:border-0 [&>[data-slot=dialog-close]]:bg-transparent [&>[data-slot=dialog-close]]:p-0 [&>[data-slot=dialog-close]]:text-[#555] [&>[data-slot=dialog-close]]:shadow-none")}>
         {/* Keyed so the form starts empty each time it opens. */}
         {open && <SignInForm key={String(open)} onSignedIn={onSignedIn} signUpHref={`/signup?next=${encodeURIComponent(pathname)}`} />}
       </DialogContent>

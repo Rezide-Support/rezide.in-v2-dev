@@ -96,6 +96,24 @@ export function configureAuth(hooks: AuthHooks) {
   };
 }
 
+/**
+ * A call's `timeout` counted from when it is made (performance audit PERF-43). Axios's own timer
+ * (through follow-redirects) starts only once the pool gives the call a connection, so with all
+ * MAX_SOCKETS connections busy a call could wait for one without any limit, and calls piled up
+ * when the backend slowed down. This one also covers that wait; a call that gets a connection at
+ * once ends at the same time as before. A caller's own signal still cancels it too.
+ */
+function withTotalTimeLimit(config: InternalAxiosRequestConfig) {
+  const timeout = Number(config.timeout);
+  if (!(timeout > 0)) return;
+  const limit = AbortSignal.timeout(timeout);
+  config.signal = config.signal ? AbortSignal.any([config.signal as AbortSignal, limit]) : limit;
+}
+
+/** A call stopped by its time limit (above), which Axios reports as cancelled. */
+const overTimeLimit = (error: AxiosError) =>
+  error.code === AxiosError.ERR_CANCELED && (error.config?.signal as AbortSignal | undefined)?.reason?.name === "TimeoutError";
+
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // Axios picks the adapter before interceptors run, so a request sent while the mock was still
   // loading would go to the real backend. Such a request still holds Axios's default adapter list
@@ -112,6 +130,7 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     if (agents) {
       config.httpAgent ??= agents.http;
       config.httpsAgent ??= agents.https;
+      withTotalTimeLimit(config);
     }
   }
   // Service credentials belong only on server-to-admin requests, never in the browser.
@@ -184,6 +203,11 @@ export function toApiError(error: AxiosError<Partial<ApiErrorBody> | string | un
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorBody>) => {
+    // Reported as Axios's own timeout, as before the total time limit (PERF-43).
+    if (overTimeLimit(error)) {
+      error.code = AxiosError.ECONNABORTED;
+      error.message = `timeout of ${error.config?.timeout}ms exceeded`;
+    }
     const apiError = toApiError(error);
     if (apiError.status === 401 && !isAuthEndpoint(error.config?.url, error.config?.method)) authHooks.onUnauthorized?.(apiError);
     return Promise.reject(apiError);

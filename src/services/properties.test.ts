@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultPropertyCriteria } from "@/features/search/criteria";
 import { api } from "@/lib/api/client";
 import { PLACEHOLDER_IMAGE, toListingFilters, toProperty, toPropertyPage, type BackendListing } from "@/services/property-mapper";
-import { keepOrder, localityOptions } from "@/features/search/filter-drawer";
+import { keepOrder } from "@/features/search/filter-drawer";
 import { clearListingIndex } from "@/services/listing-index";
-import { getListingDetail, listingFacets, listingGroups, searchListings, searchListingsInArea } from "@/services/properties";
+import { getListingDetail, listingGroups, listingUnitTypeCounts, searchListings, searchListingsInArea } from "@/services/properties";
 import { listingExtras } from "@/services/projects";
 import { listingMedia, youtubeEmbed } from "@/lib/listing-media";
 
@@ -561,27 +561,19 @@ describe("filter counts and groups (from the city's listings)", () => {
     expect(toListingFilters(defaultPropertyCriteria({ sort: "rate-desc" })).sortBy).toBe("Avg. Rate psf. (High to Low)");
   });
 
-  it("counts each option with every other group's choices kept", async () => {
-    const f = await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
-    expect(f.total).toBe(2);
-    expect(f.facets.bhk).toMatchObject({ "3 BHK": 2, "2 BHK": 1 });
-    expect(f.facets.localities).toEqual({ Powai: 1, Parel: 1 });
-  });
-
-  it("reuses filter counts while the listings are unchanged, and recounts after a reload (PERF-01)", async () => {
-    const first = await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
-    // Same listings and criteria: the stored result, not a recount.
-    expect(await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }))).toBe(first);
-    // Other criteria are counted on their own.
-    const other = await listingFacets(defaultPropertyCriteria());
-    expect(other).not.toBe(first);
-    expect(other.total).toBe(3);
-    // A reloaded index is a new listings array: counted again, from the new listings.
+  it("counts unit types with the other filters kept, from the current listings (PERF-01)", async () => {
+    const all = await listingGroups(defaultPropertyCriteria(), "locality");
+    const listed = all.groups.reduce((n, g) => n + g.count, 0);
+    const counts = await listingUnitTypeCounts(defaultPropertyCriteria());
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(listed);
+    const threeBhk = await listingUnitTypeCounts(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
+    expect(Object.values(threeBhk).reduce((a, b) => a + b, 0)).toBe(2);
+    // The unit type chosen doesn't narrow its own counts.
+    expect(await listingUnitTypeCounts(defaultPropertyCriteria({ unitTypes: ["Villa"] }))).toEqual(counts);
+    // A reloaded index is counted from the new listings.
     clearListingIndex();
     backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [powai3], result_sale: 1, result_rent: 0 });
-    const reloaded = await listingFacets(defaultPropertyCriteria({ bhk: ["3 BHK"] }));
-    expect(reloaded).not.toBe(first);
-    expect(reloaded.total).toBe(1);
+    expect(Object.values(await listingUnitTypeCounts(defaultPropertyCriteria())).reduce((a, b) => a + b, 0)).toBe(1);
   });
 
   it("summarises listings per locality, leaving withheld prices out of the range", async () => {
@@ -609,7 +601,7 @@ describe("filter counts and groups (from the city's listings)", () => {
   });
 
   it("downloads a city once and reuses it", async () => {
-    await listingFacets(defaultPropertyCriteria());
+    await listingUnitTypeCounts(defaultPropertyCriteria());
     await listingGroups(defaultPropertyCriteria(), "project");
     expect(backend.history.post).toHaveLength(1);
   });
@@ -621,9 +613,9 @@ describe("filter counts and groups (from the city's listings)", () => {
       const { page } = JSON.parse(config.data);
       return [200, { data: [listing({ _id: `p${page}` })], result_sale: 300 }];
     });
-    const f = await listingFacets(defaultPropertyCriteria());
+    const counts = await listingUnitTypeCounts(defaultPropertyCriteria());
     expect(backend.history.post.map((r) => JSON.parse(r.data).page).sort()).toEqual([1, 2, 3]);
-    expect(f.total).toBe(3);
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(3);
   });
 
   it("counts other categories from their own listings", async () => {
@@ -632,7 +624,8 @@ describe("filter counts and groups (from the city's listings)", () => {
       expect(JSON.parse(config.data).listing_type).toEqual(["retail"]);
       return [200, { data: [listing({ listing_type: "retail" })], result_sale: 1, result_rent: 0 }];
     });
-    await expect(listingFacets(defaultPropertyCriteria({ category: "retail" }))).resolves.toMatchObject({ total: 1 });
+    const counts = await listingUnitTypeCounts(defaultPropertyCriteria({ category: "retail" }));
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(1);
   });
 });
 
@@ -765,13 +758,6 @@ describe("the map view's list", () => {
 });
 
 describe("drawer locality options", () => {
-  it("lists localities with listings, busiest first, keeping chosen ones in place", () => {
-    const c = defaultPropertyCriteria({ localities: ["Juhu", "Parel"] });
-    // Parel stays where its count puts it; Juhu, outside the list, goes at the end.
-    expect(localityOptions(c, { localities: { Parel: 1, Powai: 5, Worli: 1 } } as never)).toEqual(["Powai", "Parel", "Worli", "Juhu"]);
-    expect(localityOptions(c, undefined)).toEqual(["Juhu", "Parel"]);
-  });
-
   it("keeps chips where they were shown when counts re-rank them", () => {
     expect(keepOrder(["Parel", "Dadar West", "Worli"], ["Worli", "Parel", "Juhu"])).toEqual(["Parel", "Dadar West", "Worli", "Juhu"]);
     expect(keepOrder([], ["Worli", "Parel"])).toEqual(["Worli", "Parel"]);

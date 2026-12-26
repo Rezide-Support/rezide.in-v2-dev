@@ -30,9 +30,13 @@ export function highlightIndex(points: MapPoint[]): Map<string, Set<string>> {
   return index;
 }
 
-/** Everything a marker is built from: its icon, title, tooltip and popup. A change means the marker is rebuilt. */
+/**
+ * Everything a marker is built from: its icon, title, tooltip and popup. A change means the marker is
+ * rebuilt. A popup built on open (`popup`) counts only as being there: its content is read from the
+ * latest point when it opens, so new data needn't rebuild the marker (PERF-09).
+ */
 export function markerSignature(p: MapPoint): string {
-  return JSON.stringify([p.position, p.label, p.title, p.kind ?? "", p.count ?? null, p.popupHtml ?? ""]);
+  return JSON.stringify([p.position, p.label, p.title, p.kind ?? "", p.count ?? null, p.popupHtml ?? "", !!p.popup]);
 }
 
 /**

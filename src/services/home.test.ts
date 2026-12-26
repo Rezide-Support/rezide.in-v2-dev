@@ -5,6 +5,13 @@ import { api } from "@/lib/api/client";
 import { frontendService } from "@/services/frontend-service";
 import { cdnImage } from "@/services/property-mapper";
 import { loadProjectRail, loadPropertyRail, parseCount, shownCount, toLocality } from "@/services/home";
+import { listingUnitTypeCounts } from "@/services/properties";
+
+// The "Type" tab counts from the server's listing index (PERF-01); the rest of the module is real.
+vi.mock("@/services/properties", async (actual) => ({
+  ...(await actual<typeof import("@/services/properties")>()),
+  listingUnitTypeCounts: vi.fn(async () => ({ Shop: 2, Showroom: 9 })),
+}));
 
 /* The Rezide backend's home-page endpoints, answered by a test double. Shapes follow live responses. */
 
@@ -139,7 +146,6 @@ describe("home rails", () => {
         { key: "Khar West", count: 2, projectCount: 0, minPrice: 1, maxPrice: 2, image: "a.jpeg" },
         { key: "Bandra West", count: 9, projectCount: 1, minPrice: 1, maxPrice: 2, image: null },
       ] });
-      backend.onGet("/api/properties/facets").reply(200, { total: 11, facets: { unitTypes: { Shop: 2, Showroom: 9 } } });
       backend.onGet("/api/properties").reply((config) => [200, { items: [], total: Number(config.params.minArea ?? 0) === 10000 ? 3 : 1, page: 1, perPage: 1, pageCount: 1 }]);
     });
 
@@ -150,6 +156,7 @@ describe("home rails", () => {
       expect(loc.localityCity).toBe("Mumbai");
       expect(loc.localities.map((l) => [l.name, l.forSale, l.image])).toEqual([["Bandra West", 9, undefined], ["Khar West", 2, "a.jpeg"]]);
       expect((await loadPropertyRail("buy", "Mumbai", "offices", "type")).unitTypes).toEqual([{ label: "Showroom", count: 9, plus: false }, { label: "Shop", count: 2, plus: false }]);
+      expect(listingUnitTypeCounts).toHaveBeenLastCalledWith(expect.objectContaining({ city: "Mumbai", intent: "buy", category: "offices", unitTypes: [] }));
       const size = await loadPropertyRail("buy", "Mumbai", "offices", "size");
       expect(size.bhks).toEqual([]);
       expect(size.areas[0]).toMatchObject({ label: "Above 10000 sq ft", count: 3 });

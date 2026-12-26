@@ -100,7 +100,9 @@ const nextFold = (f: Fold): Fold => (f === "open" ? "closed" : "open");
 export function ListingCompare({ purpose }: { purpose: Purpose }) {
   const items = useCompareItems().filter((i) => i.kind === "property" && compareGroupOf(i) === purpose);
   const ids = items.map((i) => i.id);
-  const query = useQuery({ ...projectQueries.compareListings(ids), enabled: ids.length > 0, refetchOnMount: "always" });
+  // Reused for its staleTime (a minute) when the visitor comes back from a listing; a different set
+  // of listings is a new key and always loads (performance audit PERF-22).
+  const query = useQuery({ ...projectQueries.compareListings(ids), enabled: ids.length > 0 });
   const byId = new Map((query.data?.listings ?? []).map((l) => [l.id, l]));
   const slots: Slot[] = Array.from({ length: COMPARE_LIMIT }, (_, i) => (items[i] ? byId.get(items[i].id) : undefined));
   const roomLabels = query.data?.roomLabels ?? [];

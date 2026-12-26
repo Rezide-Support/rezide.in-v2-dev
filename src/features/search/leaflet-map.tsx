@@ -30,6 +30,11 @@ export type MapPoint = {
   expansionZoom?: number | null;
   /** A popup on click, as HTML. Whoever builds it must escape what it shows. */
   popupHtml?: string;
+  /**
+   * The same, built only when the popup opens: the map shows hundreds of pins and opens a few
+   * (performance audit PERF-09). Takes precedence over `popupHtml`.
+   */
+  popup?: () => string;
 };
 
 /** The part of the map in view: [west, south, east, north], and the whole zoom level. */
@@ -237,7 +242,8 @@ export default function LeafletMap({
       });
       // GeoEstate shows the price (or "N listings · tap to zoom") above the pin on hover.
       if (p.kind) marker.bindTooltip(escapeHtml(p.label), { direction: "top", offset: [0, -40] });
-      if (p.popupHtml) marker.bindPopup(p.popupHtml, { className: "rez-map-popup", closeButton: false, minWidth: 240, maxWidth: 290, offset: [0, -40] });
+      // Built from the latest point each time it opens, so a kept marker shows current data.
+      if (p.popup || p.popupHtml) marker.bindPopup(() => entry.point.popup?.() ?? entry.point.popupHtml ?? "", { className: "rez-map-popup", closeButton: false, minWidth: 240, maxWidth: 290, offset: [0, -40] });
       // The handlers read entry.point: a marker kept across updates acts on its latest point.
       marker.on("click", () => {
         const point = entry.point;

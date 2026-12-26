@@ -7,8 +7,8 @@ import type { Intent, ProjectStatus, PropertyCategory } from "@/types/models";
 import { toBackendCity } from "./locations";
 import {
   fetchProperties,
-  fetchPropertyFacets,
   fetchPropertyGroups,
+  listingUnitTypeCounts,
 } from "./properties";
 import { cdnImage } from "./property-mapper";
 import { serviceListingRail, usesFrontendService, type ServiceListingRail } from "./frontend-service";
@@ -237,8 +237,7 @@ async function loadAnyPropertyRail(
       return { localities, localityCity: city };
     }
     case "type": {
-      const facets = await fetchPropertyFacets(criteria);
-      const unitTypes = Object.entries(facets.facets.unitTypes)
+      const unitTypes = Object.entries(await listingUnitTypeCounts(criteria))
         .sort(([, a], [, b]) => b - a)
         .map(([label, count]) => ({ label, count, plus: false }));
       return { unitTypes };

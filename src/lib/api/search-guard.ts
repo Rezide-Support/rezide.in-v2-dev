@@ -36,5 +36,19 @@ export function guardSearch(request: Request, now = Date.now(), scope?: string) 
   for (const [key, entry] of entries) setBounded(limits, key, { ...entry, count: entry.count + 1 }, 2000, WINDOW, now);
 }
 
+/**
+ * guardSearch for a route's own allowance, as the route's answer: the 429 response once the
+ * visitor is over the limit, otherwise null (carry on).
+ */
+export function searchLimitResponse(request: Request, scope: string, now = Date.now()): Response | null {
+  try {
+    guardSearch(request, now, scope);
+    return null;
+  } catch (error) {
+    if (error instanceof ProxyError) return Response.json({ message: error.message }, { status: error.status });
+    throw error;
+  }
+}
+
 /** Forgets every count (tests). */
 export const resetSearchLimits = () => limits.clear();

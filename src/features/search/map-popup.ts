@@ -89,6 +89,7 @@ export function toMapPoints(items: MapItem[], context: PopupContext, atMaxZoom: 
     const listingIds = group.flatMap(item => item.type === "listing"
       ? item.listingId ? [item.listingId] : []
       : item.type === "project" ? (item.listings ?? []).flatMap(listing => listing.listingId ? [listing.listingId] : []) : []);
-    return { ...point, listingIds, label, title: point.kind === "listing" ? point.title : label, popupHtml: popupHtml(group, context) };
+    // Built when the pin is clicked, not for every pin on each update (performance audit PERF-09).
+    return { ...point, listingIds, label, title: point.kind === "listing" ? point.title : label, popup: () => popupHtml(group, context) };
   });
 }

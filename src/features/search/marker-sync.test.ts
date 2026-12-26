@@ -50,6 +50,16 @@ describe("map markers follow the points, touching only what changed (performance
     }
   });
 
+  it("keeps a marker whose popup is built on open when only the data behind it changed (PERF-09)", () => {
+    const map = fakeMap();
+    map.sync([pin("a", { popup: () => "<p>old</p>" })]);
+    expect(map.sync([pin("a", { popup: () => "<p>new</p>" })])).toEqual({ added: 0, removed: 0 });
+    // The kept marker opens the latest popup.
+    expect(map.live.get("a")?.point.popup?.()).toBe("<p>new</p>");
+    // Gaining or losing a popup still rebuilds it.
+    expect(map.sync([pin("a")])).toEqual({ added: 1, removed: 1 });
+  });
+
   it("gives a kept marker the latest point, for its click and hover handlers", () => {
     const map = fakeMap();
     map.sync([pin("c", { kind: "cluster", count: 2, bounds: [1, 2, 3, 4] })]);

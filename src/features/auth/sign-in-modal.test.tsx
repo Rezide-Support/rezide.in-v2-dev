@@ -66,6 +66,21 @@ describe("sign-in popup (as rezide.in's ?modal=signIn)", () => {
     expect(JSON.parse(backend.history.post[0].data)).toEqual({ email: "ravi@example.com", password: "secret123" });
   });
 
+  it("sends another country's number with its dial code, from the picker loaded on demand (PERF-35)", async () => {
+    backend.onGet(/\/user\/user\/login\/otp\/mobile\/14155550123/).reply(200, {});
+    const user = userEvent.setup();
+    renderModal();
+    await user.type(screen.getByPlaceholderText("Enter email address or mobile number"), "4155550123");
+    const picker = await screen.findByRole("combobox", { name: "Country code: India +91" });
+    picker.focus();
+    await user.keyboard("{ArrowDown}");
+    await user.click(await screen.findByRole("option", { name: /^United States\+1$/ }));
+    expect(await screen.findByRole("combobox", { name: "Country code: United States +1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send OTP" }));
+    expect(await screen.findByText("OTP Verification")).toBeInTheDocument();
+    expect(backend.history.get.map((r) => r.url)).toEqual([expect.stringMatching(/\/login\/otp\/mobile\/14155550123$/)]);
+  });
+
   it("stays closed without ?modal=signIn", () => {
     nav.query = "";
     renderModal();

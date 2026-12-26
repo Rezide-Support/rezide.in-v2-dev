@@ -23,7 +23,11 @@ export function Rail({ label, children, itemClassName, mobileStack = false, show
       const stride = el.clientWidth + gap;
       if (stride > 0) setActiveSlide(Math.round(el.scrollLeft / stride) + 1);
     }
-    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+    const start = el.scrollLeft <= 4;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    // Runs on every scroll event: keep the same state while the arrows don't change, so React
+    // doesn't re-render the rail and every card in it on each one (performance audit PERF-49).
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, [showMobileCounter]);
 
   useEffect(() => {

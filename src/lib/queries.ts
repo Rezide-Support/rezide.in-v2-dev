@@ -21,7 +21,7 @@ import type { BoundaryFilter } from "@/services/map-search";
 import { fetchOffers, fetchOwnerListings, fetchVisits } from "@/services/account";
 import { fetchActivity, fetchShortlistIds, fetchViewedIds, type ActivityUser } from "@/services/activity";
 import { fetchUser } from "@/services/auth";
-import { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyFacets, fetchPropertyGroups } from "@/services/properties";
+import { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyGroups } from "@/services/properties";
 import {
   fetchCities,
   fetchCityId,
@@ -173,14 +173,6 @@ export const propertyQueries = {
       queryKey: ["properties", "cards", [...ids].sort()] as const,
       queryFn: () => fetchPropertiesByIds(ids),
       staleTime: CATALOG_STALE,
-    }),
-  /** Filter-drawer counts. Paging, sort and view don't change them, so they aren't in the key. */
-  facets: (c: PropertySearchCriteria) =>
-    queryOptions({
-      queryKey: ["properties", "facets-v2", { ...c, view: undefined, sort: undefined, page: undefined, perPage: undefined }] as const,
-      queryFn: () => fetchPropertyFacets(c),
-      staleTime: CATALOG_STALE,
-      placeholderData: keepPreviousInCity(c.city),
     }),
   /** Total matching listings from Rezide's dedicated /filter/count endpoint. */
   count: (c: PropertySearchCriteria) =>

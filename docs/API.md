@@ -9,7 +9,7 @@ The contract is derived from the code, which stays the source of truth:
 | Request/response types | `src/types/models.ts` (catalogue, auth, enquiries, listings, account), `src/types/dashboard.ts` (CRM), service files below |
 | One function per endpoint | `src/services/catalog.ts`, `account.ts`, `mutations.ts`, `dashboard.ts` |
 | Query keys / caching | `src/lib/queries.ts` |
-| Reference behaviour (filtering, sorting, facets, grouping) | `src/features/search/match.ts`, `src/features/search/criteria.ts` |
+| Reference behaviour (filtering, sorting, unit-type counts, grouping) | `src/features/search/match.ts`, `src/features/search/criteria.ts` |
 | Mock implementation | `src/mocks/handlers.ts`, `src/mocks/fixtures/dashboard-handlers.ts` |
 | Contract tests (run against the mock) | `src/services/services.test.ts`, `src/lib/api/api.test.ts`, `src/features/**/*.test.ts` |
 
@@ -80,7 +80,7 @@ See [§4 Auth](#4-auth-otp). Summary: endpoints under `/account/*`, `/dashboard/
 
 Model `Property` (`src/types/models.ts`). Key fields: `id`, `title`, `category` (`homes|offices|retail|industrial|land`), `intent` (`buy|rent`), `unitType`, `city`, `locality`, `projectId?`, `projectName?`, `price` (INR), `areaSqft`, `areaBasis` (`Carpet|Built-up|Plot`), `bhk?`, `bathrooms?`, `parking?`, `furnishing?`, `facing?`, `media` (`Video|Photo|VR Tour`[]), `specs`, `amenities`, `description`, `images` (URLs), `coords`, `realtorId`, `realtorFirm`, `verification` (`verified|pending`), `updatedAt` (ISO instant), plus optional detail-page fields (`listedAt`, `availableFrom`, `securityDeposit`, `keyFeatures`, `visit`, `region`, `subRegion`, `rooms`, `landmarks`, `complexImages`, `planImages`, `videoUrl`, …). Search results may omit the heavy optional detail fields; the detail endpoint must include them.
 
-### Search parameters (shared by `/properties`, `/properties/facets`, `/properties/groups`)
+### Search parameters (shared by `/properties` and `/properties/groups`)
 
 | Param | Type | Meaning |
 | --- | --- | --- |
@@ -119,21 +119,9 @@ The home filter drawer gets its result total separately from `GET /api/propertie
 
 **Map view's list.** `GET /api/properties?<page query>&bbox=west,south,east,north` returns one page of the listings in that part of the map (`searchListingsInArea`), as the map moves and when a cluster is focused. The backend can't search by area, so this filters the city's cached listings (`src/services/listing-index.ts`, below), with the search params applied here by `matchesProperty`. A listing's location is its `listing_address`, else its project's `locality_and_address.coordinates`; a listing with neither isn't listed. Map pins come from a different service (below), so the list's count won't equal the pins' total.
 
-### `GET /properties/facets` [impl]
+### Unit-type counts (no endpoint)
 
-**Live.** The browser calls `GET /api/properties/facets` and `GET /api/properties/groups`. For sale and rent home-filter options, the server asks `POST /inventory/Listing/mobile/filter/count` for each displayed option, so each option uses the same count source as the drawer's result button. Requests are limited to six concurrent counts and cached by filter body for 60 seconds. Locality choices are still ranked from the city's live listing index (`src/services/listing-index.ts`: fetched in parallel pages of 250 and kept in memory for 10 minutes; a Mumbai sale list is ~30 MB from the backend, ~1 MB mapped). The busiest 40 localities are shown. If the backend cannot return an option count, that chip displays an em dash rather than a misleading zero.
-
-Per-option counts for the filter drawer. Same params as search; `sort`, `page`, `per` are ignored.
-
-```ts
-type PropertyFacets = {
-  total: number; // listings matching all the params
-  facets: Record<"localities" | "unitTypes" | "bhk" | "furnishing" | "bathrooms" | "parking" | "media" | "facing" | "projects" | "availability" | "buildingTypes" | "balconies" | "buildingAges" | "preferredApartment" | "floorRanges" | "timeOnRezide", Record<string, number>>;
-  unavailable?: Partial<Record<string, Record<string, true>>>;
-};
-```
-
-Semantics (**disjunctive facets**): `facets[group][value]` = number of listings that would match if `value` were that group's **only** selection, with every other group and filter unchanged. Keys are the same option strings the filter takes (`"5+ BHK"`, `"4+"`, project ids, …). Zero counts may be omitted. The UI shows counts for the options it renders (`filterGroups` in `filter-drawer.tsx`) and reads a missing key as 0. Reference: `propertyFacets()` in `match.ts`.
+There is no `/properties/facets` route: the filter drawer shows no option counts (its result total comes from `/api/properties/count`), so the route that counted every filter option was removed (performance audit PERF-01). The only count still needed is the home page's "Type" tab (land): the server works it out from the city's cached listing index (`src/services/listing-index.ts`) with `listingUnitTypeCounts()` in `src/services/properties.ts` (`unitTypeCounts()` in `match.ts`). Each unit type's count is the number of listings that would match if it were the only type chosen, every other filter unchanged; types with no listings are left out. The browser gets the tab from `/api/home/properties`.
 
 ### Map markers: Spatial Search API (live, called from the browser)
 
@@ -428,7 +416,7 @@ Static in `src/lib/constants.ts` and a few feature files. Fine as product config
 | Region → sub-region → locality (List Property location picker) | — | **Live** (`src/services/locations.ts`, `features/listing/use-location-options.ts`), as rezide.in's search bar: `GET /master/region?city={cityId}` → `{ data: [{ _id, name }] }`, `POST /repository/sub_region/regions` with `{ regions: [id] }` → `[{ _id, name }]`, `POST /repository/locality/sub-regions` with `{ subRegions: [id] }` → `[{ _id, general_information: { locality_name } }]`. The city's id comes from `GET /master/city/search`. Each level loads when the one above is chosen; the draft keeps names. Some cities have no regions yet (Noida, Kolkata), so the locality can always be typed. |
 | Search suggestions | — | **Live** in the hero searches: `GET /repository/locality/search/list/{text}[/broker\|/developer]?city=` → `{ result: [{ _id, name, source, city }] }` (`fetchSearchSuggestions`); property search leaves realtors out. Picking one searches for its name. |
 | Landmarks and locality photo (listing detail, Locality tab) | — | **Live** (`src/services/localities.ts`), as rezide.in's locality card: `GET /repository/locality/landmark/{projectId}?category=school\|train_station\|subway_station\|airport\|mall\|hospital&pageSize=4` → `{ landmarkCount, data: [{ placeName, latitude, longitude, distance }] }`, and `POST /Repository/Locality/filter?page=&pageSize=` with `{ sub_regions, regions, searchQuery: [name] }` → `{ result_count, data: [{ general_information, media: { images: [{ url }] } }] }`. Landmarks belong to projects, so a listing without one shows none. The search takes the locality name, not the sub-region ("Tunga Village" matches, "Powai" doesn't); without an exact match the stock photo stays. The new UI has no locality list or detail page, so `GET /Repository/Locality` and `GET /Repository/Locality/:id` (description, what to expect, lifestyle, market) aren't used yet. |
-| Localities per city (`LOCALITIES`) — drives filter options, locality cards, rails | `constants.ts` | **Backend**: `GET /cities/:city/localities` **[proposed]**; the facets/groups/stats endpoints already return counts by locality |
+| Localities per city (`LOCALITIES`) — drives filter options, locality cards, rails | `constants.ts` | **Backend**: `GET /cities/:city/localities` **[proposed]**; the groups/stats endpoints already return counts by locality |
 | Region → locality groups in the project search dialog | `LOCALITY_REGIONS` in `project-search.tsx` | **Backend** (with the Projects module) |
 | Unit types per category (search) vs per listing category (wizard, different names) vs CRM (`CRM_UNIT_TYPES`) | `constants.ts`, `listing/schema.ts` | **Backend**: one taxonomy; the three lists disagree today (`Grade A office` vs `Office Space`) |
 | Realtor specializations, languages; CRM specializations/languages/coverage | `constants.ts`, `dashboard/profiles.tsx` | Backend (two lists today) |
@@ -475,7 +463,7 @@ What changes against a real API:
 
 | Domain | Endpoints | Count |
 | --- | --- | --- |
-| Properties | `GET /properties`, `/properties/facets`, `/properties/groups`, `/properties/stats`, `/properties/:id` | 5 |
+| Properties | `GET /properties`, `/properties/groups`, `/properties/stats`, `/properties/:id` | 4 |
 | Projects | `GET /projects`, `/projects/stats`, `/projects/:id` | 3 |
 | Realtors & firms | `GET /realtors`, `/realtors/:id`, `/firms/:slug`, `/firms/:slug/agents/:agentSlug` | 4 |
 | Enquiries | `POST /enquiries` | 1 |
@@ -484,7 +472,7 @@ What changes against a real API:
 | Account | `GET /account/activity`, `/account/visits`, `/account/offers`, `/account/listings` | 4 |
 | Realtor Corner | `POST /callbacks`, `/trial-requests` | 2 |
 | Dashboard (CRM) | contacts ×5, groups ×4, uploads ×2, credits ×1, team ×3, firm ×2, me ×2, associable projects ×2 | 21 |
-| **Total implemented** | | **43** |
+| **Total implemented** | | **42** |
 
 ### Listing detail locality
 
