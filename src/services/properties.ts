@@ -1,4 +1,4 @@
-import { serviceCountListings, serviceListingDetail, serviceSearchListings, serviceSimilarListings, usesFrontendService } from "./frontend-service";
+import { serviceCountListings, serviceListingDetail, serviceSearchListings, usesFrontendService } from "./frontend-service";
 import { itemPrice, mapFiltersFor, searchMap, type BoundaryFilter, type ListingItem } from "./map-search";
 import { BACKEND_ID_PATTERN } from "@/lib/ids";
 import { uniqueGalleryPhotos } from "@/lib/listing-media";
@@ -114,6 +114,35 @@ const SIMILAR_COUNT = 10;
 /** Combined-unit lookups in flight at once for one listing (FE-18). */
 const UNIT_LOOKUP_CONCURRENCY = 3;
 
+function listingBhkId(listing: BackendListing) {
+  const bhk = listing?.listing_details?.bhk;
+  return typeof bhk === "object" ? bhk?._id : bhk;
+}
+
+async function otherUnits(property: Property, listing?: BackendListing): Promise<Property[]> {
+  if (property.projectHidden || !property.projectId) return [];
+  const purpose = property.intent === "rent" ? "rent" : "sale";
+  try {
+    const bhk = listing ? listingBhkId(listing) : await listingExtras.get(`similar-bhk|${property.id}`, LISTING_EXTRAS_TTL_MS, async () => {
+      const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(property.id)}`);
+      return listingBhkId(data);
+    });
+    if (!bhk) return [];
+    const rows = await listingExtras.get(`v1-similar|${bhk}|${purpose}`, LISTING_EXTRAS_TTL_MS, async () => {
+      const { data } = await api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
+        bhk, pageSize: SIMILAR_COUNT, property_purpose: purpose,
+      });
+      return Array.isArray(data?.data) ? data.data : [];
+    });
+    return rows.filter(row => {
+      const project = row?.listing_details?.project;
+      return row?._id && row._id !== property.id && typeof project === "object" && project?._id === property.projectId;
+    }).map(row => toProperty(row));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Server only: one listing for the detail page, with similar listings (same
  * BHK, purpose and project). A missing listing rejects with the backend's 404.
@@ -124,28 +153,10 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
   const { data } = await api.get<BackendListing>(`/inventory/Listing/${encodeURIComponent(id)}`);
   if (!data || typeof data !== "object" || !data._id) throw new ApiError("Couldn't load this listing.", 502);
   const property = toProperty(data);
-  const bhkIdOf = (listing: BackendListing) => typeof listing.listing_details?.bhk === "object"
-    ? listing.listing_details.bhk?._id
-    : listing.listing_details?.bhk;
-  const bhkId = bhkIdOf(data);
   const unit = data.listing_details?.unit_no;
   const combined = unit && typeof unit === "object" && Array.isArray(unit.combineWith) ? unit.combineWith.slice(0, 10) : [];
-  const purpose = property.intent === "rent" ? "rent" : "sale";
-  // The listing above is read on every view (the backend counts views). Its extras below are shared
-  // by every visitor for a few minutes; a failure isn't kept (FE-18).
-  const [nearby, realtor, { project, projectStock }] = await Promise.all([
-    !property.projectHidden && property.projectId && bhkId
-      ? listingExtras.get(`similar|${property.projectName ?? ""}|${bhkId}|${purpose}`, LISTING_EXTRAS_TTL_MS, () =>
-          api.post<BackendListingPage>("/inventory/Listing/mobile/all", {
-            bhk: bhkId,
-            page: 1, pageSize: SIMILAR_COUNT, property_purpose: purpose,
-            // The existing backend supports searching project names; still verify IDs below.
-            ...(property.projectName ? { project_names_localities: [property.projectName] } : {}),
-          }).then(response => (Array.isArray(response.data?.data) ? response.data.data : [])
-            .filter(item => item)
-            .map(item => ({ bhk: bhkIdOf(item), property: toProperty(item) }))),
-        ).catch(() => null)
-      : Promise.resolve(null),
+  const [similar, realtor, { project, projectStock }] = await Promise.all([
+    otherUnits(property, data),
     listingExtras
       .get(`broker|${property.realtorId}|${property.realtorFirm}`, LISTING_EXTRAS_TTL_MS, () => listingBroker(property.realtorId, property.realtorFirm))
       .catch(() => findRealtor(property.realtorId)),
@@ -189,16 +200,6 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
     });
     return options;
   })();
-  const seen = new Set<string>([property.id]);
-  const similar = (nearby ?? [])
-    .filter(item => item.bhk === bhkId)
-    .map(item => item.property)
-    .filter(item => {
-      if (!item.id || seen.has(item.id) || item.projectId !== property.projectId || item.intent !== property.intent) return false;
-      seen.add(item.id);
-      return true;
-    })
-    .slice(0, SIMILAR_COUNT);
   const planPhotos = uniqueGalleryPhotos([...(property.planPhotos ?? []), ...combinedProperties.flatMap(p => p?.property.planPhotos ?? [])]);
   return { property: { ...property,
     realtorFirmId: realtor?.firmId || property.realtorFirmId,
@@ -217,10 +218,7 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
 async function serviceListingPage(id: string): Promise<PropertyDetail> {
   const property = await serviceListingDetail(id);
   const [similar, realtor, { project, projectStock }] = await Promise.all([
-    property.projectHidden ? Promise.resolve([]) : listingExtras
-      .get(`service-similar|${property.projectId ?? ""}|${property.bhkLabel ?? ""}|${property.intent}`, LISTING_EXTRAS_TTL_MS, () => serviceSimilarListings(property, SIMILAR_COUNT + 1))
-      .then((items) => items.filter((item) => item.id !== property.id).slice(0, SIMILAR_COUNT))
-      .catch(() => []),
+    otherUnits(property),
     listingExtras
       .get(`broker|${property.realtorId}|${property.realtorFirm}`, LISTING_EXTRAS_TTL_MS, () => listingBroker(property.realtorId, property.realtorFirm))
       .catch(() => findRealtor(property.realtorId)),

@@ -8,10 +8,21 @@ import { projectPath } from "@/lib/project-url";
 import { propertySearchHref } from "@/features/search/criteria";
 import { AVAILABLE_LISTING_STATUS_ID } from "@/features/search/sale-filter-options";
 import type { Project, ProjectConfiguration } from "@/types/models";
-import { formatPriceRange } from "./format";
 import { SaveIconButton } from "./save-actions";
 import { PropertyCardImageCarousel } from "../property-card-image-carousel";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
+function formatPopupPrice(amount: number) {
+  if (amount >= 10_000_000) return `₹${(amount / 10_000_000).toFixed(2)} Cr.`;
+  if (amount >= 100_000) return `₹${(amount / 100_000).toFixed(2)}L`;
+  if (amount >= 10_000) return `₹${amount / 1_000}K`;
+  return `₹${amount}`;
+}
+
+function formatPopupPriceRange(min?: number, max?: number) {
+  if (!min || !max) return "NA";
+  return `${formatPopupPrice(min)} - ${formatPopupPrice(max)}`;
+}
 
 /** v1 right-column project card on a property page. */
 export function ProjectMiniCard({ project: p, stock }: { project: Project; stock?: { sale: number; rent: number } }) {
@@ -84,8 +95,8 @@ export function ProjectMiniCard({ project: p, stock }: { project: Project; stock
                 <tbody>{ranges.data.map((row, index) => <tr key={`${row.bhk}-${index}`} className="border-t border-rez-smoke">
                   <td className="px-3 py-3">{row.bhk || "NA"}</td>
                   <td className="whitespace-nowrap px-3 py-3">{row.areaMin != null && row.areaMax != null ? `${row.areaMin} - ${row.areaMax}` : "NA"}</td>
-                  <td className="whitespace-nowrap px-3 py-3">{row.rentMin && row.rentMax ? formatPriceRange(row.rentMin, row.rentMax) : "NA"}</td>
-                  <td className="whitespace-nowrap px-3 py-3">{row.saleMin && row.saleMax ? formatPriceRange(row.saleMin, row.saleMax) : "NA"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatPopupPriceRange(row.rentMin, row.rentMax)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatPopupPriceRange(row.saleMin, row.saleMax)}</td>
                 </tr>)}</tbody>
               </table>
             </div> : <p className="py-4 text-center text-sm text-rez-graphite">Price range details are not available.</p>}

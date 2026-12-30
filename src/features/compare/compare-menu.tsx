@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Scale } from "lucide-react";
 import { Icon } from "@/components/brand/icon";
 import { CoverImage } from "@/components/common/cover-image";
 import { Segmented } from "@/components/common/segmented";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useCompareItems, useSavedStore, type CompareGroup } from "@/stores/saved";
+import { projectsForComparison, useCompareItems, useSavedStore, type CompareGroup } from "@/stores/saved";
 import { useSession } from "@/stores/session";
 import { COMPARE_TABS, compareHref, entryHref, entryImage, entrySummary, pageCompareHref, useCompareEntries, type CompareEntry } from "./compare-data";
 import { usePageCompare } from "./page-compare";
@@ -23,22 +23,23 @@ const CLOSE_DELAY = 150;
 export function CompareMenu() {
   const { session } = useSession();
   const items = useCompareItems();
-  // On a project's page: that page's comparison (its project first) in place of the compared projects.
+  // Explicit comparison links can carry their own list of project IDs.
   const pageProjects = usePageCompare((s) => s.items);
+  const pinned = usePageCompare((s) => s.pinned);
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [chosenTab, setTab] = useState<CompareGroup | null>(null);
-  const tab = chosenTab ?? (pageProjects ? "projects" : "sale");
+  const tab = chosenTab ?? (pageProjects || pathname.startsWith("/projects/") ? "projects" : "sale");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const router = useRouter();
   const signedIn = !!session;
-  const listed = pageProjects ? [...items.filter((i) => i.kind !== "project"), ...pageProjects] : items;
+  const projectItems = pageProjects ?? projectsForComparison(items, pinned);
+  const listed = [...items.filter((i) => i.kind !== "project"), ...projectItems];
   const shown = signedIn ? listed : [];
   const entries = useCompareEntries(shown, open, { cardsOnly: true });
-  // On a project's page the count is that page's comparison, as its Compare section shows.
-  const total = signedIn ? (pageProjects ? pageProjects.length : shown.length) : 0;
-  const pageIds = new Set(pageProjects?.map((p) => p.id));
-  // From a project's page, Compare opens that page's comparison (the projects in this menu), not the saved list.
-  const compareLink = tab === "projects" && pageProjects?.length ? pageCompareHref(pageProjects.map((p) => p.id)) : compareHref(tab);
+  const total = shown.length;
+  const pageIds = new Set(pageProjects?.map((p) => p.id) ?? (pinned ? [pinned.id] : []));
+  const compareLink = tab === "projects" && (pageProjects || pinned) ? pageCompareHref(projectItems.map((p) => p.id)) : compareHref(tab);
 
   const show = () => {
     clearTimeout(timer.current);

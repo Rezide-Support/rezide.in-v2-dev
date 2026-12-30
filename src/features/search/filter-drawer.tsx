@@ -398,7 +398,7 @@ export function FilterDrawer({
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 p-0 sm:max-w-[400px]!">
         <SheetHeader className="flex-row items-center justify-between gap-3 border-b border-rez-smoke px-5 py-4">
           <div className="flex flex-col gap-1">
-            <span className="eyebrow text-rez-graphite">{criteria.intent === "rent" ? "Rent filters" : "Sale filters"}</span>
+            <span className="eyebrow text-rez-graphite">{criteria.intent === "rent" ? "Rent filters" : "Buy filters"}</span>
             <SheetTitle className="text-lg!">
               {criteria.intent === "rent" ? cat.lease : "Buy"} {cat.noun}
               <span className="sr-only"> in {criteria.city}</span>

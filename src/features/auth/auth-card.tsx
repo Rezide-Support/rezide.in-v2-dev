@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
@@ -133,7 +134,7 @@ function DetailsStep({
       onSubmit={handleSubmit((v) => onSubmit(country === "in" ? v : { ...v, phone: `+${dialCodeOf(country)} ${v.phone}` }))}
       className={cn(
         "flex flex-col gap-3.5",
-        mode === "signup" && "min-[861px]:gap-2.5 min-[861px]:[&_[data-slot=input]]:h-10",
+        mode === "signup" && "gap-4 [&_label]:text-sm [&_[data-slot=input]]:h-12 [&_[data-slot=input]:not([aria-invalid=true])]:border-[#191b20] [&_[data-slot=input]:focus-visible]:ring-2 [&_[data-slot=input]:focus-visible]:ring-black/15",
       )}
     >
       {mode === "signup" && (
@@ -147,7 +148,7 @@ function DetailsStep({
                   <Field label="Salutation" className="col-span-2" hint={salutations.isError ? (
                     <button type="button" onClick={() => void salutations.refetch()} className="underline">Retry loading salutations</button>
                   ) : undefined}>
-                    <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full rounded-full border-rez-smoke bg-white px-4 data-[size=default]:h-12 min-[861px]:data-[size=default]:h-10">
+                    <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full rounded-full border-[#191b20] bg-white px-4 data-[size=default]:h-12">
                       <SelectValue placeholder={salutations.isPending ? "Loading…" : "Select"} />
                     </SelectTrigger>
                   </Field>
@@ -204,7 +205,9 @@ function DetailsStep({
           <Input type="email" autoComplete="email" {...register("email")} />
         </Field>
       )}
-      <Field label="Mobile number" required error={e.phone?.message}>
+      <Field label="Mobile number" required error={e.phone?.message}
+        className={mode === "signin" ? "gap-3 lg:gap-[1vw]" : undefined}
+        labelClassName={mode === "signin" ? "text-sm lg:text-[clamp(14px,1.1vw,21px)]" : undefined}>
         <Controller
           control={control}
           name="phone"
@@ -216,7 +219,8 @@ function DetailsStep({
               ref={field.ref}
               name={field.name}
               country={country}
-              className={mode === "signup" ? "min-[861px]:h-10 min-[861px]:[&_button]:data-[size=default]:h-8" : undefined}
+              className={mode === "signup" ? "h-12 gap-1 border-[#191b20] pl-1 focus-within:border-black focus-within:ring-2 focus-within:ring-black/15 [&_button]:border-0 [&_button]:px-2 [&_img]:rounded-full" :
+                "h-14 gap-1 border-2 border-[#191b20] pr-3 pl-1 focus-within:border-black focus-within:ring-2 focus-within:ring-black/15 sm:gap-2 lg:h-[clamp(56px,4.4vw,84px)] lg:pl-[.65vw] [&_button]:border-0 [&_button]:px-2 [&_img]:rounded-full lg:[&_button]:text-[clamp(15px,1.18vw,23px)] lg:[&_img]:size-[clamp(20px,1.56vw,30px)] lg:[&_input]:text-[clamp(16px,1.25vw,24px)]"}
               onCountryChange={(iso2) => {
                 countryRef.current = iso2;
                 setCountry(iso2);
@@ -237,10 +241,32 @@ function DetailsStep({
         </div>
       )}
       {error && !(error instanceof ApiError && error.fieldErrors?.phone) ? <FormError>{errorMessage(error)}</FormError> : null}
-      <Button type="submit" size="xl" disabled={pending} className={cn("mt-1 tracking-[0.1em] uppercase", mode === "signup" && "min-[861px]:h-10")}>
+      <Button type="submit" size="xl" disabled={pending} className={mode === "signup" ? "mt-1 border-[#111318] bg-[#111318] tracking-normal" : "mt-3 border-[#111318] bg-[#111318] tracking-normal lg:mt-[calc(2.2vw-14px)] lg:h-[clamp(54px,4.25vw,81px)] lg:gap-[1vw] lg:text-[clamp(16px,1.25vw,24px)]"}>
         {pending ? "Sending code…" : "Send OTP"}
+        {!pending && <ArrowRight aria-hidden className="size-[1.1em]" />}
       </Button>
     </form>
+  );
+}
+
+// Keep one accessible input for SMS autofill, paste and keyboard entry.
+function LoginOtpInput({ code, onChange }: { code: string; onChange: (code: string) => void }) {
+  return (
+    <div className="group relative grid grid-cols-4 gap-3 lg:gap-[min(.94vw,18px)]">
+      <OtpInput value={code} onChange={onChange} autoFocus className="absolute inset-0 z-10 size-full opacity-0" />
+      {Array.from({ length: OTP_LENGTH }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className={cn(
+            "grid h-14 place-items-center rounded-2xl border border-rez-steel text-2xl font-semibold group-has-[[aria-invalid=true]]:border-destructive lg:h-[clamp(60px,5.33vw,102px)] lg:rounded-[min(1.25vw,24px)] lg:text-[clamp(24px,2vw,38px)]",
+            i === Math.min(code.length, OTP_LENGTH - 1) && "group-focus-within:border-[#111318] group-focus-within:ring-1 group-focus-within:ring-[#111318]",
+          )}
+        >
+          {code[i]}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -310,7 +336,7 @@ function AuthCardFlow({
     setCodeError(null);
   };
 
-  const verify = (enteredCode: string) => {
+  const verify = (enteredCode = code) => {
     if (!details || verifying.current || flow.send.isPending) return;
     const parsed = otpCode.safeParse(enteredCode);
     if (!parsed.success) {
@@ -322,6 +348,15 @@ function AuthCardFlow({
     flow.verify.mutate({ ...details, code: parsed.data, role, phone: details.phone }, {
       onSettled: () => { verifying.current = false; },
     });
+  };
+
+  // Shared by both OTP inputs: a complete code is verified straight away (no button press needed).
+  const updateLoginCode = (value: string) => {
+    if (verifying.current || flow.send.isPending || value === code) return;
+    setCode(value);
+    setCodeError(null);
+    if (flow.verify.isError) flow.verify.reset();
+    if (value.length === OTP_LENGTH) verify(value);
   };
 
   const verifyError =
@@ -347,12 +382,12 @@ function AuthCardFlow({
 
   return (
     <div className={cn(
-      "flex w-full flex-col gap-4 rounded-xl bg-white p-6 shadow-rez-md sm:p-7",
-      mode === "signup" && "min-[861px]:gap-2.5 min-[861px]:px-6 min-[861px]:py-4",
+      "flex w-full flex-col bg-white",
+      mode === "signin" ? "gap-7 lg:gap-[min(2.2vw,42px)]" : "gap-4",
     )}>
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
-        <p className="text-[13px] text-rez-graphite" aria-live="polite">
+        <h1 className={cn("leading-tight font-semibold tracking-[-0.01em]", mode === "signin" ? "text-[clamp(28px,8vw,44px)] lg:text-[min(3.5vw,67px)]" : "text-4xl lg:text-[clamp(36px,3vw,56px)]")}>{title}</h1>
+        <p className="text-base text-rez-graphite" aria-live="polite">
           {subtitle}
         </p>
       </div>
@@ -385,28 +420,26 @@ function AuthCardFlow({
       ) : (
         <form
           noValidate
-          className="flex flex-col gap-3"
+          className={mode === "signin" ? "flex flex-col gap-6 lg:gap-[min(2.2vw,42px)]" : "flex flex-col gap-3"}
           onSubmit={(e) => {
             e.preventDefault();
             verify(code);
           }}
         >
-          <div className="flex items-center justify-between gap-2 text-sm text-rez-graphite">
-            <span>Sent to {formatPhone(details?.phone ?? "")}</span>
+          <div className={cn("flex items-center text-sm text-rez-graphite", mode === "signin" ? "flex-wrap gap-x-3 gap-y-1 lg:text-[clamp(15px,1.17vw,22px)]" : "justify-between gap-2")}>
+            <span>Sent to <span className={mode === "signin" ? "font-semibold text-black" : undefined}>{formatPhone(details?.phone ?? "")}</span></span>
             <button type="button" disabled={flow.verify.isPending || flow.send.isPending} onClick={resetFlow} className="font-semibold text-black underline underline-offset-[3px]">
               Change
             </button>
           </div>
           <Field label={`${OTP_LENGTH}-digit code`} required error={codeError ?? verifyError ?? undefined} labelClassName="sr-only">
-            <OtpInput value={code} onChange={(next) => {
-              if (verifying.current || flow.send.isPending) return;
-              setCode(next);
-              setCodeError(null);
-              flow.verify.reset();
-              if (next.length === OTP_LENGTH) verify(next);
-            }} autoFocus />
+            {mode === "signin" ? (
+              <LoginOtpInput code={code} onChange={updateLoginCode} />
+            ) : (
+              <OtpInput value={code} onChange={updateLoginCode} autoFocus />
+            )}
           </Field>
-          <p className="text-center text-[13px] text-rez-graphite">
+          <p className={mode === "signin" ? "order-last text-left text-sm text-rez-graphite lg:text-[clamp(15px,1.17vw,22px)]" : "text-center text-[13px] text-rez-graphite"}>
             Didn’t get it?{" "}
             {flow.secondsLeft > 0 ? (
               <span>Resend in 0:{String(flow.secondsLeft).padStart(2, "0")}</span>
@@ -427,7 +460,7 @@ function AuthCardFlow({
               </button>
             )}
           </p>
-          <Button type="submit" size="xl" disabled={flow.verify.isPending || flow.send.isPending} className="tracking-[0.1em] uppercase">
+          <Button type="submit" size="xl" disabled={flow.verify.isPending || flow.send.isPending} className={mode === "signin" ? "border-[#111318] bg-[#111318] tracking-normal lg:h-[clamp(54px,4.25vw,81px)] lg:gap-[1vw] lg:text-[clamp(16px,1.25vw,24px)]" : "tracking-[0.1em] uppercase"}>
             {flow.verify.isPending
               ? "Verifying…"
               : mode === "signup"
@@ -435,18 +468,13 @@ function AuthCardFlow({
                   ? "Verify & start 14-day trial"
                   : "Verify & sign up"
                 : "Verify & sign in"}
+            {mode === "signin" && !flow.verify.isPending && <ArrowRight aria-hidden className="size-[1.1em]" />}
           </Button>
         </form>
       )}
 
-      {mode === "signup" && !done && (
-        <p className="text-center text-xs leading-normal text-rez-graphite">
-          By signing up you agree to the Terms of Use and acknowledge the Privacy Policy. These documents are not yet
-          published.
-        </p>
-      )}
-      <p className={cn("border-t border-rez-smoke pt-3.5 text-center text-sm text-rez-graphite", mode === "signup" && "min-[861px]:pt-2")}>
-        {mode === "signup" ? "Already have an account?" : "Don’t have an account?"}{" "}
+      <p className={cn("text-center text-sm text-rez-graphite", mode === "signup" ? "pt-1" : "lg:text-[clamp(14px,1.08vw,21px)]")}>
+        {mode === "signup" ? "Already have an account?" : "Don?t have an account?"}{" "}
         <Link
           href={`${mode === "signup" ? "/login" : "/signup"}${audience === "realtor" ? "?role=realtor" : ""}`}
           className="font-bold text-black underline underline-offset-[3px]"

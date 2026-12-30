@@ -53,7 +53,7 @@ export function LiveRealtorSearch() {
   const select = (s: DirectorySuggestion) => {
     const patch = suggestionFilter(s);
     if (!patch) return;
-    update(s.source === "Broker" ? { ...patch, by: "firm" } : patch);
+    update(patch);
     setInput(""); setOpen(false);
     document.getElementById("realtor-results")?.scrollIntoView({ behavior: "smooth" });
   };

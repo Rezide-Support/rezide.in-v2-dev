@@ -76,7 +76,10 @@ function LocalityContent({ locality }: { locality: ListingLocalityData }) {
     <div className="grid gap-6 md:grid-cols-2">
       <div className="relative h-[300px] overflow-hidden rounded-xl bg-gray-100 max-[430px]:h-[130px]">
         <Image key={preview.data?.image} src={preview.data?.image || "/images/empty.gif"} alt={locality.name} fill unoptimized className="object-cover" onError={event => { event.currentTarget.src = "/images/empty.gif"; }} />
-        <div className="absolute inset-x-0 bottom-0 bg-black/40 p-4 text-center font-semibold text-white"><span>{preview.isPending ? "Loading locality…" : `Explore ${locality.name}`}</span></div>
+        <div className="absolute inset-0 bg-black/40" aria-hidden />
+        <div className="absolute inset-x-0 bottom-4 px-3 text-center text-base font-semibold text-white sm:text-lg">
+          {preview.isPending ? "Loading locality…" : <>Explore <span className="text-[#3b82f6]">{locality.name}</span></>}
+        </div>
         {preview.data?.id && <a href={`/locality/${encodeURIComponent(preview.data.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`Explore ${locality.name}`} className="absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black" />}
       </div>
       <div ref={map} className="scroll-mt-32">

@@ -37,6 +37,11 @@ import { useSession } from "@/stores/session";
 
 /** rezide.in's small square icon buttons beside the name on phones. */
 /** Font Awesome 5 Photo Video (CC BY 4.0), as used in the legacy gallery. */
+function formatViewLabel(label: string) {
+  return label.trim().replace(/\s+/gu, " ").toLowerCase()
+    .replace(/(^|[^\p{L}\p{M}\p{N}'’])(\p{L})/gu, (_, separator: string, letter: string) => separator + letter.toUpperCase());
+}
+
 function PhotoVideoIcon({ className, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 640 512" fill="currentColor" className={cn(className, "text-muted-foreground")} {...props}>
@@ -106,6 +111,7 @@ export function ProjectDetailView({ id }: { id: string }) {
     ? `https://www.google.com/maps?q=${latitude},${longitude}`
     : undefined;
   const locationDisplay = projectPlace(p);
+  const mobileLocation = p.subRegion || p.locality || p.city;
 
   return (
     <div className="w-full min-w-0 px-2 pb-20">
@@ -138,14 +144,12 @@ export function ProjectDetailView({ id }: { id: string }) {
                     •
                   </span>
                 )}
+                <span className="hidden md:inline">{locationDisplay}</span>
                 {mapsHref ? (
-                  <>
-                    <span className="hidden md:inline">{locationDisplay}</span>
-                    <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="font-medium text-[#0077B6] md:hidden">
-                      {locationDisplay}
-                    </a>
-                  </>
-                ) : <span className="max-md:text-[#0077B6]">{locationDisplay}</span>}
+                  <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="md:hidden">
+                    {mobileLocation}
+                  </a>
+                ) : <span className="md:hidden">{mobileLocation}</span>}
               </p>
               <PhoneFacts project={p} mapsHref={mapsHref} />
             </header>
@@ -189,8 +193,8 @@ export function ProjectDetailView({ id }: { id: string }) {
                   content: p.views.length ? (
                     <ul className="mt-4 grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-4" aria-label={`Views from ${p.name}`}>
                       {p.views.map((v) => (
-                        <li key={v} className="flex min-h-[100px] items-center justify-center rounded-xl border border-rez-smoke bg-white p-5 text-center text-sm shadow-sm lg:text-lg">
-                          <span className="first-letter:uppercase">{v}</span>
+                        <li key={v} className="flex min-h-[100px] min-w-0 items-center justify-center rounded-xl border border-rez-smoke bg-white px-3 py-4 text-center text-sm shadow-sm sm:p-5 lg:text-lg">
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{formatViewLabel(v)}</span>
                         </li>
                       ))}
                     </ul>

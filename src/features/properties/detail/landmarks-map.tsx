@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loadGoogleMaps, RED_PIN, type GoogleInfoWindow, type GoogleMap, type GoogleMaps, type GoogleMarker } from "@/lib/google-maps";
+import { validCoordinates } from "@/lib/listing-locality";
 import { useNearViewport } from "@/lib/use-near-viewport";
 import { cn } from "@/lib/utils";
 import type { Landmark, LatLng } from "@/types/models";
+
+const FALLBACK_CENTER: LatLng = [19.076, 72.8777];
 
 /** A popup's text, built as nodes so a place name is never read as HTML. */
 function popup(l: Landmark) {
@@ -30,7 +33,11 @@ export function LandmarksMap({ center, landmarks, className }: { center: LatLng;
   const map = useRef<GoogleMap | null>(null);
   const info = useRef<GoogleInfoWindow | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [lat, lng] = center;
+  const [projectLat, projectLng] = center;
+  // Missing project coordinates are mapped to [0, 0], which puts the map in the ocean.
+  const [lat, lng] = (projectLat !== 0 || projectLng !== 0) && validCoordinates(projectLat, projectLng)
+    ? center
+    : FALLBACK_CENTER;
 
   // Google Maps (script, map and pins) loads once the map is about to be seen, not with the page:
   // many visitors never scroll down to it (performance audit PERF-15). Until then the same

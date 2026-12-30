@@ -189,8 +189,18 @@ describe("project card: configurations Details (as rezide.in)", () => {
     expect(screen.getByText("1125 - 2550 sqft.")).toBeInTheDocument();
     expect(screen.getByText("Sale range")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Project metrics" })).getByText("₹ 3.95 Cr. - 11.47 Cr.")).toBeInTheDocument();
-    expect(screen.getByText("(Rs 44,961/- psf)")).toBeInTheDocument();
+    expect(screen.getByText("(Rs 45,000/- psf)")).toBeInTheDocument();
     expect(screen.getByText("(Rental Yield: 3.2%)")).toBeInTheDocument();
+  });
+
+  it.each([[43578, "43,600"], [43549.9, "43,500"]] as const)("formats PSF %s without intermediate rounding", (ratePerSqft, expected) => {
+    renderCard(<ProjectCard project={arbor({ ratePerSqft, saleRangeLabel: "3.80 Cr. - 5.65 Cr." })} />);
+    expect(screen.getByText(`(Rs ${expected}/- psf)`)).toBeInTheDocument();
+  });
+
+  it("hides PSF when the project has no rate", () => {
+    renderCard(<ProjectCard project={arbor({ ratePerSqft: 0, saleRangeLabel: "3.80 Cr. - 5.65 Cr." })} />);
+    expect(screen.queryByText(/psf/i)).not.toBeInTheDocument();
   });
 
   it("names the locality and sub-region under the name, or the city without one (as rezide.in)", () => {

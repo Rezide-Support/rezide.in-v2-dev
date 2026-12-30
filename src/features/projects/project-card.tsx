@@ -14,7 +14,7 @@ import { ContactBuilderDialog, preloadContactBuilder } from "./detail/contact-bu
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { projectPath, type ProjectLinkable } from "@/lib/project-url";
-import { formatAreaNumber, formatNumber, formatPrice, initials } from "@/lib/format";
+import { formatAreaNumber, formatProjectPsf, formatPrice, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ProjectMediaButtons } from "./project-media";
 import { ShareProjectButton } from "./share-project";
@@ -302,7 +302,7 @@ export function ProjectCard({ project: p, priority, fluid = false }: { project: 
               <span className="text-lg font-semibold">
                 {saleRange}
               </span>
-              {p.ratePerSqft > 0 && <span className="text-xs text-rez-graphite">(Rs {formatNumber(p.ratePerSqft)}/- psf)</span>}
+              {p.ratePerSqft > 0 && <span className="text-xs text-rez-graphite">{formatProjectPsf(p.ratePerSqft)}</span>}
             </div>
           )}
           {/* As rezide.in: the project's rent range under its price, only when the backend has one (it sends 0 for none). */}

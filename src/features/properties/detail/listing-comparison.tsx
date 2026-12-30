@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Box, ChevronDown, ChevronsUpDown, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { defaultProjectCriteria, defaultPropertyCriteria } from "@/features/search/criteria";
 import { projectQueries, propertyQueries } from "@/lib/queries";
 import { formatAreaNumber, formatDate } from "@/lib/format";
+import { propertyHref } from "@/lib/property-url";
 import { useSession } from "@/stores/session";
 import type { Property } from "@/types/models";
 import { priceLabel } from "../price-label";
@@ -19,15 +20,17 @@ import { SectionHeading } from "./detail-ui";
 import { formatRupees } from "./format";
 import { ListingComparisonPdfButton } from "./listing-file-viewer";
 import { ComparisonPhoto, comparisonPhotoUrl } from "./comparison-photo";
+import { SaveIconButton } from "./save-actions";
+import { directionCode } from "./property-fields";
 
 type ComparisonRow = {
   label: string;
-  value: (property: Property) => string | number | undefined;
+  value: (property: Property) => ReactNode;
   display?: "area-type" | "area" | "room";
   roomName?: string;
 };
 type Group = { name: string; expandable?: boolean; rows: ComparisonRow[] };
-const dash = (value: string | number | undefined) => value === undefined || value === "" ? "-" : value;
+const dash = (value: ReactNode) => value === undefined || value === "" ? "-" : value;
 const dimensionLabel = (value: number | undefined) =>
   value === undefined ? "-" : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const propertyAge = (age: number | undefined) => {
@@ -68,7 +71,21 @@ const groups: Group[] = [
     { label: "Balconies", value: p => p.balconies },
     { label: "Car parks", value: p => p.parking },
     { label: "View / Overlooking", value: p => p.view },
-    { label: "Vastu (Main Door)", value: p => p.vastuEntry || p.vastuExit ? `Entry ${p.vastuEntry ?? "-"} · Exit ${p.vastuExit ?? "-"}` : undefined },
+    {
+      label: "Vastu (Main Door)",
+      value: p => (
+        <div className="flex flex-wrap gap-2">
+          {([["Entry", p.vastuEntry], ["Exit", p.vastuExit]] as const).map(([label, direction]) => (
+            <span key={label} className="inline-flex items-center gap-2">
+              {label}
+              <span className="inline-flex h-8 w-16 shrink-0 items-center justify-center bg-[#f4f4f5] text-[13px] font-semibold text-[#171717]">
+                {directionCode(direction)}
+              </span>
+            </span>
+          ))}
+        </div>
+      ),
+    },
   ] },
   { name: "Property configuration", expandable: true, rows: [] },
   { name: "Furnishing", rows: [] },
@@ -264,12 +281,12 @@ function ProjectAmenityComparisonRows({
         <td className={cell} />
         {columns.map((property, index) => (
           <td key={property?.id ?? index} className={`${cell} text-center`}>
-            {property?.projectId && !property.projectHidden ? (
+            {property?.id ? (
               <Link
-                // A bare-id link that src/proxy.ts redirects with a backend lookup: not prefetched, so
-                // only a click pays for it (incident review FE-12).
                 prefetch={false}
-                href={`/projects/${property.projectId}`}
+                href={propertyHref(property)}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex h-8 items-center gap-2 rounded-full border border-[#d9d9d9] bg-white px-4 text-[11px] font-medium text-[#242424] shadow-sm hover:bg-[#f7f7f7]"
               >
                 View Details
@@ -428,29 +445,33 @@ export function ListingComparison({ property }: { property: Property }) {
               {columns.map((p, index) => (
                 <th key={p?.id ?? index} className={`${headerCell} w-[25%] align-top`}>
                   {p ? (
-                    <div className="flex flex-col gap-2 py-1">
-                      <div className="relative overflow-hidden rounded-lg border border-[#e4e4e4] bg-[#f9f9f9]">
+                    <div className="relative rounded-lg bg-[#ededed] p-2 pb-4">
+                      <div className="relative aspect-[4/3] border border-[#bdbdbd]">
                         <Image
                           src={p.images[0] ?? "/images/placeholder-property.jpg"}
                           alt={p.title}
                           width={320}
                           height={240}
-                          className="h-[210px] w-full bg-[#f2f2f2] object-contain"
+                          className="h-full w-full object-contain"
                         />
-                        <button
-                          type="button"
-                          aria-label={`Remove ${p.title} from comparison`}
-                          className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full border border-white/80 bg-white/90 text-[12px] font-medium text-[#333] shadow-sm print:hidden"
-                          onClick={() => remove(p.id)}
-                        >
-                          ×
-                        </button>
+                        <SaveIconButton
+                          list="shortlist"
+                          kind="property"
+                          id={p.id}
+                          title={p.title}
+                          intent={p.intent}
+                          className="absolute top-2.5 right-4 size-7 rounded-full bg-transparent! hover:bg-white/80! print:hidden"
+                        />
                       </div>
-
-                      <div className="flex flex-col gap-1">
-                        <span className="text-[13px] font-semibold text-[#1c1c1c]">{p.title}</span>
-                        <span className="text-[12px] text-[#5f5f5f]">{p.locality}, {p.city}</span>
-                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${p.title} from comparison`}
+                        className="absolute -top-2 -right-1 z-10 flex size-6 items-center justify-center rounded-full border border-[#dedede] bg-[#fafafa] text-[#ff5656] hover:bg-white print:hidden"
+                        onClick={() => remove(p.id)}
+                      >
+                        <X className="size-4" aria-hidden />
+                      </button>
+                      <p className="mt-2 text-center text-sm font-semibold text-[#262626]">{p.title}</p>
                     </div>
                   ) : ids[index] ? (
                     <div className="py-2 text-[12px] text-[#4a4a4a]">

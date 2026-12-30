@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Intent } from "@/types/models";
+import { usePageCompare } from "@/features/compare/page-compare";
 
 /**
  * Shortlist and Compare, saved ON THIS DEVICE ONLY (localStorage).
@@ -18,6 +19,11 @@ export type SavedItem = { kind: SavedKind; id: string; title: string; intent?: I
 
 /** Compare holds a handful of items per group (Sale, Rental, Projects), as on rezide.in. */
 export const COMPARE_LIMIT = 3;
+
+export function projectsForComparison(items: SavedItem[], pinned: SavedItem | null) {
+  const projects = items.filter(item => item.kind === "project" && item.id !== pinned?.id);
+  return pinned ? [pinned, ...projects].slice(0, COMPARE_LIMIT) : projects;
+}
 
 export type CompareGroup = "sale" | "rent" | "projects";
 
@@ -63,7 +69,12 @@ export const useSavedStore = create<SavedState>()(
           set({ [list]: items.filter((x) => !same(x, item)) } as Partial<SavedState>);
           return "removed";
         }
-        if (list === "compare" && items.filter((x) => compareGroupOf(x) === compareGroupOf(item)).length >= COMPARE_LIMIT) return "limit";
+        if (list === "compare") {
+          const count = item.kind === "project"
+            ? projectsForComparison(items, usePageCompare.getState().pinned).length
+            : items.filter(x => compareGroupOf(x) === compareGroupOf(item)).length;
+          if (count >= COMPARE_LIMIT) return "limit";
+        }
         set({ [list]: [...items, { ...item, savedAt: now.toISOString() }] } as Partial<SavedState>);
         return "added";
       },

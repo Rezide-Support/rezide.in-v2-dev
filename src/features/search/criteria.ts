@@ -1,3 +1,4 @@
+import { normalizeProjectFilters } from "../projects/project-filter-options";
 import { formatAreaNumber } from "@/lib/format";
 import { AREA_BANDS, CATEGORIES, DEFAULT_CITY } from "@/lib/constants";
 import type {
@@ -358,12 +359,12 @@ export function parseProjectCriteria(params: ParamsLike): ProjectSearchCriteria 
     possessionAfter: optionalInt(params.get("possessionAfter"), 2000),
     projectPeriod: params.get("period")?.trim() || undefined,
     views: clean(params.getAll("view")),
-    projectTypes: clean(params.getAll("ptype")),
-    unitTypes: clean(params.getAll("unit")),
-    bhk: clean(params.getAll("bhk")),
+    projectTypes: normalizeProjectFilters("projectTypes", clean(params.getAll("ptype"))),
+    unitTypes: normalizeProjectFilters("unitTypes", clean(params.getAll("unit"))),
+    bhk: normalizeProjectFilters("bhk", clean(params.getAll("bhk"))),
     areaMin: optionalArea(params.get("amin")),
     areaMax: optionalArea(params.get("amax")),
-    media: clean(params.getAll("with")),
+    media: normalizeProjectFilters("media", clean(params.getAll("with"))),
     sort: isProjectSort(params.get("sort")) ? (params.get("sort") as ProjectSortKey) : "latest",
     page: pageOf(params.get("page")),
     perPage: (PER_PAGE_OPTIONS as readonly number[]).includes(perPage) ? perPage : 9,

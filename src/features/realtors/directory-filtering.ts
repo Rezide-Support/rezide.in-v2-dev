@@ -38,10 +38,10 @@ export function directoryOptions(firms: DirectoryFirm[]): DirectoryOptions {
 }
 
 /** Apply person filters before counting and pagination; missing values never match known values. */
-export function matchesDirectoryPerson(person: DirectoryPerson, filters: { broker: string[]; specializations: string[]; language: string; gender: "" | DirectoryGender }) {
-  const name = normalizeName(person.name);
-  if (filters.broker.length && !filters.broker.some(term => name.includes(normalizeName(term)))) return false;
+export function matchesDirectoryPerson(person: DirectoryPerson, firmName: string, filters: { broker: string[]; specializations: string[]; language: string; gender: "" | DirectoryGender }) {
+  const names = [normalizeName(person.name), normalizeName(firmName)];
+  if (filters.broker.length && !filters.broker.some(term => names.some(name => name.includes(normalizeName(term))))) return false;
   if (filters.specializations.length && !filters.specializations.some(selected => person.specializations.some(value => normalize(value) === normalize(selected)))) return false;
   if (filters.language && !person.languages.some(value => normalize(languageLabel(value)) === normalize(languageLabel(filters.language)))) return false;
-  return !filters.gender || genderFromSalutation(person.salutation) === filters.gender;
+  return !filters.gender || filters.gender === "Not specified" || genderFromSalutation(person.salutation) === filters.gender;
 }

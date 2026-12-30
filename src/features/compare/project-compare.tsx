@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, ChevronDown, ChevronsUpDown, ChevronUp, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { toast } from "sonner";
 import { CoverImage } from "@/components/common/cover-image";
@@ -17,10 +17,10 @@ import { projectHref } from "@/features/projects/project-card";
 import { SaveIconButton } from "@/features/properties/detail/save-actions";
 import { locationQueries, projectQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { COMPARE_LIMIT, useCompareItems, useSavedStore, type SavedItem } from "@/stores/saved";
+import { COMPARE_LIMIT, projectsForComparison, useCompareItems, useSavedStore, type SavedItem } from "@/stores/saved";
+import { usePageCompare } from "./page-compare";
 import type { Project } from "@/types/models";
 import { useCompareEntries, type CompareEntry } from "./compare-data";
-import { usePageCompare } from "./page-compare";
 
 /*
  * rezide.in's "Compare Project" section on a project page (signed-in visitors), styled and
@@ -141,29 +141,19 @@ export function AmenityList({ names }: { names: string[] }) {
 type ProjectRef = { id: string; title: string };
 const asItem = (p: ProjectRef): SavedItem => ({ kind: "project", id: p.id, title: p.title, savedAt: "" });
 
-/**
- * The compared projects and how a column is added or taken out. On /compare that's the compare
- * list (the cards' picks). On a project's page (`pinned`) it's that page's own comparison: the
- * project first (it can't be taken out), then only what's added in this section, which also
- * joins the compare list. The cards' picks don't show there.
- */
 type ListedProjects = { ids: string[]; onChange: (ids: string[]) => void };
 
-function useCompareColumns(pinned?: ProjectRef, listed?: ListedProjects) {
-  const saved = useCompareItems().filter((i) => i.kind === "project");
-  const { toggle, remove } = useSavedStore.getState();
-  const [added, setAdded] = useState<ProjectRef[]>([]);
-  // The header shows this page's comparison while it's open (see page-compare.ts).
-  const setPage = usePageCompare((s) => s.set);
+function useCompareColumns(listed?: ListedProjects, pinned?: ProjectRef) {
+  const saved = projectsForComparison(useCompareItems(), pinned ? asItem(pinned) : null);
   const pinnedId = pinned?.id;
-  const pinnedTitle = pinned?.title ?? "";
+  const pinnedTitle = pinned?.title;
   useEffect(() => {
     if (!pinnedId) return;
-    setPage([{ id: pinnedId, title: pinnedTitle }, ...added.filter((p) => p.id !== pinnedId)].map(asItem));
-    return () => setPage(null);
-  }, [pinnedId, pinnedTitle, added, setPage]);
-  // The ones this section put in the compare list, taken out with their column.
-  const joined = useRef(new Set<string>());
+    const { setPinned } = usePageCompare.getState();
+    setPinned(asItem({ id: pinnedId, title: pinnedTitle ?? "" }));
+    return () => setPinned(null);
+  }, [pinnedId, pinnedTitle]);
+  const { toggle, remove } = useSavedStore.getState();
   if (listed) {
     // /compare opened from a project page's navbar menu: just those projects (the link's ?ids=).
     const items = listed.ids.map((id) => asItem({ id, title: "" }));
@@ -184,45 +174,24 @@ function useCompareColumns(pinned?: ProjectRef, listed?: ListedProjects) {
       },
     };
   }
-  if (!pinned) {
-    return {
-      items: saved,
-      add: (p: ProjectRef) => {
-        const result = toggle("compare", asItem(p));
-        if (result === "limit") toast.error(`You can only compare ${COMPARE_LIMIT} projects at a time`);
-        else toast.success("Added to compare");
-      },
-      remove: (p: ProjectRef) => {
-        remove("compare", asItem(p));
-        toast.success("Removed from compare");
-      },
-    };
-  }
-  const items = [pinned, ...added.filter((p) => p.id !== pinned.id)].map(asItem);
   return {
-    items,
+    items: saved,
     add: (p: ProjectRef) => {
-      if (items.some((i) => i.id === p.id)) return;
-      if (items.length >= COMPARE_LIMIT) {
-        toast.error(`You can only compare ${COMPARE_LIMIT} projects at a time`);
-        return;
-      }
-      setAdded((a) => [...a, p]);
-      if (!saved.some((i) => i.id === p.id) && toggle("compare", asItem(p)) === "added") joined.current.add(p.id);
-      toast.success("Added to compare");
+      if (saved.some(item => item.id === p.id)) return;
+      const result = toggle("compare", asItem(p));
+      if (result === "limit") toast.error(`You can only compare ${COMPARE_LIMIT} projects at a time`);
+      else toast.success("Added to compare");
     },
     remove: (p: ProjectRef) => {
-      setAdded((a) => a.filter((x) => x.id !== p.id));
-      if (joined.current.delete(p.id)) remove("compare", asItem(p));
+      remove("compare", asItem(p));
       toast.success("Removed from compare");
     },
   };
 }
 
-/** `pinned`: the project whose page this is (see useCompareColumns). */
 /** `listed`: /compare showing just the projects its link carries (see pageCompareHref). */
-export function ProjectCompare({ pinned, listed }: { pinned?: ProjectRef; listed?: ListedProjects } = {}) {
-  const { items, add, remove } = useCompareColumns(pinned, listed);
+export function ProjectCompare({ listed, pinned }: { listed?: ListedProjects; pinned?: ProjectRef } = {}) {
+  const { items, add, remove } = useCompareColumns(listed, pinned);
   const entries = useCompareEntries(items);
   const [allAmenities, setAllAmenities] = useState(false);
   const slots: (CompareEntry | undefined)[] = Array.from({ length: COMPARE_LIMIT }, (_, i) => entries[i]);

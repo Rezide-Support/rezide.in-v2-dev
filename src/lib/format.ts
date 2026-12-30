@@ -14,6 +14,10 @@ export function formatPrice(value: number, opts: { monthly?: boolean; compact?: 
   return opts.monthly ? `${out} / mo` : out;
 }
 
+// Project cards display the backend average directly to three significant digits.
+const projectPsf = new Intl.NumberFormat("en-IN", { maximumSignificantDigits: 3 });
+export const formatProjectPsf = (rate: number) => `(Rs ${projectPsf.format(rate)}/- psf)`;
+
 export const formatNumber = (n: number) => n.toLocaleString("en-IN");
 
 export const formatAreaNumber = (value: number | string) =>

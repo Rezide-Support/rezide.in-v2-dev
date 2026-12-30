@@ -92,7 +92,7 @@ describe("mapping", () => {
       possessionYear: 2027,
       possessionLabel: "Possession Jun 2027",
       priceFrom: 16191928,
-      ratePerSqft: 34305,
+      ratePerSqft: 34305.4,
       acres: 3.18,
       towers: 3,
       amenities: ["Adult Swimming Pool", "Cafe"],

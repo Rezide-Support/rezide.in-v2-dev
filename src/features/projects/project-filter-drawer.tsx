@@ -1,5 +1,6 @@
 "use client";
 
+import { projectFilterOptions } from "./project-filter-options";
 import { ToggleChip } from "@/components/common/chip";
 import { FilterOptionsDropdown } from "@/components/common/filter-options-dropdown";
 import { ApplyContent } from "@/components/common/multi-select-dialog";
@@ -14,17 +15,6 @@ import type { ProjectSearchCriteria } from "@/types/models";
  * app's property Filters drawer. The values are the ones rezide.in sends to the backend.
  */
 
-/** rezide.in's project types; the backend filters on these ids. */
-export const PROJECT_TYPE_OPTIONS = [
-  { value: "650c671ba3021fab1835c038", label: "Gated amenities" },
-  { value: "65320fb5d47054bedb0a9c28", label: "Gated no amenities" },
-  { value: "650c6732a3021fab1835c045", label: "Standalone" },
-  { value: "655ca24bce88a45e413f05bc", label: "Standalone no amenities" },
-];
-export const PROJECT_UNIT_TYPES = ["Studio", "Apartment", "Jodi", "Duplex", "Penthouse", "Independent floor", "Independent house", "Villa"];
-export const PROJECT_BHK_OPTIONS = ["1 BHK", "1.5 BHK", "2 BHK", "2.5 BHK", "3 BHK", "3.5 BHK", "4 BHK", "4.5 BHK", "5 BHK", "5+ BHK"];
-/** "Project With Video / VR". */
-export const PROJECT_MEDIA_OPTIONS = ["Video", "VR Tour"];
 /** "Area Range (250 - 10000 sqft)": rezide.in's min and max choices. */
 export const PROJECT_AREA_MIN = [250, 300, 400, 500, 1000, 1500, 2000, 3000, 4000, 5000];
 export const PROJECT_AREA_MAX = [...PROJECT_AREA_MIN, 10000];
@@ -33,13 +23,13 @@ export const formatSqft = (n: number) => `${formatAreaNumber(n)} sq. ft`;
 
 type ArrayKey = "projectTypes" | "unitTypes" | "bhk" | "media";
 const GROUPS: { key: ArrayKey; label: string; options: { value: string; label: string }[] }[] = [
-  { key: "projectTypes", label: "Project type", options: PROJECT_TYPE_OPTIONS },
-  { key: "unitTypes", label: "Unit type", options: PROJECT_UNIT_TYPES.map((v) => ({ value: v, label: v })) },
-  { key: "bhk", label: "BHK", options: PROJECT_BHK_OPTIONS.map((v) => ({ value: v, label: v })) },
+  { key: "projectTypes", label: "Project type", options: projectFilterOptions.projectTypes },
+  { key: "unitTypes", label: "Unit type", options: projectFilterOptions.unitTypes },
+  { key: "bhk", label: "BHK", options: projectFilterOptions.bhk },
 ];
 /** The area dropdowns, the size and shape of the drawer's chips (ToggleChip size "sm": h-9, px-3.5, 13px). */
 const AREA_TRIGGER = "h-9 min-h-9 rounded-full py-0 text-[13px]";
-const MEDIA_GROUP ={ key: "media" as const, label: "Project with Video / VR", options: PROJECT_MEDIA_OPTIONS.map((v) => ({ value: v, label: v })) };
+const MEDIA_GROUP ={ key: "media" as const, label: "Project with Video / VR", options: projectFilterOptions.media };
 
 export const RESET_DRAWER: Partial<ProjectSearchCriteria> = { projectTypes: [], unitTypes: [], bhk: [], media: [], areaMin: undefined, areaMax: undefined };
 

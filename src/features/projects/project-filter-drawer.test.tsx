@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { defaultProjectCriteria } from "@/features/search/criteria";
+import { defaultProjectCriteria, parseProjectCriteria } from "@/features/search/criteria";
 import { ProjectFilterDrawer, countDrawerFilters, drawerChips } from "./project-filter-drawer";
 
 describe("project Filters drawer (rezide.in's Project Filters)", () => {
@@ -29,9 +29,22 @@ describe("project Filters drawer (rezide.in's Project Filters)", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it("matches mixed-case filters once and preserves the API spelling", async () => {
+    const criteria = parseProjectCriteria(new URLSearchParams("ptype=gAtEd+NO+Amenities&unit=INDEPENDENT+fLoOr&unit=Independent+floor&bhk=2+bhK&with=vr+TOUR"));
+    expect(criteria.unitTypes).toEqual(["Independent floor"]);
+    expect(criteria.projectTypes).toEqual(["65320fb5d47054bedb0a9c28"]);
+    const labels = ["Gated No Amenities", "Independent Floor", "2 BHK", "VR Tour"];
+    expect(drawerChips(criteria).map((chip) => chip.label)).toEqual(labels);
+    const update = vi.fn();
+    render(<ProjectFilterDrawer open onOpenChange={vi.fn()} criteria={criteria} update={update} total={1} pending={false} onApply={vi.fn()} />);
+    for (const name of labels) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Independent Floor" }));
+    expect(update).toHaveBeenCalledWith({ unitTypes: [] });
+  });
+
   it("names and counts the chosen filters", () => {
     const c = defaultProjectCriteria({ projectTypes: ["650c671ba3021fab1835c038"], media: ["VR Tour"], areaMin: 500 });
-    expect(drawerChips(c).map((chip) => chip.label)).toEqual(["Gated amenities", "VR Tour", "Above 500 sq. ft"]);
+    expect(drawerChips(c).map((chip) => chip.label)).toEqual(["Gated Amenities", "VR Tour", "Above 500 sq. ft"]);
     expect(countDrawerFilters(c)).toBe(3);
   });
 });

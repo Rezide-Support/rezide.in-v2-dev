@@ -29,7 +29,7 @@ const rupees = (n: number | undefined) => (n === undefined ? DASH : formatRupees
 function cells(t: Transaction, kind: TransactionKind): string[] {
   const first = [t.date ? formatDate(t.date) : DASH, t.wing ?? DASH, t.flat ?? DASH, t.config ?? DASH, t.areaSqft === undefined ? DASH : `${formatArea(t.areaSqft)}${t.areaLabel ? ` (${t.areaLabel})` : ""}`];
   return kind === "sale"
-    ? [...first, price(t.value), rupees(t.ratePerSqft), price(t.readyReckoner)]
+    ? [...first, price(t.value), t.ratePerSqft === undefined ? DASH : `${formatRupees(t.ratePerSqft)}/-`, price(t.readyReckoner)]
     : [...first, price(t.securityDeposit), price(t.monthlyRent, true), rupees(t.ratePerSqft)];
 }
 

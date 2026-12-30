@@ -94,7 +94,7 @@ const card = (over: Partial<ServiceProjectCard> = {}): ServiceProjectCard => ({
   towers: 3,
   units: 684,
   amenities: { top: ["Adult Swimming Pool", "Cafe"], total: 2 },
-  price: { saleMin: 16191928, saleMax: 65000000, ratePerSqft: 34305, label: "1.62 Cr. - 6.50 Cr." },
+  price: { saleMin: 16191928, saleMax: 65000000, ratePerSqft: 34305.4, label: "1.62 Cr. - 6.50 Cr." },
   rent: { min: 50000, max: 177867, label: "50K - 1.78L" },
   reraIds: ["P519", "P520"],
   images: [{ label: null, key: "photo1" }],
@@ -485,7 +485,8 @@ describe("listing detail", () => {
 
   it("shows the page's fields, and only what the owner shows", async () => {
     service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail() });
-    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
+    backend.onGet("/inventory/Listing/67f0e8445817e6ef8d80f822").reply(200, { listing_details: { bhk: { _id: "bhk-id" } } });
+    backend.onPost("/inventory/Listing/mobile/all").reply(200, { data: [] });
     backend.onAny().reply(200, {});
     const { property } = await getListingDetail("67f0e8445817e6ef8d80f822");
     expect(property).toMatchObject({
@@ -509,8 +510,9 @@ describe("listing detail", () => {
     expect(property.floor).toBeUndefined();
     expect(property.complexPhotos?.map((p) => p.url)).toEqual(["https://cdn.rezide.in/images/elev.jpeg", "https://cdn.rezide.in/images/gym.jpeg"]);
     expect(property.planPhotos).toEqual([{ url: "https://cdn.rezide.in/images/unit-plan.jpeg", label: "Unit Plan" }]);
-    // The listing itself comes from the service, not the backend.
-    expect(backend.history.get.filter((r) => r.url?.startsWith("/inventory/Listing/"))).toHaveLength(0);
+    expect(backend.history.get.filter((r) => r.url?.startsWith("/inventory/Listing/"))).toHaveLength(1);
+    const similarRequest = backend.history.post.find((r) => r.url === "/inventory/Listing/mobile/all");
+    expect(JSON.parse(similarRequest?.data)).toEqual({ bhk: "bhk-id", pageSize: 10, property_purpose: "rent" });
   });
 
   it("marks a hidden project hidden", async () => {

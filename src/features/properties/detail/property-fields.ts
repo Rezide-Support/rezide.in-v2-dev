@@ -5,7 +5,7 @@ export type FieldRow = { label: string; value: string };
 
 const na = (v: string | number | undefined | null) => (v === undefined || v === null || v === "" ? "-" : String(v));
 
-const directionCode = (value?: string) => {
+export const directionCode = (value?: string) => {
   const codes: Record<string, string> = { north: "N", south: "S", east: "E", west: "W", northeast: "NE", northwest: "NW", southeast: "SE", southwest: "SW" };
   return value ? codes[value.trim().toLowerCase().replace(/[\s-]+/g, "")] ?? value : "-";
 };

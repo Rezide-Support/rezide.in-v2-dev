@@ -13,6 +13,7 @@ import { useSession } from "@/stores/session";
 import { useOpenSignIn } from "@/features/auth/sign-in-modal";
 import type { Intent } from "@/types/models";
 import { ShareButton } from "../share-button";
+import { usePageCompare } from "@/features/compare/page-compare";
 
 const COPY: Record<SavedList, { add: string; remove: string; label: string }> = {
   shortlist: { add: "Shortlisted", remove: "Removed from shortlist", label: "Shortlist" },
@@ -89,6 +90,7 @@ export function useSaveToggle(list: SavedList, kind: SavedKind, id: string, titl
   const accountList = accountCapable && !!session?.user.id;
   const account = useAccountShortlist(accountList ? session.user.id : "", id, title, projectShortlist ? "project" : intent);
   const device = useIsSaved(list, kind, id);
+  const pinned = usePageCompare(s => list === "compare" && kind === "project" && s.pinned?.id === id);
   const toggle = useSavedStore((s) => s.toggle);
   const pendingKey = `${list}:${kind}:${id}`;
 
@@ -118,13 +120,14 @@ export function useSaveToggle(list: SavedList, kind: SavedKind, id: string, titl
       return;
     }
     writePending(null);
-    if (!device) toggleOnDevice();
+    if (!device && !pinned) toggleOnDevice();
   });
   // Runs when signing in, the account's list loading or the saved state changes, not after every
   // render of every save button (performance audit PERF-13).
   useEffect(() => finishPending(), [session, pendingKey, accountList, ready, accountOn, device]);
 
   const run = () => {
+    if (pinned) return;
     if (accountList) return account.run();
     // As rezide.in: a guest who taps shortlist (project or listing) or compare gets the sign-in popup;
     // the action is done once they're signed in.
@@ -135,11 +138,11 @@ export function useSaveToggle(list: SavedList, kind: SavedKind, id: string, titl
     }
     toggleOnDevice();
   };
-  return { on: accountList ? account.on : device, run };
+  return { on: accountList ? account.on : device || pinned, run, pinned };
 }
 
 function SaveButton({ list, kind, id, title, intent, compact, className }: { list: SavedList; kind: SavedKind; id: string; title: string; intent?: Intent; compact?: boolean; className?: string }) {
-  const { on, run } = useSaveToggle(list, kind, id, title, intent);
+  const { on, run, pinned } = useSaveToggle(list, kind, id, title, intent);
   const IconCmp = list === "shortlist" ? Heart : Scale;
   return (
     <Button
@@ -147,6 +150,7 @@ function SaveButton({ list, kind, id, title, intent, compact, className }: { lis
       size={compact ? "icon" : "default"}
       onClick={run}
       aria-pressed={on}
+      aria-disabled={pinned || undefined}
       aria-label={compact ? `${COPY[list].label} ${title}` : undefined}
       className={cn(!compact && "px-2.5 font-medium whitespace-nowrap", on && "text-rez-mocaccino-ink", className, compact && "bg-white text-[#747480] hover:bg-white hover:text-black", compact && on && (list === "shortlist" ? "text-[#ef4444] hover:text-[#ef4444]" : "text-[#22c55e] hover:text-[#22c55e]"))}
     >

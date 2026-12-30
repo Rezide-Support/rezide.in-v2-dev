@@ -10,7 +10,7 @@ import { ShareButton } from "@/features/properties/share-button";
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { formatAreaRange, formatPriceRange } from "@/features/properties/detail/format";
 import { SaveIconButton } from "@/features/properties/detail/save-actions";
-import { formatAreaNumber, formatNumber } from "@/lib/format";
+import { formatAreaNumber, formatProjectPsf } from "@/lib/format";
 import { projectPath } from "@/lib/project-url";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/types/models";
@@ -135,7 +135,7 @@ export function ProjectWideCard({ project: p, similar = false }: { project: Proj
           {saleRange && <dl>
             <dt className="text-sm font-semibold text-rez-graphite">Sale range</dt>
             <dd className="text-lg font-semibold">{saleRange}</dd>
-            {p.ratePerSqft > 0 && <dd className="text-xs text-rez-graphite">(Rs {formatNumber(p.ratePerSqft)}/- psf)</dd>}
+            {p.ratePerSqft > 0 && <dd className="text-xs text-rez-graphite">{formatProjectPsf(p.ratePerSqft)}</dd>}
           </dl>}
           {rentRange && <dl>
             <dt className="text-sm font-semibold text-rez-graphite">Rent range</dt>

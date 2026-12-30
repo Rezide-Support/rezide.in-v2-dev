@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -61,7 +61,7 @@ function Banner({ images: photos, name, className }: { images: string[]; name: s
             aria-label="Previous photo"
             className="absolute top-1/2 left-6 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full border bg-white text-black md:flex"
           >
-            <ChevronLeft className="size-4" aria-hidden />
+            <ArrowLeft className="size-4" aria-hidden />
           </button>
           <button
             type="button"
@@ -69,7 +69,7 @@ function Banner({ images: photos, name, className }: { images: string[]; name: s
             aria-label="Next photo"
             className="absolute top-1/2 right-6 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full border bg-white text-black md:flex"
           >
-            <ChevronRight className="size-4" aria-hidden />
+            <ArrowRight className="size-4" aria-hidden />
           </button>
         </>
       )}
@@ -127,14 +127,18 @@ export function LocalityView({ locality: l }: { locality: LocalityDetail }) {
             photo and the welcome card are seen whole without scrolling. Never shorter than the card needs. */}
         <Banner images={l.images} name={l.name} className="col-start-1 row-start-1 h-[calc((100svh-65px)/var(--page-zoom,1))] min-h-[460px] w-full" />
         {/* Above the banner (which is positioned, so it would otherwise paint over this). */}
-        <div className="pointer-events-none relative z-10 col-start-1 row-start-1 mr-5 flex items-center justify-end">
-          <div className="pointer-events-auto mx-3 rounded-xl bg-white p-10 shadow-rez-lg md:mx-8">
+        <div className="pointer-events-none relative z-10 col-start-1 row-start-1 mr-[11%] flex items-center justify-end">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={`About ${l.name}`}
+            className="pointer-events-auto max-h-[284px] w-[min(100%,446px)] overflow-y-auto pr-4 [zoom:calc(1/var(--page-zoom,1))] [scrollbar-color:transparent_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin] hover:[scrollbar-color:white_transparent] focus-visible:[scrollbar-color:white_transparent]"
+          >
             <Welcome
               l={l}
-              className="h-[300px] w-[450px] overflow-y-auto p-4 pr-2"
-              // The project page's title sizes (28px, 32px on large screens) and its 15px body text.
-              titleClass="px-4 py-5 text-[28px] lg:text-[32px]"
-              textClass="px-4 pb-4 text-sm leading-relaxed lg:text-[15px]"
+              className="bg-white p-4 pt-5"
+              titleClass="text-[28px] leading-[1.1] lg:text-4xl lg:leading-10"
+              textClass="mt-5 text-sm leading-5"
             />
           </div>
         </div>

@@ -80,6 +80,7 @@ describe("login card kept by Next between visits (cacheComponents)", () => {
     await toOtpStep(user);
     await user.type(screen.getByRole("textbox", { name: /digit code/ }), "1234");
     expect(await screen.findByText(/Signed in\. Taking you to/)).toBeInTheDocument();
+    expect(backend.history.get.filter((r) => r.url?.includes("/login/user/"))).toHaveLength(1);
 
     // Off to the account page (the login page is hidden), sign out, then the account icon brings it back.
     await show(false);
@@ -89,6 +90,23 @@ describe("login card kept by Next between visits (cacheComponents)", () => {
     expect(screen.queryByText(/Signed in\. Taking you to/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("10-digit mobile number")).toHaveValue("");
+  });
+
+  it("verifies a pasted OTP and retries only after the user completes a corrected code", async () => {
+    backend.onGet(/\/user\/user\/login\/otp\/mobile\/919820012345/).reply(200, {});
+    backend.onGet(/\/user\/user\/login\/user\/1234/).reply(400, { message: "Invalid OTP" });
+    backend.onGet(/\/user\/user\/login\/user\/1235/).reply(200, { data: { _id: "u1", firstname: "Asha", phone: "919820012345" } });
+    const user = userEvent.setup();
+    renderPage();
+    await toOtpStep(user);
+    await user.click(screen.getByRole("textbox", { name: /digit code/ }));
+    await user.paste("1234");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /digit code/ })).toHaveAttribute("aria-invalid", "true"));
+    await user.keyboard("{Backspace}");
+    expect(backend.history.get.filter((r) => r.url?.includes("/login/user/"))).toHaveLength(1);
+    await user.keyboard("5");
+    expect(await screen.findByText(/Signed in\. Taking you to/)).toBeInTheDocument();
+    expect(backend.history.get.filter((r) => r.url?.includes("/login/user/"))).toHaveLength(2);
   });
 
   it("keeps a sign-in still in progress when the visitor steps away and back", async () => {

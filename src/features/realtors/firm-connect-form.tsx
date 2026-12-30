@@ -15,6 +15,15 @@ import { useSession } from "@/stores/session";
 const FIELD =
   "h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_LENGTH = 10;
+
+function nationalPhoneDigits(value: string, country: CountryIso2) {
+  const digits = value.replace(/\D/g, "");
+  const dialCode = dialCodeOf(country);
+  return value.trimStart().startsWith("+") && digits.startsWith(dialCode)
+    ? digits.slice(dialCode.length)
+    : digits;
+}
 
 type Values = { fullName: string; phone: string; email: string };
 type Errors = Partial<Record<keyof Values, string>>;
@@ -23,7 +32,7 @@ function validate(v: Values): Errors {
   const e: Errors = {};
   if (!v.fullName.trim()) e.fullName = "Full name is required";
   else if (!personalNamePattern.test(v.fullName.trim())) e.fullName = personalNameMessage;
-  if (v.phone.replace(/\D/g, "").length < 6) e.phone = "Please enter a valid phone number";
+  if (v.phone.length !== PHONE_LENGTH) e.phone = "Enter valid number";
   if (!EMAIL.test(v.email.trim())) e.email = "Please enter a valid email address";
   return e;
 }
@@ -36,9 +45,10 @@ function validate(v: Values): Errors {
 export function FirmConnectForm({ firmId }: { firmId: string }) {
   const { session } = useSession();
   const user = session?.user;
+  const savedPhone = nationalPhoneDigits(user?.phone ?? "", "in");
   const empty: Values = {
     fullName: [user?.firstName, user?.lastName].map((part) => part?.trim()).filter(Boolean).join(" "),
-    phone: user?.phone ?? "",
+    phone: savedPhone.length <= PHONE_LENGTH ? savedPhone : "",
     email: user?.email ?? "",
   };
   const [values, setValues] = useState<Values>(empty);
@@ -62,12 +72,13 @@ export function FirmConnectForm({ firmId }: { firmId: string }) {
 
   const mutation = useMutation({
     mutationFn: (v: Values) =>
-      sendFirmEnquiry({ firmId, firstName: v.fullName, lastName: "", email: v.email, mobile: `+${dialCodeOf(country)}${v.phone.replace(/\D/g, "")}` }),
+      sendFirmEnquiry({ firmId, firstName: v.fullName, lastName: "", email: v.email, mobile: `+${dialCodeOf(country)}${v.phone}` }),
     onSuccess: (res, v) => {
       const name = v.fullName.trim();
       setDone({ title: "Request received", description: res?.message || `Thanks${name ? `, ${name}` : ""}! Our realtor partner will reach out shortly.` });
       toast.success(res?.message || "Your request has been submitted.");
       setValues(empty);
+      setCountry("in");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -124,7 +135,7 @@ export function FirmConnectForm({ firmId }: { firmId: string }) {
               type="tel"
               inputMode="numeric"
               value={values.phone}
-              onChange={(e) => set("phone")(e.target.value.replace(/\D/g, "").slice(0, 14))}
+              onChange={(e) => set("phone")(nationalPhoneDigits(e.target.value, country).slice(0, PHONE_LENGTH))}
               aria-invalid={!!errors.phone}
               aria-describedby={errors.phone ? "firm-phone-error" : undefined}
               autoComplete="tel-national"

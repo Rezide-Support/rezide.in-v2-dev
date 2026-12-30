@@ -85,13 +85,14 @@ export function ContactForm({ project: p, developerName, developerId, onContact 
   const user = session?.user;
   const [v, setV] = useState<Values>({
     name: user ? `${user.firstName} ${user.lastName}`.trim() : "",
-    mobile: user?.phone ?? "",
+    mobile: (user?.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").slice(0, 10),
     email: user?.email ?? "",
     homeLoan: false,
     siteVisits: false,
     terms: false,
   });
   const [errors, setErrors] = useState<Errors>({});
+  const [mobileOverflow, setMobileOverflow] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const set = <K extends keyof Values>(k: K, value: Values[K]) => {
@@ -152,13 +153,30 @@ export function ContactForm({ project: p, developerName, developerId, onContact 
           <h3 className="text-xs font-semibold text-gray-800 lg:text-base">Fill the below form to get sponsor contact info.</h3>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Name</span>
-            <input value={v.name} onChange={(e) => set("name", cleanPersonalNameInput(e.currentTarget))} placeholder="Name" autoComplete="name" aria-invalid={!!errors.name} className={inputCls(errors.name)} />
-            {errorText(errors.name)}
+            <input value={v.name} maxLength={60} onChange={(e) => set("name", cleanPersonalNameInput(e.currentTarget))} placeholder="Name" autoComplete="name" aria-invalid={!!errors.name} className={inputCls(errors.name)} />
+            <span aria-live="polite" className="empty:hidden">
+              {errorText(errors.name ?? (v.name.length >= 60 ? "Name cannot exceed 60 characters." : undefined))}
+            </span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Mobile number</span>
-            <input value={v.mobile} onChange={(e) => set("mobile", e.target.value.replace(/[^\d+ -]/g, "").replace(/(?!^)\+/g, ""))} placeholder="Mobile No." inputMode="tel" autoComplete="tel" aria-invalid={!!errors.mobile} className={inputCls(errors.mobile)} />
-            {errorText(errors.mobile)}
+            <input
+              value={v.mobile}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+                setMobileOverflow(digits.length > 10);
+                if (digits.length > 10 && v.mobile.length === 10) return;
+                set("mobile", digits.slice(0, 10));
+              }}
+              placeholder="Mobile No."
+              inputMode="numeric"
+              autoComplete="tel-national"
+              aria-invalid={!!errors.mobile}
+              className={inputCls(errors.mobile)}
+            />
+            <span aria-live="polite" className="empty:hidden">
+              {errorText(mobileOverflow ? "Mobile number cannot exceed 10 digits." : errors.mobile)}
+            </span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Email</span>

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Create your account" };
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-[#eceef5]" />}>
+    <Suspense fallback={<div className="min-h-dvh bg-white" />}>
       <AuthScreen mode="signup" />
     </Suspense>
   );

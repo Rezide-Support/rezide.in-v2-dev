@@ -173,7 +173,7 @@ export function toProject(row: BackendProjectRow, city: string, statusOverride?:
     bhkOptions: toBhkOptions(row.bhk),
     priceFrom: row.saleRange?.minimumPriceRange ?? 0,
     priceTo: row.saleRange?.maximumPriceRange ?? 0,
-    ratePerSqft: Math.round(row.saleRange?.avgRate ?? 0),
+    ratePerSqft: Number(row.saleRange?.avgRate ?? 0),
     rentFrom: row.rentRange?.minimumPriceRange || undefined,
     rentTo: row.rentRange?.maximumPriceRange || undefined,
     areaRangeLabel: row.area?.trim() || undefined,

@@ -47,7 +47,8 @@ const dateLabel = (iso: string | undefined) =>
 
 /** One row's cells, formatted as rezide.in formats them. */
 function cells(t: Transaction, kind: TransactionKind): string[] {
-  const first = [dateLabel(t.date), t.wing ?? "-", t.flat ?? "-", t.config ?? "-", t.areaSqft ? String(t.areaSqft) : "-"];
+  const area = t.areaSqft ? `${t.areaSqft}${t.areaLabel ? ` (${t.areaLabel})` : ""}` : "-";
+  const first = [dateLabel(t.date), t.wing ?? "-", t.flat ?? "-", t.config ?? "-", area];
   if (kind === "sale") {
     return [
       ...first,

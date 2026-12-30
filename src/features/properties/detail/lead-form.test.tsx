@@ -55,7 +55,11 @@ describe("Owner list-property enquiries", () => {
   const view=render(<QueryClientProvider client={client}><OwnerEnquiryForm/></QueryClientProvider>);
   try {
    for(const [name,value] of Object.entries(values)) {
-    if(name==="looking") fireEvent.change(screen.getByLabelText(/Purpose/),{target:{value}});
+    if(name==="looking") {
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("combobox", { name: "Purpose" }));
+      await user.click(screen.getByRole("option", { name: "Sell" }));
+    }
     else { const labels:Record<string,string>={first_name:"Full Name",mobile:"Mobile Number",email:"Email Address",locality:"Locality",project_name:"Project Name",flat_no:"Flat no."}; fireEvent.change(screen.getByPlaceholderText(labels[name]),{target:{value}}); }
    }
    vi.useFakeTimers();
@@ -67,7 +71,7 @@ describe("Owner list-property enquiries", () => {
    expect(screen.getByText(/By submitting this form/)).toBeInTheDocument();
    await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});
    expect(screen.getByPlaceholderText("Full Name")).toHaveValue("");
-   expect(screen.getByLabelText(/Purpose/)).toHaveValue("");
+   expect(screen.getByRole("combobox", { name: "Purpose" })).toHaveTextContent("Looking to sell or rent-out?");
   } finally {view.unmount();client.clear();vi.useRealTimers();request.mockRestore();}
  });
 });
@@ -82,7 +86,9 @@ it("blocks invalid owner enquiries and retains values after a failed submission"
   expect(request).not.toHaveBeenCalled();
   expect(screen.getByText("Enter a 10-digit mobile number.")).toBeInTheDocument();
   for(const [label,value] of [["Full Name","Owner"],["Mobile Number","1234567890"],["Email Address","owner@example.com"],["Locality","Parel"],["Project Name","Crescent Bay"],["Flat no.","123"]]) fireEvent.change(screen.getByPlaceholderText(label),{target:{value}});
-  fireEvent.change(screen.getByLabelText(/Purpose/),{target:{value:"rent"}});
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Purpose" }));
+  await user.click(screen.getByRole("option", { name: "Rent" }));
   await act(async()=>{fireEvent.submit(screen.getByRole("button",{name:"Submit"}).closest("form")!);});
   expect(await screen.findByRole("button",{name:"Submitting..."})).toBeDisabled();
   await act(async()=>{complete({ok:false,json:async()=>({})} as Response);});

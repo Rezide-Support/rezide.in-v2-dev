@@ -27,11 +27,11 @@ export function LiveRealtorFinder() {
   const { criteria, update } = useUrlCriteria(parseDirectoryCriteria, serializeDirectoryCriteria);
   const filters = directoryFilters(criteria), byName = criteria.by === "name";
   const firms = useQuery({ ...directoryQueries.firms(filters, criteria.page), enabled: !byName });
-  // The backend searches firm names and firm specializations. By Name applies both filters to people.
+  // By Name matches people and their firms before paginating the broker cards.
   const people = useQuery({ ...directoryQueries.people({ ...filters, broker: [], specializations: undefined }), enabled: byName });
   // One small request: the server builds the options from every firm in the city (PERF-06).
   const optionsQuery = useQuery(directoryQueries.options(criteria.city ?? ""));
-  const allPeople = people.data ? flattenPeople(people.data).filter(({ person }) => matchesDirectoryPerson(person, criteria)) : undefined;
+  const allPeople = people.data ? flattenPeople(people.data).filter(({ firm, person }) => matchesDirectoryPerson(person, firm.name, criteria)) : undefined;
   const total = byName ? allPeople?.length : firms.data?.broker_count;
   const pageCount = Math.max(1, Math.ceil((total || 0) / 6));
   const page = Math.min(criteria.page, pageCount);
@@ -55,7 +55,7 @@ export function LiveRealtorFinder() {
   const filterControls = <>
     <DirectoryFilterSelect label="Specialization" disabled={optionsQuery.isPending} value={criteria.specializations[0] || ""} options={specializations} onChange={value => update({ specializations: value ? [value] : [] })} />
     <DirectoryFilterSelect label="Location" disabled={optionsQuery.isPending} title="Areas supplied by the selected city firm directory" value={criteria.subRegions[0] || ""} options={locations} onChange={value => update({ subRegions: value ? [value] : [] })} />
-    {byName && <><DirectoryFilterSelect label="Language" disabled={optionsQuery.isPending} value={criteria.language} options={languages} onChange={language => update({ language })} /><DirectoryFilterSelect label="Gender" disabled={optionsQuery.isPending} title="Temporary approximation from salutation: Mr. → Male; Ms., Mrs., Miss → Female. Other or missing titles are Not specified." value={criteria.gender} options={options.genders} onChange={gender => update({ gender: gender as "" | DirectoryGender })} /></>}
+    {byName && <><DirectoryFilterSelect label="Language" disabled={optionsQuery.isPending} value={criteria.language} options={languages} onChange={language => update({ language })} /><DirectoryFilterSelect label="Gender" disabled={optionsQuery.isPending} title="Temporary approximation from salutation: Mr. → Male; Ms., Mrs., Miss → Female. Not specified includes all realtors." value={criteria.gender} options={options.genders} onChange={gender => update({ gender: gender as "" | DirectoryGender })} /></>}
     <Button variant="link" className="text-sm text-rez-mocaccino-ink underline" disabled={!anyFilter} onClick={clear}>Clear all</Button>
   </>;
   return <>
@@ -86,16 +86,15 @@ export function LiveRealtorFinder() {
 }
 
 function DirectoryFilterSelect({ label, title, value, options, disabled, onChange }: { label: string; title?: string; value: string; options: string[]; disabled: boolean; onChange: (value: string) => void }) {
-  const allValue = "__all__";
-  return <Select value={value || allValue} onValueChange={next => onChange(next === allValue ? "" : next)} disabled={disabled}>
+  return <Select value={value} onValueChange={onChange} disabled={disabled}>
     <SelectTrigger aria-label={label} title={title} className="w-full min-w-0 gap-3 rounded-full border-rez-smoke px-5 text-left text-sm font-semibold data-[size=default]:h-auto data-[size=default]:min-h-12 *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:block max-sm:whitespace-normal max-sm:*:data-[slot=select-value]:wrap-anywhere sm:w-max sm:min-w-[190px] lg:max-[1599.98px]:data-[size=default]:min-h-10">
       <SelectValue placeholder={label} />
     </SelectTrigger>
     <SelectContent position="popper" align="start" collisionPadding={16} className="z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-0 max-w-[calc(100vw-32px)] bg-white">
       <SelectGroup>
-        {[{ value: allValue, label }, ...options.map(option => ({ value: option, label: option }))].map(item => (
-          <SelectItem key={item.value} value={item.value} className="min-h-9 py-2 pl-2.5 pr-7 whitespace-normal wrap-anywhere">
-            {item.label}
+        {options.map(option => (
+          <SelectItem key={option} value={option} className="min-h-9 py-2 pl-2.5 pr-7 whitespace-normal wrap-anywhere">
+            {option}
           </SelectItem>
         ))}
       </SelectGroup>

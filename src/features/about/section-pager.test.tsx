@@ -1,56 +1,52 @@
-import { act, renderHook } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useSectionPager } from "./section-pager";
+import { SectionPager } from "./section-pager";
 
-/** A section whose top edge sits at `top()` px from the viewport, counting how often it is measured. */
-function section(top: () => number) {
-  const el = document.createElement("section");
-  const measure = vi.fn(() => ({ top: top() }) as DOMRect);
-  el.getBoundingClientRect = measure;
-  return { el, measure };
-}
-
-describe("useSectionPager's current section (PERF-28)", () => {
-  let frames: FrameRequestCallback[] = [];
-  const runFrame = () => act(() => frames.splice(0).forEach(cb => cb(0)));
-
+describe("About section navigation", () => {
   beforeEach(() => {
-    frames = [];
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
-    vi.stubGlobal("innerHeight", 1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(800);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(800);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  it("measures the sections once per frame, however many scroll events arrive", () => {
-    let scrolled = 0;
-    const first = section(() => 0 - scrolled);
-    const second = section(() => 1000 - scrolled);
-    const { result } = renderHook(() => useSectionPager(2));
-    act(() => {
-      result.current.register(0)(first.el);
-      result.current.register(1)(second.el);
-    });
-    first.measure.mockClear();
-
-    scrolled = 700; // the second section's top is now above the 40% line
-    act(() => {
-      for (let i = 0; i < 10; i++) window.dispatchEvent(new Event("scroll"));
-    });
-    expect(first.measure).not.toHaveBeenCalled(); // nothing measured until the frame
-    expect(frames).toHaveLength(1);
-
-    runFrame();
-    expect(first.measure).toHaveBeenCalledTimes(1);
-    expect(result.current.active).toBe(1);
+  it("prerenders both About sections without initializing Swiper", () => {
+    const html = renderToString(
+      <SectionPager labels={["Intro", "Team"]}><section>Intro</section><section>Team</section></SectionPager>,
+    );
+    expect(html).toContain("Intro");
+    expect(html).toContain("Team");
+    expect(html).not.toContain("swiper-wrapper");
   });
 
-  it("cancels a pending measurement when it unmounts", () => {
-    const { unmount } = renderHook(() => useSectionPager(1));
-    act(() => {
-      window.dispatchEvent(new Event("scroll"));
-    });
-    unmount();
-    expect(cancelAnimationFrame).toHaveBeenCalled();
+  function mount() {
+    render(<SectionPager labels={["Intro", "Team"]}><section>Intro</section><section>Team</section></SectionPager>);
+    return screen.getByText("Intro");
+  }
+
+  it("ignores horizontal wheels and advances one slide on vertical scroll", () => {
+    const intro = mount();
+    fireEvent.wheel(intro, { deltaX: 100, deltaY: 1 });
+    expect(screen.getByLabelText("Go to Intro")).toHaveAttribute("aria-current", "true");
+    fireEvent.wheel(intro, { deltaY: 100 });
+    expect(screen.getByLabelText("Go to Team")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("navigates directly with the section dots", () => {
+    mount();
+    fireEvent.click(screen.getByLabelText("Go to Team"));
+    expect(screen.getByLabelText("Go to Team")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("allows scrolling inside a tall section before a swipe at its bottom", () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
+    const intro = mount();
+    fireEvent.wheel(intro, { deltaY: 100 });
+    expect(screen.getByLabelText("Go to Intro")).toHaveAttribute("aria-current", "true");
+    intro.parentElement!.scrollTop = 400;
+    fireEvent.touchStart(intro, { touches: [{ clientX: 60, clientY: 400 }], targetTouches: [{ pageX: 60, pageY: 400, identifier: 1 }] });
+    fireEvent.touchEnd(intro, { changedTouches: [{ clientX: 60, clientY: 200 }] });
+    expect(screen.getByLabelText("Go to Team")).toHaveAttribute("aria-current", "true");
   });
 });

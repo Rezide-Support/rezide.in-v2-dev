@@ -2,53 +2,37 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect } from "react";
 // import { Tabs } from "radix-ui";
 import { Icon } from "@/components/brand/icon";
 import { cn } from "@/lib/utils";
 import { HERO_IMAGE, TEAM } from "./about-content";
 // import { SOLUTIONS, type SolutionCard } from "./about-content";
-import { SectionDots, useSectionPager } from "./section-pager";
+import { SectionPager } from "./section-pager";
 import { Slider } from "./slider";
-
-/*
- * rezide.in/about, section for section: Who We Are, Our Core Principles, the Realtor / Home Seeker /
- * Home Owner solutions, and The Team. rezide.in shows each section as a full screen; here they scroll
- * normally with a fixed logo and no site header or footer.
- */
 
 // const BLUE = "text-[#4561ec]";
 
-type SectionRef = { sectionRef: (el: HTMLElement | null) => void };
 const SECTIONS = ["Who We Are", "Our Core Principles", /* "Solutions", */ "The Team"];
-/** On desktop each section fills the window, as rezide.in's full-screen slides do. */
-const FULL = "min-[992px]:min-h-dvh min-[992px]:flex min-[992px]:items-center";
+const FULL = "min-h-dvh flex items-center";
 
 export function AboutView() {
-  const { register, active, goTo } = useSectionPager(SECTIONS.length);
-  // rezide.in's About page is a slideshow with no scrollbar; hide the page scrollbar while it is open.
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add("scrollbar-none");
-    return () => root.classList.remove("scrollbar-none");
-  }, []);
   return (
-    <div className="flex flex-col">
+    <div className="min-w-0">
       <Link href="/" aria-label="Rezide home" className="fixed left-5 top-5 z-50 block h-9 w-6 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#999999] md:left-[6.25vw] md:top-6">
         <span aria-hidden="true" className="block size-full bg-[#999999]" style={{ maskImage: 'url("/images/about-us-z.png")', maskSize: "100% 100%", maskRepeat: "no-repeat" }} />
       </Link>
-      <WhoWeAre sectionRef={register(0)} />
-      <CorePrinciples sectionRef={register(1)} />
-      {/* <Solutions sectionRef={register(2)} /> */}
-      <Team sectionRef={register(2)} />
-      <SectionDots labels={SECTIONS} active={active} onSelect={goTo} />
+      <SectionPager labels={SECTIONS}>
+        <WhoWeAre />
+        <CorePrinciples />
+        <Team />
+      </SectionPager>
     </div>
   );
 }
 
-function WhoWeAre({ sectionRef }: SectionRef) {
+function WhoWeAre() {
   return (
-    <section ref={sectionRef} aria-labelledby="who-we-are" className="bg-black">
+    <section aria-labelledby="who-we-are" className="bg-black">
       <div className="mx-auto flex min-h-dvh max-w-[1440px] items-center gap-5 py-16 lg:py-0">
         {/* As on rezide.in: the company video slot ("coming soon"), desktop only. */}
         <div className="hidden grow basis-0 md:block">
@@ -109,9 +93,9 @@ const PRINCIPLES = [
   },
 ];
 
-function CorePrinciples({ sectionRef }: SectionRef) {
+function CorePrinciples() {
   return (
-    <section ref={sectionRef} aria-labelledby="core-principles" className={cn("bg-[#F5F5F8]", FULL)}>
+    <section aria-labelledby="core-principles" className={cn("bg-[#F5F5F8]", FULL)}>
       <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-center px-5 py-16 md:p-20">
         <h2 id="core-principles" className="mb-10 text-center text-4xl font-bold text-black lg:text-6xl">
           <span className="sm:hidden">Core Principles</span>
@@ -131,9 +115,9 @@ function CorePrinciples({ sectionRef }: SectionRef) {
 }
 
 /* hidden from the About page.
-function Solutions({ sectionRef }: SectionRef) {
+function Solutions() {
   return (
-    <section ref={sectionRef} aria-label="Rezide solutions" className={cn("bg-black", FULL)}>
+    <section aria-label="Rezide solutions" className={cn("bg-black", FULL)}>
       <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-center px-5 py-16 md:p-20">
         <Tabs.Root defaultValue={SOLUTIONS[0].id} className="w-full">
           <Tabs.List aria-label="Solutions for" className="mx-auto flex w-full max-w-[1200px] gap-3 overflow-x-auto [scrollbar-width:none] lg:grid lg:grid-cols-3 lg:gap-0">
@@ -208,9 +192,9 @@ function SolutionSlide({ card }: { card: SolutionCard }) {
 
 */
 
-function Team({ sectionRef }: SectionRef) {
+function Team() {
   return (
-    <section ref={sectionRef} aria-labelledby="the-team" className={cn("bg-black", FULL)}>
+    <section aria-labelledby="the-team" className={cn("bg-black", FULL)}>
       <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-center px-5 py-16 md:p-20">
         <h2 id="the-team" className="mb-10 text-center text-4xl font-bold text-white lg:text-6xl">
           The Team

@@ -405,7 +405,7 @@ describe("listing search", () => {
     const head = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
     backend.onGet("/inventory/Listing/67f0e8445817e6ef8d80f822").reply(200, listing());
     backend.onPost("/inventory/Listing/mobile/all").reply((config) => {
-      expect(JSON.parse(config.data)).toMatchObject({ bhk: "x", property_purpose: "sale", pageSize: 10 });
+      expect(JSON.parse(config.data)).toEqual({ bhk: "x", property_purpose: "sale", pageSize: 10 });
       return [200, { data: [listing(), listing({ _id: "l2" }), listing({ _id: "l3" })], result_sale: 3 }];
     });
     const d = await getListingDetail("67f0e8445817e6ef8d80f822");
