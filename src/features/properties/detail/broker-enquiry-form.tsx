@@ -106,7 +106,7 @@ export function BrokerEnquiryForm({ listing, defaultIntent = "" }: { listing?: L
       <Input {...register("fname")} autoComplete="name" placeholder="Full name" className={inputClass} disabled={pending} />
     </Field>
     <Field label="Phone" required error={errors.phone?.message} labelClassName="sr-only">
-      <Controller name="phone" control={control} render={({ field }) => <PhoneInput {...field} country={country} onCountryChange={value => { setValue("country", value); setValue("phone", ""); }} disabled={pending} className="h-10 rounded-[6px] border-rez-smoke bg-white [&_input]:text-sm" />} />
+      <Controller name="phone" control={control} render={({ field }) => <PhoneInput {...field} country={country} onCountryChange={value => { setValue("country", value); setValue("phone", ""); }} disabled={pending} className="h-10 rounded-[6px] border-rez-smoke bg-white [&_button[data-size=default]]:h-8 [&_input]:text-sm" />} />
     </Field>
     <Field label="Interest" required error={errors.interest?.message} labelClassName="sr-only">
       <Controller name="interest" control={control} render={({ field }) => <Select name={field.name} value={field.value} onValueChange={field.onChange} disabled={pending}>

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const parsed = buildingRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ message: "Invalid project filters." }, { status: 400 });
   try {
-    return Response.json(await searchBuildingProjects(parsed.data));
+    return Response.json(await searchBuildingProjects(parsed.data, { countOnly: new URL(request.url).searchParams.get("countOnly") === "true" }));
   } catch {
     return Response.json({ message: "Couldn't load projects. Please try again." }, { status: 502 });
   }

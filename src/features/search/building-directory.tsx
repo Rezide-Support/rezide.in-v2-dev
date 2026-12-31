@@ -13,7 +13,7 @@ import { pluralize } from "@/lib/format";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { BuildingPage } from "@/services/building-projects";
 import { buildingFilters, selectionValues } from "./building-criteria";
-import { BuildingFilterDrawer, type BuildingGeography } from "./building-filter-drawer";
+import { BuildingFilterDrawer, draftGeographyParams, type BuildingGeography } from "./building-filter-drawer";
 import { BuildingProjectCard } from "./building-project-card";
 import { DirectoryToolbar } from "./directory-toolbar";
 import { MatchingTerms, SearchTermChips } from "./search-term-chips";
@@ -95,6 +95,9 @@ export function BuildingDirectory() {
       </EmptyState>}
       {results.isSuccess && !loading && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
     </div>
-    <BuildingFilterDrawer open={drawerOpen} onOpenChange={setDrawerOpen} city={city} selected={geography} update={update} total={results.isSuccess ? total : undefined} />
+    <BuildingFilterDrawer open={drawerOpen} onOpenChange={setDrawerOpen} city={city} selected={geography} update={update} total={results.isSuccess ? total : undefined} previewRequest={selection => ({
+      url: "/api/projects?countOnly=true",
+      body: buildingFilters(draftGeographyParams(params, selection)),
+    })} />
   </div>;
 }

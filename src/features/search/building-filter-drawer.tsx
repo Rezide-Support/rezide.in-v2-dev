@@ -9,11 +9,21 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 export type BuildingGeography = { region: string[]; sub_region: string[]; locality: string[] };
+export function draftGeographyParams(params: URLSearchParams, selection: BuildingGeography) {
+  const next = new URLSearchParams(params);
+  for (const key of ["region", "sub_region", "locality"] as const) {
+    next.delete(key);
+    for (const value of selection[key]) next.append(key, value);
+  }
+  next.set("page", "1");
+  return next;
+}
 const sorted = (values: GeoPlace[]) => [...new Map(values.map(place => [place.id, place])).values()].sort((a, b) => a.name.localeCompare(b.name));
 
-export function BuildingFilterDrawer({ open, onOpenChange, city, selected: appliedSelection, update: applySelection, total, localities = false }: {
+export function BuildingFilterDrawer({ open, onOpenChange, city, selected: appliedSelection, update: applySelection, total, previewRequest, localities = false }: {
   open: boolean; onOpenChange: (open: boolean) => void; city: string;
   selected: BuildingGeography; update: (patch: Partial<BuildingGeography>) => void; total?: number; localities?: boolean;
+  previewRequest?: (selection: BuildingGeography) => { url: string; body: object };
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<BuildingGeography>(appliedSelection);
@@ -22,6 +32,27 @@ export function BuildingFilterDrawer({ open, onOpenChange, city, selected: appli
   if (previousScope !== scope) { setPreviousScope(scope); setExpanded({}); setSelected(appliedSelection); }
   const update = (patch: Partial<BuildingGeography>) => setSelected(current => ({ ...current, ...patch }));
   const dirty = JSON.stringify(selected) !== JSON.stringify(appliedSelection);
+  const request = open && dirty ? previewRequest?.(selected) : undefined;
+  const preview = useQuery({
+    queryKey: ["building-filter-preview", request],
+    enabled: !!request,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      if (!request) throw new Error("Missing filter preview request.");
+      const response = await fetch(request.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request.body),
+        signal,
+      });
+      if (!response.ok) throw new Error("Couldn't load the result count.");
+      const result = await response.json() as { result_count: number };
+      return result.result_count;
+    },
+  });
+  const visibleTotal = !dirty ? total : request && !preview.isError ? preview.data : undefined;
+  const updating = !!request && preview.isFetching;
+  const resultLabel = updating ? "Updating…" : visibleTotal === undefined ? "Show results" : `Show ${visibleTotal} results`;
   const needsGeography = open && Object.values(expanded).some(Boolean);
   const cityId = useQuery({ ...locationQueries.cityId(city), enabled: needsGeography && !!city });
   const regions = useQuery({ ...locationQueries.regions(cityId.data ?? ""), enabled: needsGeography && (!city || cityId.isSuccess) });
@@ -57,7 +88,7 @@ export function BuildingFilterDrawer({ open, onOpenChange, city, selected: appli
       </div>
       <SheetFooter className="flex-row items-center justify-between border-t border-rez-smoke px-7 py-5">
         <Button variant="secondary" onClick={() => update({ region: [], sub_region: [], locality: [] })}>Reset</Button>
-        <Button onClick={() => { if (dirty) applySelection(selected); onOpenChange(false); }}>{dirty || total === undefined ? "Show results" : `Show ${total} results`}</Button>
+        <Button aria-busy={updating} onClick={() => { if (dirty) applySelection(selected); onOpenChange(false); }}>{resultLabel}</Button>
       </SheetFooter>
     </SheetContent>
   </Sheet>;

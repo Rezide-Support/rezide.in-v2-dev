@@ -10,12 +10,13 @@ export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
   const page = Number(params.get("page") ?? 1);
   const pageSize = Number(params.get("pageSize") ?? 12);
+  const countCity = z.string().trim().max(100).safeParse(params.get("countCity") ?? "");
   if (!Number.isInteger(page) || page < 1 || page > 100000 || ![1, 12, 24, 36, 48].includes(pageSize)) return Response.json({ error: "Invalid pagination" }, { status: 400 });
   const parsed = filters.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Invalid locality filters" }, { status: 400 });
+  if (!parsed.success || !countCity.success) return Response.json({ error: "Invalid locality filters" }, { status: 400 });
   try {
     const body = parsed.data;
-    if (pageSize !== 1) return Response.json(await searchLocalityDirectory(body, page, pageSize));
+    if (pageSize !== 1) return Response.json(await searchLocalityDirectory(body, page, pageSize, countCity.data));
     // Keep the listing-detail Explore preview's existing one-image response.
     const name = body?.searchQuery?.[0];
     if (typeof name !== "string" || !name.trim() || name.length > 200) return Response.json({ error: "Invalid locality" }, { status: 400 });

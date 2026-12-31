@@ -157,7 +157,7 @@ function InvitationForm({ embedded = false }: Pick<DirectoryLeadFormProps, "embe
             <Field key={key} label={label} required error={errors[key]}>
               <Input className="h-[54px] rounded-xl border-[#e4e4e4] px-4 text-base sm:text-sm" placeholder={key === "mobile" ? "Enter contact no." : `Enter ${label.toLowerCase()}`} aria-label={label} aria-invalid={!!errors[key]} value={values[key]} onChange={e => {
                 const value = e.target.value;
-                setValues(current => ({ ...current, [key]: key === "realtorName" ? value.replace(/^[^\p{L}]+/u, "") : value }));
+                setValues(current => ({ ...current, [key]: key === "realtorName" ? value.replace(/^[^\p{L}\p{Nd}]+/u, "") : value }));
               }} type={key === "email" ? "email" : key === "mobile" ? "tel" : "text"} autoComplete={key === "email" ? "email" : key === "mobile" ? "tel-national" : key === "firstName" ? "name" : "off"} />
             </Field>
           ))}

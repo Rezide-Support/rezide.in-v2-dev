@@ -143,6 +143,26 @@ export async function fetchSalutations(): Promise<{ label: string; value: string
   return data.data.map(({ _id, name }) => ({ label: name, value: String(_id) }));
 }
 
+/**
+ * Sign-up only: refuses a number or email a customer already uses, before an OTP is sent.
+ * If the check itself fails (not deployed yet, rate limited, offline) sign-up carries on:
+ * `add/customer` makes the same check when it creates the account.
+ */
+export async function assertNewCustomer({ phone, email }: { phone: string; email?: string }): Promise<void> {
+  const taken = await api
+    .post<{ phoneExists?: boolean; emailExists?: boolean }>(`${USER_URL}/check/customer`, {
+      phone: toBackendPhone(phone),
+      email: email?.trim() || undefined,
+    })
+    .then(({ data }) => data, () => null);
+  if (!taken?.phoneExists && !taken?.emailExists) return;
+
+  const fieldErrors: Record<string, string> = {};
+  if (taken.phoneExists) fieldErrors.phone = "This mobile number is already registered. Sign in instead.";
+  if (taken.emailExists) fieldErrors.email = "This email is already registered. Sign in or use another email.";
+  throw new ApiError(Object.values(fieldErrors)[0], 409, "customer_exists", fieldErrors);
+}
+
 /** Sends an OTP: the login OTP for sign-in, an SMS OTP otherwise. */
 export async function requestOtp(phone: string, { purpose = "signin", role }: OtpOptions = {}): Promise<OtpChallenge> {
   if (purpose === "signup" && role === "realtor") {

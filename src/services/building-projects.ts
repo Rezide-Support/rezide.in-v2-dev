@@ -15,9 +15,10 @@ export type BuildingRequest = {
 };
 
 /** Map public list fields only. Never hydrate each card through the detail API. */
-export async function searchBuildingProjects(body: BuildingRequest): Promise<BuildingPage> {
+export async function searchBuildingProjects(body: BuildingRequest, { countOnly = false } = {}): Promise<BuildingPage> {
   const { data } = await api.post<{ data?: (BackendProjectRow & { rental_count?: number | string; sale_count?: number | string })[]; result_count?: number }>("/Inventory/project/filter/new", body);
   const count = (value: unknown) => Math.max(0, Number(value) || 0);
+  if (countOnly) return { data: [], result_count: count(data.result_count) };
   const items = (data.data ?? []).map(row => ({
       project: { ...toProject(row, body.city?.[0] ?? ""), subRegion: row.sub_region?.trim() },
       rentalCount: count(row.rental_count), saleCount: count(row.sale_count),

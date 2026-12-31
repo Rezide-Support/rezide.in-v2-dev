@@ -260,7 +260,7 @@ Params: `city`, `by` (`name|firm`: what `q` searches), `q`, `spec[]` (any of), `
 | Purpose (`useOtpFlow` option) | Used by | Send OTP | Verify OTP |
 | --- | --- | --- | --- |
 | `signin` (default) | `/login`, List Property gate, Realtor Corner sign-in and checkout | `GET /user/user/login/otp/mobile/{phone}?role=customer\|broker` | `GET /user/user/login/user/{otp}?phone={phone}` → user `{ id, firstname, lastname, phone, email }` |
-| `signup` | `/signup` (customers; realtor sign-up is refused with a message) | `GET /user/user/send/sms/otp/{phone}` | `GET /user/user/verify/sms/{otp}?phone={phone}`, then `POST /user/user/add/customer { user_role, user_group, phone, firstname, lastname, email, password }` (the backend bcrypt-hashes `password`; without it it answers 500 "Illegal arguments: undefined, string") |
+| `signup` | `/signup` (customers; realtor sign-up is refused with a message) | `POST /user/user/check/customer { phone, email? }` → `{ phoneExists, emailExists }` (an existing one is shown on the form and no OTP is sent; if the check fails sign-up carries on), then `GET /user/user/send/sms/otp/{phone}` | `GET /user/user/verify/sms/{otp}?phone={phone}`, then `POST /user/user/add/customer { user_role, user_group, phone, firstname, lastname, email, password }` (the backend bcrypt-hashes `password`; without it it answers 500 "Illegal arguments: undefined, string") |
 | `verify` | Realtor Corner trial dialog (number check only; the session is discarded) | `GET /user/user/send/sms/otp/{phone}` | `GET /user/user/verify/sms/{otp}?phone={phone}` |
 
 Sign out also calls `POST /user/user/logout`. The verified user is mapped to `Session = { user: User; expiresAt }` with `User = { id, role, firstName, lastName, phone, email?, firm? }` and kept for 12 h in `localStorage` (`src/stores/session.ts`). Errors come back as `{ error }` or `{ message }` (wrong code: `400 { "error": "Invalid OTP" }`), shown under the code field; a 401 from these endpoints is a form error, not an expired session.
@@ -467,12 +467,12 @@ What changes against a real API:
 | Projects | `GET /projects`, `/projects/stats`, `/projects/:id` | 3 |
 | Realtors & firms | `GET /realtors`, `/realtors/:id`, `/firms/:slug`, `/firms/:slug/agents/:agentSlug` | 4 |
 | Enquiries | `POST /enquiries` | 1 |
-| Auth (live, `/user/user/*`) | login OTP, SMS OTP, `add/customer`, `logout` | 6 |
+| Auth (live, `/user/user/*`) | login OTP, SMS OTP, `check/customer`, `add/customer`, `logout` | 7 |
 | Listings | `POST /listings` | 1 |
 | Account | `GET /account/activity`, `/account/visits`, `/account/offers`, `/account/listings` | 4 |
 | Realtor Corner | `POST /callbacks`, `/trial-requests` | 2 |
 | Dashboard (CRM) | contacts ×5, groups ×4, uploads ×2, credits ×1, team ×3, firm ×2, me ×2, associable projects ×2 | 21 |
-| **Total implemented** | | **42** |
+| **Total implemented** | | **43** |
 
 ### Listing detail locality
 

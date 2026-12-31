@@ -81,7 +81,7 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
   if (!firm) return <div className="mx-auto my-12 w-full max-w-[1344px] px-4 md:px-8"><div aria-busy="true" className="h-80 animate-pulse rounded-xl bg-rez-cloud" /></div>;
   const socialLinks = firm.socials.length ? (
-    <nav aria-label="Firm social links" className="flex justify-around gap-3">
+    <nav aria-label="Firm social links" className="flex flex-wrap justify-center gap-3">
       {firm.socials.map(social => {
         const icon = SOCIAL_ICONS[social.label.toLowerCase()];
         return <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-[#18181b] text-white shadow-sm">{icon ? <Image src={`/images/social-${icon}.svg`} width={18} height={18} alt="" /> : social.label}</a>;

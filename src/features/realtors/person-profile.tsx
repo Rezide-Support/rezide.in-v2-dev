@@ -119,7 +119,7 @@ function PersonDetails({ person, popup = false }: { person: DirectoryPersonDetai
     </div>
     <aside className={cn("mx-auto flex w-full min-w-0 max-w-[400px] flex-col gap-3 lg:max-w-none", !popup && "max-sm:order-2 max-sm:mb-5")}>
       <DirectoryPhoto src={person.photo} name={person.name} portrait emptyFallback={!popup} className={cn("aspect-[8/7] min-h-0 w-full rounded-[12px] border border-rez-smoke bg-white p-0 sm:w-full [&_img]:object-contain [&_img]:p-1", !popup && "max-sm:aspect-[1.95/1] max-sm:[&_img]:p-0")} />
-      {!!socialLinks.length && <nav aria-label="Realtor social links" className={cn("flex justify-around gap-3", !popup && "max-sm:mt-1 max-sm:border-t max-sm:border-rez-smoke max-sm:pt-3")}>
+      {!!socialLinks.length && <nav aria-label="Realtor social links" className={cn("flex flex-wrap justify-center gap-3", !popup && "max-sm:mt-1 max-sm:border-t max-sm:border-rez-smoke max-sm:pt-3")}>
         {socialLinks.map(social => (
           <a key={social.label} href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label} className="flex size-9 items-center justify-center rounded-[6px] bg-black text-white shadow-sm">
             <Image src={`/images/social-${social.icon}.svg`} width={18} height={18} alt="" />

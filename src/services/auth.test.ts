@@ -2,6 +2,7 @@ import MockAdapter from "axios-mock-adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api, ApiError } from "@/lib/api/client";
 import {
+  assertNewCustomer,
   fetchSalutations,
   fetchUser,
   fromBackendPhone,
@@ -95,6 +96,19 @@ describe("backend OTP flows", () => {
       { purpose: "signup" },
     );
     expect(s.user).toMatchObject({ id: "u2", firstName: "Asha", email: "a@b.in" });
+  });
+
+  it("refuses sign-up when a customer already uses the number or email", async () => {
+    backend.onPost("/user/user/check/customer", { phone: "919820012345", email: "a@b.in" }).reply(200, { phoneExists: true, emailExists: true });
+    const err = await assertNewCustomer({ phone: "9820012345", email: " a@b.in " }).catch((e) => e);
+    expect(err).toMatchObject({ status: 409, code: "customer_exists", fieldErrors: { phone: expect.any(String), email: expect.any(String) } });
+  });
+
+  it("lets sign-up carry on for a new customer, or when the check is unavailable", async () => {
+    backend.onPost("/user/user/check/customer").replyOnce(200, { phoneExists: false, emailExists: false });
+    await expect(assertNewCustomer({ phone: "9820012345" })).resolves.toBeUndefined();
+    backend.onPost("/user/user/check/customer").replyOnce(404, {});
+    await expect(assertNewCustomer({ phone: "9820012345" })).resolves.toBeUndefined();
   });
 
   it("asks the user to sign in when sign-up returns no account id", async () => {

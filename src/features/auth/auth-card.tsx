@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CountryIso2 } from "react-international-phone";
 import { Controller, useForm } from "react-hook-form";
@@ -23,7 +23,7 @@ import { OTP_LENGTH } from "@/lib/constants";
 import { formatPhone } from "@/lib/format";
 import { indianMobile, optionalEmail, otpCode, personName, reraId, requiredEmail } from "@/lib/validation";
 import { useSessionStore } from "@/stores/session";
-import { fetchSalutations } from "@/services/auth";
+import { assertNewCustomer, fetchSalutations } from "@/services/auth";
 import type { Session, UserRole } from "@/types/models";
 import { cn } from "@/lib/utils";
 import { useOtpFlow } from "./use-otp-flow";
@@ -125,6 +125,7 @@ function DetailsStep({
   if (error !== lastError) {
     setLastError(error);
     if (error instanceof ApiError && error.fieldErrors?.phone) setError("phone", { message: error.fieldErrors.phone });
+    if (error instanceof ApiError && error.fieldErrors?.email) setError("email", { message: error.fieldErrors.email });
   }
 
   return (
@@ -240,7 +241,7 @@ function DetailsStep({
           </Field>
         </div>
       )}
-      {error && !(error instanceof ApiError && error.fieldErrors?.phone) ? <FormError>{errorMessage(error)}</FormError> : null}
+      {error && !(error instanceof ApiError && (error.fieldErrors?.phone || error.fieldErrors?.email)) ? <FormError>{errorMessage(error)}</FormError> : null}
       <Button type="submit" size="xl" disabled={pending} className={mode === "signup" ? "mt-1 border-[#111318] bg-[#111318] tracking-normal" : "mt-3 border-[#111318] bg-[#111318] tracking-normal lg:mt-[calc(2.2vw-14px)] lg:h-[clamp(54px,4.25vw,81px)] lg:gap-[1vw] lg:text-[clamp(16px,1.25vw,24px)]"}>
         {pending ? "Sending code…" : "Send OTP"}
         {!pending && <ArrowRight aria-hidden className="size-[1.1em]" />}
@@ -330,6 +331,12 @@ function AuthCardFlow({
     router.replace(safeNext(params.get("next")) ?? landingFor(session.user.role));
   }, { purpose: mode === "signup" ? "signup" : "signin", role });
 
+  // Customer sign-up: an existing number or email is reported on the form, before any OTP is sent.
+  const checkNew = useMutation({
+    mutationFn: (v: DetailsValues) => assertNewCustomer(v),
+    onSuccess: (_, v) => flow.send.mutate(v.phone),
+  });
+
   const resetFlow = () => {
     flow.changeNumber();
     setCode("");
@@ -409,11 +416,12 @@ function AuthCardFlow({
             key={`${mode}-${audience}`}
             mode={mode}
             audience={audience}
-            pending={flow.send.isPending}
-            error={flow.send.error}
+            pending={checkNew.isPending || flow.send.isPending}
+            error={checkNew.error ?? flow.send.error}
             onSubmit={(v) => {
               setDetails(v);
-              flow.send.mutate(v.phone);
+              if (mode === "signup" && audience === "customer") checkNew.mutate(v);
+              else flow.send.mutate(v.phone);
             }}
           />
         </>

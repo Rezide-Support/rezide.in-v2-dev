@@ -119,3 +119,53 @@ describe("login card kept by Next between visits (cacheComponents)", () => {
     await waitFor(() => expect(screen.getByText(/Sent to/)).toBeVisible());
   });
 });
+
+describe("customer sign-up", () => {
+  let backend: MockAdapter;
+  beforeEach(() => {
+    backend = new MockAdapter(api);
+    backend.onGet("/repository/salutation/").reply(200, { data: [] });
+    backend.onGet(/\/send\/sms\/otp\//).reply(200, {});
+  });
+  afterEach(() => backend.restore());
+
+  const submit = async () => {
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
+        <AuthCard mode="signup" />
+      </QueryClientProvider>,
+    );
+    await user.type(screen.getByLabelText(/First name/), "Asha");
+    await user.type(screen.getByLabelText(/Last name/), "Rao");
+    await user.type(screen.getByLabelText(/Email/), "a@b.in");
+    await user.type(screen.getByPlaceholderText("10-digit mobile number"), "9820012345");
+    await user.type(screen.getByLabelText(/^Password/), "secret1");
+    await user.type(screen.getByLabelText(/Confirm password/), "secret1");
+    await user.click(screen.getByRole("button", { name: "Send OTP" }));
+    return user;
+  };
+  const otpsSent = () => backend.history.get.filter((r) => r.url?.includes("/send/sms/otp/")).length;
+
+  it("shows an existing number and email on the form without sending an OTP, then sends one once corrected", async () => {
+    backend.onPost("/user/user/check/customer").replyOnce(200, { phoneExists: true, emailExists: true });
+    backend.onPost("/user/user/check/customer").replyOnce(200, { phoneExists: false, emailExists: false });
+    const user = await submit();
+    expect(await screen.findByText(/mobile number is already registered/)).toBeInTheDocument();
+    expect(screen.getByText(/email is already registered/)).toBeInTheDocument();
+    expect(otpsSent()).toBe(0);
+
+    await user.type(screen.getByLabelText(/Email/), "x");
+    await user.type(screen.getByPlaceholderText("10-digit mobile number"), "{Backspace}6");
+    await user.click(screen.getByRole("button", { name: "Send OTP" }));
+    expect(await screen.findByText(/Sent to/)).toBeInTheDocument();
+    expect(otpsSent()).toBe(1);
+  });
+
+  it("sends the OTP when the check is unavailable", async () => {
+    backend.onPost("/user/user/check/customer").reply(404, {});
+    await submit();
+    expect(await screen.findByText(/Sent to/)).toBeInTheDocument();
+    expect(otpsSent()).toBe(1);
+  });
+});

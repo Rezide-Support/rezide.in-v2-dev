@@ -15,7 +15,7 @@ import { locationQueries } from "@/lib/queries";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { LocalityDirectoryPage } from "@/services/directory-localities";
 import { selectionValues } from "./building-criteria";
-import { BuildingFilterDrawer, type BuildingGeography } from "./building-filter-drawer";
+import { BuildingFilterDrawer, draftGeographyParams, type BuildingGeography } from "./building-filter-drawer";
 import { DirectoryToolbar } from "./directory-toolbar";
 import { localityFilters } from "./locality-criteria";
 import { LocalityDirectoryCard } from "./locality-directory-card";
@@ -62,9 +62,9 @@ export function LocalityDirectory() {
     window.history.pushState(null, "", `/properties?${next}`);
   };
   const results = useQuery({
-    queryKey: ["locality-directory", filters], enabled: cityId.isSuccess, staleTime: 60_000,
+    queryKey: ["locality-directory", city, filters], enabled: cityId.isSuccess, staleTime: 60_000,
     queryFn: async ({ signal }): Promise<LocalityDirectoryPage> => {
-      const response = await fetch(`/api/localities?page=${filters.page}&pageSize=${filters.pageSize}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(filters.body), signal });
+      const response = await fetch(`/api/localities?page=${filters.page}&pageSize=${filters.pageSize}&countCity=${encodeURIComponent(city)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(filters.body), signal });
       if (!response.ok) throw new Error("Couldn't load localities.");
       return response.json();
     },
@@ -121,6 +121,9 @@ export function LocalityDirectory() {
       </EmptyState>}
       {!failed && !loading && <Pagination page={filters.page} pageCount={Math.max(1, Math.ceil(total / filters.pageSize))} onChange={page => { update({ page }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
     </div>
-    <BuildingFilterDrawer localities open={drawerOpen} onOpenChange={setDrawerOpen} city={city} selected={selected} update={update} total={results.isSuccess ? total : undefined} />
+    <BuildingFilterDrawer localities open={drawerOpen} onOpenChange={setDrawerOpen} city={city} selected={selected} update={update} total={results.isSuccess ? total : undefined} previewRequest={selection => ({
+      url: "/api/localities?page=1&pageSize=12",
+      body: localityFilters(draftGeographyParams(params, selection), cityId.data).body,
+    })} />
   </div>;
 }

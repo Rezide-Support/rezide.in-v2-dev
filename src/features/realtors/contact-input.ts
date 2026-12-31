@@ -5,7 +5,7 @@ import { z } from "zod";
 export const realtorInvitationName = z.string().trim()
   .min(2, "Enter at least 2 characters.")
   .max(100, "Enter a realtor or firm name with 100 characters or fewer.")
-  .regex(/^\p{L}/u, "Start the realtor or firm name with a letter.");
+  .regex(/^[\p{L}\p{Nd}]/u, "Start the realtor or firm name with a letter or number.");
 
 export const REALTOR_CONTACT_NAME_LIMIT = 60;
 export const REALTOR_CONTACT_NAME_LIMIT_MESSAGE = "Enter a name with 60 characters or fewer.";

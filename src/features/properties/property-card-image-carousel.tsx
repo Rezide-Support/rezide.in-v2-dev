@@ -29,6 +29,7 @@ export function PropertyCardImageCarousel({
   priority,
   maxImages = MAX_CARD_IMAGES,
   fallbackImage = EMPTY_IMAGE,
+  hoverArrows = false,
 }: {
   images: string[];
   label: string;
@@ -37,6 +38,7 @@ export function PropertyCardImageCarousel({
   /** Project previews can show the full gallery; listing cards default to five. */
   maxImages?: number;
   fallbackImage?: string;
+  hoverArrows?: boolean;
   reserveBadgeSpace?: boolean;
 }) {
   const slides = images.slice(0, maxImages).map((src) => src.trim() || fallbackImage);
@@ -47,6 +49,7 @@ export function PropertyCardImageCarousel({
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(visibleSlides.length > 1);
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
+  const touchArrowClasses = !hoverArrows && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100";
 
   const updateSelection = useCallback(() => {
     if (!emblaApi) return;
@@ -125,7 +128,7 @@ export function PropertyCardImageCarousel({
               type="button"
               onClick={() => emblaApi?.scrollPrev()}
               aria-label={`Previous photo of ${label}`}
-              className="pointer-events-none absolute top-1/2 left-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/card-photos:pointer-events-auto group-hover/card-photos:opacity-100 group-focus-within/card-photos:pointer-events-auto group-focus-within/card-photos:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+              className={cn("pointer-events-none absolute top-1/2 left-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/card-photos:pointer-events-auto group-hover/card-photos:opacity-100 group-focus-within/card-photos:pointer-events-auto group-focus-within/card-photos:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100", touchArrowClasses)}
             >
               <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden />
             </button>
@@ -135,7 +138,7 @@ export function PropertyCardImageCarousel({
               type="button"
               onClick={() => emblaApi?.scrollNext()}
               aria-label={`Next photo of ${label}`}
-              className="pointer-events-none absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/card-photos:pointer-events-auto group-hover/card-photos:opacity-100 group-focus-within/card-photos:pointer-events-auto group-focus-within/card-photos:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+              className={cn("pointer-events-none absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-sm opacity-0 transition-opacity group-hover/card-photos:pointer-events-auto group-hover/card-photos:opacity-100 group-focus-within/card-photos:pointer-events-auto group-focus-within/card-photos:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100", touchArrowClasses)}
             >
               <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden />
             </button>

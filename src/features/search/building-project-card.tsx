@@ -49,7 +49,7 @@ function PriceRange({ id, name }: { id: string; name: string }) {
     },
   });
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><button className="whitespace-nowrap text-sm text-rez-graphite hover:underline underline-offset-4">Price Range</button></DialogTrigger>
+    <DialogTrigger asChild><button className="whitespace-nowrap text-rez-graphite hover:underline underline-offset-4">Price Range</button></DialogTrigger>
     <DialogContent overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-none" className="w-[calc(100%-32px)] max-w-[760px] min-w-0 gap-6 rounded-[24px] bg-white p-5 sm:max-w-[760px] sm:p-6 [&_[data-slot=dialog-close]]:right-3 [&_[data-slot=dialog-close]]:top-3">
       <DialogTitle className="px-8 text-center text-[22px]">Price Range</DialogTitle><DialogDescription className="sr-only">Configuration, area, rental and sale prices for {name}.</DialogDescription>
       {ranges.isPending ? <p role="status">Loading price ranges...</p> : ranges.isError ? <ErrorState onRetry={() => void ranges.refetch()} /> : ranges.data.length ? <PriceRangeTable rows={ranges.data} /> : <p>No price ranges available.</p>}
@@ -63,12 +63,12 @@ export function BuildingProjectCard({ item, priority }: { item: BuildingProject;
   const path = `/project/${p.id}`;
   const availability = (intent: "buy" | "rent", count: number) => {
     const content = <><span>Available {intent === "rent" ? "Rent" : "Sale"}</span><span className="text-[#0000ff]">{count}</span></>;
-    const className = "inline-flex items-center gap-2 whitespace-nowrap text-sm text-rez-graphite";
+    const className = "inline-flex items-center gap-1 whitespace-nowrap text-rez-graphite sm:gap-2";
     return count > 0 ? <Link className={className + " hover:underline"} href={propertySearchHref({ city: p.city, category: "homes", intent, q: p.name, availability: [AVAILABLE_LISTING_STATUS_ID] })} target="_blank" rel="noopener noreferrer">{content}</Link> : <span className={className}>{content}</span>;
   };
   return <article className="min-w-0 overflow-hidden rounded-xl border border-rez-smoke bg-white shadow-rez-sm">
     <div className="relative aspect-[16/9]">
-      <PropertyCardImageCarousel images={p.images} label={p.name} href={path} maxImages={5} priority={priority} />
+      <PropertyCardImageCarousel images={p.images} label={p.name} href={path} maxImages={5} priority={priority} hoverArrows />
       <div className="absolute right-2 top-2 flex gap-2">
         <SaveIconButton kind="project" list="shortlist" id={p.id} title={p.name} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
         <SaveIconButton kind="project" list="compare" id={p.id} title={p.name} className="size-6 gap-0 rounded-full border-0 bg-white p-1 text-rez-graphite hover:bg-white hover:text-black [&_svg]:size-[14px]" />
@@ -81,7 +81,7 @@ export function BuildingProjectCard({ item, priority }: { item: BuildingProject;
           {p.logo && !logoFailed ? <Image src={p.logo} unoptimized={isRezideMediaUrl(p.logo)} alt={`${p.name} logo`} width={36} height={36} className="size-full object-contain" onError={() => setLogoFailed(true)} /> : initials(p.name)}
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">{availability("rent", rentalCount)}{availability("buy", saleCount)}<PriceRange id={p.id} name={p.name} /></div>
+      <div className="flex items-center justify-between gap-x-1 text-[clamp(11px,3.3vw,13px)] sm:flex-wrap sm:gap-x-3 sm:gap-y-2 sm:text-sm">{availability("rent", rentalCount)}{availability("buy", saleCount)}<PriceRange id={p.id} name={p.name} /></div>
     </div>
   </article>;
 }
