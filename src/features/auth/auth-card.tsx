@@ -13,6 +13,7 @@ import { Icon } from "@/components/brand/icon";
 import { Field, FormError } from "@/components/common/form-field";
 import { NativeSelect } from "@/components/common/native-select";
 import { OtpInput } from "@/components/common/otp-input";
+import { PasswordInput } from "@/components/common/password-input";
 import { PhoneInput } from "@/components/common/phone-input";
 import { dialCodeOf } from "@/components/common/country-code-select";
 import { Button } from "@/components/ui/button";
@@ -234,10 +235,10 @@ function DetailsStep({
       {mode === "signup" && audience === "customer" && (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Field label="Password" required error={e.password?.message} hint="At least 6 characters">
-            <Input type="password" autoComplete="new-password" {...register("password")} />
+            <PasswordInput autoComplete="new-password" {...register("password")} />
           </Field>
           <Field label="Confirm password" required error={e.confirmPassword?.message}>
-            <Input type="password" autoComplete="new-password" {...register("confirmPassword")} />
+            <PasswordInput autoComplete="new-password" {...register("confirmPassword")} />
           </Field>
         </div>
       )}

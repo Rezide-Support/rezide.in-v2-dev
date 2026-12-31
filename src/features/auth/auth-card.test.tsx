@@ -168,4 +168,22 @@ describe("customer sign-up", () => {
     expect(await screen.findByText(/Sent to/)).toBeInTheDocument();
     expect(otpsSent()).toBe(1);
   });
+
+  it("shows and hides each password on its own, keeping what was typed", async () => {
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthCard mode="signup" />
+      </QueryClientProvider>,
+    );
+    const password = screen.getByLabelText(/^Password/);
+    const confirm = screen.getByLabelText(/Confirm password/);
+    await user.type(password, "secret1");
+    await user.click(screen.getAllByRole("button", { name: "Show password" })[0]);
+    expect(password).toHaveAttribute("type", "text");
+    expect(password).toHaveValue("secret1");
+    expect(confirm).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
 });
