@@ -43,7 +43,7 @@ import {
   RENT_BUDGET_OPTIONS,
   RENT_TIME_OPTIONS,
 } from "./sale-filter-options";
-import { pluralize } from "@/lib/format";
+import { formatPrice, pluralize } from "@/lib/format";
 import type { PropertySearchCriteria } from "@/types/models";
 import { areaBandsFor, type PropertyArrayFilter } from "./criteria";
 import { SPATIAL_FILTER_OPTIONS } from "@/services/map-search";
@@ -58,8 +58,8 @@ type Group = {
 
 type DropdownOption = { value: number; label: string };
 
-function FilterDropdown({ ariaLabel, placeholder, value, options, onChange }: { ariaLabel: string; placeholder: string; value?: number; options: DropdownOption[]; onChange: (value: number | undefined) => void }) {
-  return <FilterOptionsDropdown label={ariaLabel} single selected={[value === undefined ? "" : String(value)]} options={[{ value: "", label: placeholder }, ...options.map(option => ({ value: String(option.value), label: option.label }))]} onToggle={next => onChange(next === "" ? undefined : Number(next))} />;
+function FilterDropdown({ ariaLabel, placeholder, value, selectedLabel, options, onChange }: { ariaLabel: string; placeholder: string; value?: number; selectedLabel?: string; options: DropdownOption[]; onChange: (value: number | undefined) => void }) {
+  return <FilterOptionsDropdown label={ariaLabel} single selectedLabel={selectedLabel} selected={[value === undefined ? "" : String(value)]} options={[{ value: "", label: placeholder }, ...options.map(option => ({ value: String(option.value), label: option.label }))]} onToggle={next => onChange(next === "" ? undefined : Number(next))} />;
 }
 
 /**
@@ -242,7 +242,7 @@ function AreaFieldset({
   return (
     <fieldset className="border-b border-rez-smoke py-4">
       <legend className="eyebrow float-left mb-2.5 w-full text-black">{label}</legend>
-      <div className="clear-both"><FilterOptionsDropdown label={label} options={areaBandsFor(criteria.category).map(b => ({ value: b.label, label: b.label }))} selected={areaBandsFor(criteria.category).filter(b => criteria.areaMin === b.min && criteria.areaMax === b.max).map(b => b.label)} onToggle={value => { const b = areaBandsFor(criteria.category).find(band => band.label === value)!; update(criteria.areaMin === b.min && criteria.areaMax === b.max ? { areaMin: undefined, areaMax: undefined } : { areaMin: b.min, areaMax: b.max }); }} /></div>
+      <div className="clear-both"><FilterOptionsDropdown label={label} single options={areaBandsFor(criteria.category).map(b => ({ value: b.label, label: b.label }))} selected={areaBandsFor(criteria.category).filter(b => criteria.areaMin === b.min && criteria.areaMax === b.max).map(b => b.label)} onToggle={value => { const b = areaBandsFor(criteria.category).find(band => band.label === value)!; update(criteria.areaMin === b.min && criteria.areaMax === b.max ? { areaMin: undefined, areaMax: undefined } : { areaMin: b.min, areaMax: b.max }); }} /></div>
     </fieldset>
   );
 }
@@ -351,8 +351,15 @@ export function FilterDrawer({
     const maxOptions = isSaleHomes
       ? SALE_BUDGET_MAX
       : isRentHomes ? RENT_BUDGET_OPTIONS.map(({ value }) => value) : points.map((p) => p.value);
-    const minAllowed = minOptions.filter((value) => criteria.budgetMax === undefined || value < criteria.budgetMax);
-    const maxAllowed = maxOptions.filter((value) => criteria.budgetMin === undefined || value > criteria.budgetMin);
+    // A budget from a homepage card can be outside the drawer's presets.
+    // Keep the preset choices available when the opposite bound is such a value.
+    const { budgetMin, budgetMax } = criteria;
+    const minAllowed = budgetMax !== undefined && maxOptions.includes(budgetMax)
+      ? minOptions.filter((value) => value < budgetMax)
+      : minOptions;
+    const maxAllowed = budgetMin !== undefined && minOptions.includes(budgetMin)
+      ? maxOptions.filter((value) => value > budgetMin)
+      : maxOptions;
     const labelOf = (value: number) => isSaleHomes
       ? SALE_BUDGET_LABELS(value)
       : isRentHomes
@@ -370,6 +377,7 @@ export function FilterDrawer({
               ariaLabel="Minimum budget"
               placeholder="Min budget"
               value={criteria.budgetMin}
+              selectedLabel={criteria.budgetMin === undefined ? undefined : formatPrice(criteria.budgetMin, { compact: true })}
               options={minAllowed.map((value) => ({ value, label: labelOf(value) }))}
               onChange={(budgetMin) => {
                 update({ budgetMin, budgetMax: budgetMin !== undefined && criteria.budgetMax !== undefined && criteria.budgetMax <= budgetMin ? undefined : criteria.budgetMax });
@@ -382,6 +390,7 @@ export function FilterDrawer({
               ariaLabel="Maximum budget"
               placeholder="Max budget"
               value={criteria.budgetMax}
+              selectedLabel={criteria.budgetMax === undefined ? undefined : formatPrice(criteria.budgetMax, { compact: true })}
               options={maxAllowed.map((value) => ({ value, label: labelOf(value) }))}
               onChange={(budgetMax) => {
                 update({ budgetMax, budgetMin: budgetMax !== undefined && criteria.budgetMin !== undefined && criteria.budgetMin >= budgetMax ? undefined : criteria.budgetMin });

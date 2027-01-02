@@ -94,7 +94,7 @@ describe("the map's area in requests", () => {
     const boundary = { city: "Mumbai", name: "Mumbai", displayName: "Mumbai", osmId: "R1", level: "city", bbox: [72.7, 18.8, 73, 19.3], geometry: { type: "Polygon", coordinates: [[[72.7, 18.8], [73, 18.8], [73, 19.3], [72.7, 18.8]]] } };
     fetchMock.mockImplementationOnce(async () => ok({ success: true, data: boundary }));
     await expect(fetchCityBoundary("Mumbai")).resolves.toMatchObject({ osmId: "R1", geometry: { type: "Polygon" } });
-    expect(String(fetchMock.mock.calls[0][0])).toBe(`${SPATIAL_API_URL}/v1/locations/boundary?city=Mumbai&v=2`);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${SPATIAL_API_URL}/v1/locations/boundary?city=Mumbai&v=3`);
 
     fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ success: false }), { status: 404 }));
     await expect(fetchCityBoundary("Nowhere")).rejects.toBeInstanceOf(BoundaryNotFoundError);

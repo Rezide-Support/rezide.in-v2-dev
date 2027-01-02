@@ -35,7 +35,12 @@ export function clientIp(request: Request): string | undefined {
 export function sameSiteOrigins(request: Request): Set<string> {
   const origins = new Set([new URL(request.url).origin]);
   try {
-    origins.add(new URL(SITE_URL).origin);
+    const site = new URL(SITE_URL);
+    origins.add(site.origin);
+    // The site answers on both rezide.in and www.rezide.in: accept whichever one the visitor is on.
+    // (Only www used to be refused, so every enquiry form on www.rezide.in answered 403.)
+    site.hostname = site.hostname.startsWith("www.") ? site.hostname.slice(4) : `www.${site.hostname}`;
+    origins.add(site.origin);
   } catch {
     // A malformed NEXT_PUBLIC_SITE_URL: only the server's own address is accepted.
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, localIsoDate, possessive } from "@/lib/format";
+import { formatAreaNumber, formatDate, formatNumber, formatPrice, localIsoDate, possessive } from "@/lib/format";
 
 describe("formatDate", () => {
   it("uses three-letter months and UTC days, same on server and browser", () => {
@@ -21,5 +21,21 @@ describe("possessive", () => {
   it("drops the extra s after names ending in s", () => {
     expect(possessive("Lodha Group")).toBe("Lodha Group's");
     expect(possessive("Godrej Properties")).toBe("Godrej Properties'");
+  });
+});
+
+describe("shared number formatters", () => {
+  const values = [0, -0, 7, 999, 999.5, 1000, 12_345.678, 1_25_000, 12_50_00_000, -4_500.25, 0.005, NaN, Infinity];
+
+  it.each(values)("write %s exactly as toLocaleString does", (n) => {
+    expect(formatNumber(n)).toBe(n.toLocaleString("en-IN"));
+    expect(formatAreaNumber(n)).toBe(n.toLocaleString("en-IN", { useGrouping: false }));
+  });
+
+  it.each([undefined, 0, 1, 2])("keep prices under a thousand the same with decimals %s", (decimals) => {
+    for (const n of values.filter((v) => !(v >= 1000))) {
+      const expected = n.toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+      expect(formatPrice(n, { decimals })).toBe(`₹ ${expected}`);
+    }
   });
 });

@@ -2,7 +2,7 @@ import { api, ApiError } from "@/lib/api/client";
 import { localityRowSlug, placeName } from "@/lib/locality-url";
 import { sharedCache } from "@/lib/shared-cache";
 import type { Landmark, LandmarkCategory, LandmarkGroup } from "@/types/models";
-import { cdnImage } from "./property-mapper";
+import { cdnImage } from "@/lib/listing-media";
 
 /*
  * Localities and nearby landmarks from the Rezide backend, the same endpoints as

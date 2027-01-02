@@ -76,7 +76,7 @@ export function ProjectSummary({ project: p }: { project: Project }) {
           <Stat label="Sale range" value={formatPriceRange(p.priceFrom, p.priceTo).replace(/\bCr\b/g, "Cr.")} note={`Rate: ${formatRupees(p.ratePerSqft)} psf`} />
           <Stat
             label="Rent range"
-            value={p.rentFrom && p.rentTo ? formatPriceRange(p.rentFrom, p.rentTo, { monthly: true }).replace(/ \/ mo$/, "/mo") : "NA"}
+            value={p.rentFrom && p.rentTo ? formatPriceRange(p.rentFrom, p.rentTo).replace(/(\d)k\b/g, "$1 K") + "/Mo" : "NA"}
             note={`Yield: ${yieldPct ? `${yieldPct.toFixed(1)}%` : "NA"}`}
           />
         </dl>

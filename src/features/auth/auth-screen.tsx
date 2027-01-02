@@ -20,7 +20,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
         <Logo height={24} className="h-auto w-36 lg:w-[min(11.6vw,224px)]" />
         <span className="text-sm font-medium lg:text-[clamp(14px,1.1vw,21px)]">Real Estate Simplified!</span>
       </Link>
-      <main id="main" className="grid flex-1 grid-cols-1 items-center gap-12 pt-14 lg:grid-cols-[43.3%_53.3%] lg:justify-between lg:gap-0 lg:pt-[1vw] rez-login">
+      <main id="main" className="rez-login grid grid-cols-1 gap-10 pt-8 lg:flex-1 lg:grid-cols-[43.3%_53.3%] lg:items-center lg:justify-between lg:gap-0 lg:pt-[1vw]">
         <div className="mx-auto w-full min-w-0 max-w-[480px] lg:mx-0 lg:ml-[4%] lg:w-[82%] lg:max-w-none">
           <AuthCard mode={mode} />
         </div>

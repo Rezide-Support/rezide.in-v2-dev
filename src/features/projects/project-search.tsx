@@ -13,6 +13,7 @@ import { Pagination } from "@/components/common/pagination";
 import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/common/search-select";
 import { PER_PAGE_OPTIONS, PROJECT_SORT_OPTIONS, parseProjectCriteria, serializeProjectCriteria } from "@/features/search/criteria";
+import type { SuggestionCheck } from "@/features/search/use-search-suggestions";
 import { useUrlCriteria } from "@/features/search/use-url-criteria";
 import { BUDGET_TIERS, PROJECT_STATUS_LABEL, PROJECT_VIEWS } from "@/lib/constants";
 import { pluralize } from "@/lib/format";
@@ -71,6 +72,49 @@ const withValues = (key: FilterKey, values: string[]): Partial<ProjectSearchCrit
       ? { status: values as ProjectStatus[] }
       : { [key]: values };
 
+/** The search bar. A component of its own so typing re-renders only the bar, not every card (performance audit PERF-72). */
+function ProjectSearchForm({ city, check, onSearch }: { city: string; check?: SuggestionCheck; onSearch: (text: string) => void }) {
+  // What's being typed. An applied search shows as its chip below, so the box starts empty and
+  // empties again once a search is applied.
+  const [q, setQ] = useState("");
+  const inputId = useId();
+  const search = (text: string) => {
+    setQ("");
+    onSearch(text);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    search(q);
+  };
+  return (
+    <form
+      role="search"
+      onSubmit={submit}
+      className="flex min-w-0 flex-1 items-center rounded-md border border-rez-smoke bg-white focus-within:border-rez-mocaccino sm:rounded-full sm:py-1.5 sm:pr-1.5 sm:pl-3.5 sm:shadow-rez-sm"
+    >
+      <label htmlFor={inputId} className="sr-only">
+        Search project, developer or locality
+      </label>
+      <Icon name="search" size={18} className="ml-3 shrink-0 text-rez-graphite sm:ml-1" />
+      {/* As rezide.in: suggests projects, builders and places from 3 letters, with hints before that. */}
+      <ProjectSearchInput
+        id={inputId}
+        value={q}
+        onChange={setQ}
+        onPick={search}
+        city={city}
+        check={check}
+        className="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-[#767a88] sm:h-[clamp(40px,2.75vw,48px)] short:h-9 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] [&::-webkit-search-cancel-button]:hidden"
+      />
+      {/* Phones search from the keyboard's Search key, as on rezide.in. */}
+      <Button type="submit" size="lg" className="h-[clamp(40px,2.75vw,48px)] short:h-9 px-[clamp(18px,1.37vw,24px)] text-[clamp(15px,0.92vw,16px)] max-sm:hidden">
+        <Icon name="search" size={20} />
+        Search
+      </Button>
+    </form>
+  );
+}
+
 export function ProjectSearch() {
   const { criteria, update } = useUrlCriteria(parseProjectCriteria, serializeProjectCriteria);
   const query = useQuery(projectQueries.search(criteria));
@@ -78,19 +122,14 @@ export function ProjectSearch() {
   // The filter the dialog shows. It outlives openKey, so the dialog keeps its options and count while it closes.
   const [dialogKey, setDialogKey] = useState<FilterKey>("status");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // What's being typed. An applied search shows as its chip below, so the box starts empty and
-  // empties again once a search is applied.
-  const [q, setQ] = useState("");
   // The applied search terms, one chip each. Each search adds a term, as many as the user likes;
   // an empty box or a term already applied (any letter case) sends nothing.
   const terms = queryTerms(criteria.q);
   const search = (text: string) => {
     const { terms: next, status } = addSearchTerm(terms, text);
-    setQ("");
     if (status === "added") update({ q: joinQueryTerms(next) });
   };
   const removeTerm = (term: string) => update({ q: joinQueryTerms(terms.filter((t) => t !== term)) });
-  const inputId = useId();
 
   const openDrawer = () => setDrawerOpen(true);
   const applyDrawer = (draft: Partial<ProjectSearchCriteria>) => {
@@ -111,11 +150,6 @@ export function ProjectSearch() {
   const hasActiveSearch = chips.length > 0 || moreChips.length > 0 || Boolean(criteria.q);
   const drawerCount = countDrawerFilters(criteria);
   const clearAll = () => update({ q: "", status: [], budget: [], localities: [], localityNames: [], views: [], years: [], ...RESET_DRAWER });
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    search(q);
-  };
 
   return (
     <div className="flex-1 px-4 pt-5 pb-24 md:px-8 short:pt-3">
@@ -157,30 +191,8 @@ export function ProjectSearch() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-4">
-        <form
-          role="search"
-          onSubmit={submit}
-          className="flex min-w-0 flex-1 items-center rounded-md border border-rez-smoke bg-white focus-within:border-rez-mocaccino sm:rounded-full sm:py-1.5 sm:pr-1.5 sm:pl-3.5 sm:shadow-rez-sm"
-        >
-          <label htmlFor={inputId} className="sr-only">
-            Search project, developer or locality
-          </label>
-          <Icon name="search" size={18} className="ml-3 shrink-0 text-rez-graphite sm:ml-1" />
-          {/* As rezide.in: suggests projects, builders and places from 3 letters, with hints before that. */}
-          <ProjectSearchInput
-            id={inputId}
-            value={q}
-            onChange={setQ}
-            onPick={search}
-            city={criteria.city}
-            className="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-[#767a88] sm:h-[clamp(40px,2.75vw,48px)] short:h-9 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] [&::-webkit-search-cancel-button]:hidden"
-          />
-          {/* Phones search from the keyboard's Search key, as on rezide.in. */}
-          <Button type="submit" size="lg" className="h-[clamp(40px,2.75vw,48px)] short:h-9 px-[clamp(18px,1.37vw,24px)] text-[clamp(15px,0.92vw,16px)] max-sm:hidden">
-            <Icon name="search" size={20} />
-            Search
-          </Button>
-        </form>
+        {/* Suggests only projects these filters find (the status chosen, budget, location...). */}
+        <ProjectSearchForm city={criteria.city} check={{ for: "projects", criteria }} onSearch={search} />
         {/* As on the property search: the sliders button after the search bar opens the other filters (square on phones, as on rezide.in). */}
         <button
           type="button"
@@ -246,10 +258,10 @@ export function ProjectSearch() {
               "Loading projects…"
             )}
           </p>
-          <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+          <div className="grid min-w-0 grid-cols-[minmax(64px,1fr)_minmax(calc((100%-theme(spacing.3))*0.6),max-content)] gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
             <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-[clamp(14px,0.86vw,15px)]">
               Per page
-              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20 sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
+              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-1 px-2.5 sm:w-auto sm:min-w-20 sm:gap-2 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Projects per page">
                 {PER_PAGE_OPTIONS.map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -259,7 +271,7 @@ export function ProjectSearch() {
             </label>
             <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-[clamp(14px,0.86vw,15px)]">
               Sort by
-              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-2 px-3 max-sm:min-h-10 max-sm:data-[size=default]:h-auto max-sm:*:data-[slot=select-value]:line-clamp-none max-sm:*:data-[slot=select-value]:whitespace-normal sm:w-auto sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
+              <SearchSelect size="sm" className="w-full min-w-0 justify-between gap-1 px-2.5 text-xs sm:w-auto sm:gap-2 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)] short:sm:data-[size=default]:h-9" value={criteria.sort} onValueChange={(value) => update({ sort: value as ProjectSortKey })} aria-label="Sort projects">
                 {PROJECT_SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}

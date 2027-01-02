@@ -81,16 +81,17 @@ const inList = (value: string | undefined, options: string[]) =>
   options.length === 0 || (!!value && options.some((o) => norm(o) === norm(value)));
 
 /**
- * A chosen locality, matched as the backend's own filter (project_names_localities) matches it,
- * so the map's list finds what the list view finds: the listing's sub-region ("Parel") or finer
- * locality ("Lower Parel"), or the name in its location line or project name.
+ * A chosen locality, matched as rezide-frontend-service's `locality` filter matches it, so the map's
+ * list finds what the list view finds: the listing's sub-region ("Parel") or finer locality ("Lower
+ * Parel"), whole name. Only a listing with no locality is matched on its location line, by whole
+ * comma-separated parts: a full address there can mention a neighbouring locality.
  */
 function inLocalities(p: Property, options: string[]): boolean {
   if (options.length === 0) return true;
   return options.some((o) => {
     const v = norm(o);
     if (!v) return false;
-    return [p.locality, p.subRegion, p.localityName].some((f) => !!f && norm(f) === v) || [p.locationLabel, p.projectName].some((f) => !!f && norm(f).includes(v));
+    return [p.locality, p.subRegion, p.localityName].some((f) => !!f && norm(f) === v) || (!p.localityName && !!p.locationLabel?.split(",").some((part) => norm(part.trim()) === v));
   });
 }
 

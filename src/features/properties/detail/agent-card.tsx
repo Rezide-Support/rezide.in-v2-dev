@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 // import { realtorHref } from "@/features/realtors/realtor-cards";
 import type { Realtor } from "@/types/models";
 import type { LeadListing } from "./lead-options";
-import { BrokerEnquiryForm } from "./broker-enquiry-form";
+import { LazyBrokerEnquiryForm } from "./lazy-broker-enquiry-form";
 import { RealtorAvatar } from "../realtor-avatar";
 
 /** Resolve only the selected listing's public broker phone when WhatsApp is clicked. */
@@ -53,7 +53,7 @@ export function AgentCard({ realtor, listing, defaultIntent }: { realtor: Realto
           Contact about this property
         </h2>
       )}
-      <BrokerEnquiryForm
+      <LazyBrokerEnquiryForm
         listing={listing}
         defaultIntent={defaultIntent}
       />

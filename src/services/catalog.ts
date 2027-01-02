@@ -10,13 +10,13 @@ import type {
   Realtor,
   RealtorSearchCriteria,
 } from "@/types/models";
-import { countProjects, findProjectsByNames, getProjectDetail, getProjectsByIds, searchProjects } from "./projects";
-import { compareUnits, getCompareListings, searchCompareProjects } from "./compare-listings";
-import { getFirmAgentDetail, getFirmDetail, getRealtorColleagues, getRealtorDetail, searchRealtors } from "./realtors";
+import type { getCompareListings } from "./compare-listings";
 
-const isServer = typeof window === "undefined";
-
-/* Read-only catalogue endpoints: properties, projects, realtors and firms. */
+/*
+ * Read-only catalogue endpoints: properties, projects, realtors and firms. The server's side (./projects,
+ * ./compare-listings, ./realtors) is imported only inside the server check, so it stays out of the
+ * browser's JavaScript, as in ./property-requests (performance audit PERF-95).
+ */
 
 export type { PropertyGroupBy, PropertyGroupSummary };
 export type PropertyGroups = { groupBy: PropertyGroupBy; groups: PropertyGroupSummary[] };
@@ -100,18 +100,19 @@ export async function fetchPropertyStats({ city, intent, category }: PropertySta
 }
 
 /** Projects: on the server they call the backend; in the browser they go through this app's /api routes. */
-export async function fetchProjects(criteria: ProjectSearchCriteria) {
-  if (isServer) return searchProjects(criteria);
+export async function fetchProjects(criteria: ProjectSearchCriteria, signal?: AbortSignal) {
+  if (typeof window === "undefined") return (await import("./projects")).searchProjects(criteria);
   const { data } = await api.get<Paginated<Project>>("/api/projects", {
     baseURL: "",
     params: toParams(serializeProjectCriteria(criteria)),
+    signal,
   });
   return data;
 }
 
 /** How many projects a search would find, for the filter dialogs' live count (FE-20). */
 export async function fetchProjectCount(criteria: ProjectSearchCriteria, signal?: AbortSignal): Promise<number> {
-  if (isServer) return countProjects(criteria);
+  if (typeof window === "undefined") return (await import("./projects")).countProjects(criteria);
   const { data } = await api.get<{ total: number }>("/api/projects", {
     baseURL: "",
     params: { ...toParams(serializeProjectCriteria(criteria)), count: "1" },
@@ -123,14 +124,14 @@ export async function fetchProjectCount(criteria: ProjectSearchCriteria, signal?
 
 /** Specific projects by id, for the listings' Projects view. */
 export async function fetchProjectsByIds(ids: string[], city: string) {
-  if (isServer) return getProjectsByIds(ids, city);
+  if (typeof window === "undefined") return (await import("./projects")).getProjectsByIds(ids, city);
   const { data } = await api.get<Paginated<Project>>("/api/projects", { baseURL: "", params: { ids, city } });
   return data;
 }
 
 /** The Sale / Rental compare table (see ./compare-listings). */
 export async function fetchCompareListings(ids: string[]) {
-  if (isServer) return getCompareListings(ids);
+  if (typeof window === "undefined") return (await import("./compare-listings")).getCompareListings(ids);
   const params = new URLSearchParams();
   ids.forEach(id => params.append("ids", id));
   const response = await fetch(`/api/compare/listings?${params}`, { cache: "no-store" });
@@ -143,26 +144,26 @@ export async function fetchCompareListings(ids: string[]) {
 }
 
 export async function fetchCompareProjects(query: string) {
-  if (isServer) return searchCompareProjects(query);
+  if (typeof window === "undefined") return (await import("./compare-listings")).searchCompareProjects(query);
   const { data } = await api.get<{ id: string; name: string }[]>("/api/compare/listings", { baseURL: "", params: { projects: query } });
   return data;
 }
 
 export async function fetchCompareUnits(projectId: string, projectName: string, purpose: "sale" | "rent") {
-  if (isServer) return compareUnits(projectId, projectName, purpose);
+  if (typeof window === "undefined") return (await import("./compare-listings")).compareUnits(projectId, projectName, purpose);
   const { data } = await api.get<{ id: string; name: string }[]>("/api/compare/listings", { baseURL: "", params: { project: projectId, name: projectName, purpose } });
   return data;
 }
 
 /** Compare Project's "Select project" list (see findProjectsByNames). */
 export async function fetchProjectsByNames(names: string[]) {
-  if (isServer) return findProjectsByNames(names);
+  if (typeof window === "undefined") return (await import("./projects")).findProjectsByNames(names);
   const { data } = await api.get<{ id: string; name: string }[]>("/api/projects", { baseURL: "", params: { names: names.length ? names : [""] } });
   return data;
 }
 
 export async function fetchProject(id: string) {
-  if (isServer) return getProjectDetail(id);
+  if (typeof window === "undefined") return (await import("./projects")).getProjectDetail(id);
   const { data } = await api.get<ProjectDetail>(`/api/projects/${encodeURIComponent(id)}`, { baseURL: "" });
   return data;
 }
@@ -177,7 +178,7 @@ export const REALTORS_PER_PAGE = 50;
 
 /** Realtors and firms: on the server they call the backend; in the browser they go through this app's /api routes, as private fields must not reach it. */
 export async function fetchRealtors(c: RealtorSearchCriteria, page = 1, perPage = REALTORS_PER_PAGE) {
-  if (isServer) return searchRealtors(c, page, perPage);
+  if (typeof window === "undefined") return (await import("./realtors")).searchRealtors(c, page, perPage);
   const { data } = await api.get<Paginated<Realtor>>("/api/realtors", {
     // This app's own route, not the backend: no base URL.
     baseURL: "",
@@ -197,27 +198,27 @@ export async function fetchRealtors(c: RealtorSearchCriteria, page = 1, perPage 
 }
 
 export async function fetchRealtor(id: string) {
-  if (isServer) return getRealtorDetail(id);
+  if (typeof window === "undefined") return (await import("./realtors")).getRealtorDetail(id);
   const { data } = await api.get<RealtorDetail>(`/api/realtors/${encodeURIComponent(id)}`, { baseURL: "" });
   return data;
 }
 
 /** A realtor's "Other agents" only: no listings are loaded for it (performance audit PERF-33). */
 export async function fetchRealtorColleagues(id: string): Promise<AgentSummary[]> {
-  if (isServer) return getRealtorColleagues(id);
+  if (typeof window === "undefined") return (await import("./realtors")).getRealtorColleagues(id);
   const { data } = await api.get<{ others: AgentSummary[] }>(`/api/realtors/${encodeURIComponent(id)}`, { baseURL: "", params: { only: "others" } });
   return data.others;
 }
 
 export async function fetchFirm(slug: string) {
-  if (isServer) return getFirmDetail(slug);
+  if (typeof window === "undefined") return (await import("./realtors")).getFirmDetail(slug);
   const { data } = await api.get<FirmDetail>(`/api/firms/${encodeURIComponent(slug)}`, { baseURL: "" });
   return data;
 }
 
 /** Agent profile addressed by firm and agent slug, as in /realtors/<firm>/<agent>. */
 export async function fetchFirmAgent(firmSlug: string, agentSlug: string) {
-  if (isServer) return getFirmAgentDetail(firmSlug, agentSlug);
+  if (typeof window === "undefined") return (await import("./realtors")).getFirmAgentDetail(firmSlug, agentSlug);
   const { data } = await api.get<RealtorDetail>(`/api/firms/${encodeURIComponent(firmSlug)}/agents/${encodeURIComponent(agentSlug)}`, { baseURL: "" });
   return data;
 }

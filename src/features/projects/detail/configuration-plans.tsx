@@ -244,12 +244,12 @@ function UnitPlanTab({ projectId, config }: { projectId: string; config: Project
       )}
       {config.saleMin !== undefined && (
         <RangeBox label="Sale Range">
-          <span className="whitespace-nowrap">Rs {shortInr(config.saleMin)}</span> - <span className="whitespace-nowrap">{shortInr(config.saleMax)}</span>
+          <span className="whitespace-nowrap">Rs {shortInr(config.saleMin).replace(/K$/, " K")}</span> - <span className="whitespace-nowrap">{shortInr(config.saleMax).replace(/K$/, " K")}</span>
         </RangeBox>
       )}
       {config.rentMin !== undefined && (
         <RangeBox label="Rent Range">
-          <span className="whitespace-nowrap">Rs {shortInr(config.rentMin)}</span> - <span className="whitespace-nowrap">{shortInr(config.rentMax)}</span>
+          <span className="whitespace-nowrap">Rs {shortInr(config.rentMin).replace(/K$/, " K")}</span> - <span className="whitespace-nowrap">{shortInr(config.rentMax).replace(/K$/, " K")}</span>
         </RangeBox>
       )}
     </div>

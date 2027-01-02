@@ -247,7 +247,10 @@ export function AgentCarousel({ id, heading, agents, note, live = false }: { id:
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+    const start = el.scrollLeft <= 4;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    // Runs on every scroll event: the same object when no arrow changes, so the cards aren't redrawn (PERF-74).
+    setEdges((edges) => (edges.start === start && edges.end === end ? edges : { start, end }));
   }, []);
 
   useEffect(() => {

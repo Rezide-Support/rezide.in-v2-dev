@@ -515,6 +515,21 @@ describe("listing detail", () => {
     expect(JSON.parse(similarRequest?.data)).toEqual({ bhk: "bhk-id", pageSize: 10, property_purpose: "rent" });
   });
 
+  it("offers the unit's configuration in the Property and Dimensions menu (v1's config_name)", async () => {
+    service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail({ configuration: { id: "cfg1", name: "A-3BHK-1276" } }) });
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
+    backend.onAny().reply(200, {});
+    const { property, configurations } = await getListingDetail("67f0e8445817e6ef8d80f822");
+    expect(configurations).toEqual([{ id: "cfg1", name: "A-3BHK-1276", property }]);
+  });
+
+  it("offers no configuration menu when the service names none", async () => {
+    service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail({ configuration: null }) });
+    service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));
+    backend.onAny().reply(200, {});
+    expect((await getListingDetail("67f0e8445817e6ef8d80f822")).configurations).toEqual([]);
+  });
+
   it("marks a hidden project hidden", async () => {
     service.onGet(`${SERVICE}/v2/customers/listings/67f0e8445817e6ef8d80f822`).reply(200, { data: detail({ project: null, projectInfo: null, projectHidden: true }) });
     service.onGet(`${SERVICE}/v2/customers/listings`).reply(200, page([]));

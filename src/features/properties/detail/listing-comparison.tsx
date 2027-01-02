@@ -12,6 +12,7 @@ import { defaultProjectCriteria, defaultPropertyCriteria } from "@/features/sear
 import { projectQueries, propertyQueries } from "@/lib/queries";
 import { formatAreaNumber, formatDate } from "@/lib/format";
 import { propertyHref } from "@/lib/property-url";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useSession } from "@/stores/session";
 import type { Property } from "@/types/models";
 import { priceLabel } from "../price-label";
@@ -333,16 +334,20 @@ function ComparisonPicker({ property, excluded, onAdd }: { property: Property; e
   const [projectId, setProjectId] = useState("");
   const [projectName, setProjectName] = useState("");
   const [listingId, setListingId] = useState("");
-  const projects = useQuery({ ...projectQueries.search(defaultProjectCriteria({ city: property.city, q: search, perPage: 50 })), enabled: !!search.trim() });
+  // Searched once typing pauses, not on every letter (performance audit PERF-59).
+  const typed = search.trim();
+  const query = useDebouncedValue(typed, 300);
+  const settling = typed !== query;
+  const projects = useQuery({ ...projectQueries.search(defaultProjectCriteria({ city: property.city, q: query, perPage: 50 })), enabled: !!query });
   const projectOptions = projects.data?.items.map(item => ({ id: item.id, name: item.name })) ?? [];
   if (projectId && !projectOptions.some(item => item.id === projectId)) projectOptions.unshift({ id: projectId, name: projectName });
   const listings = useQuery({ ...propertyQueries.search(defaultPropertyCriteria({ city: property.city, intent: property.intent, category: property.category, q: projectName, perPage: 50 })), enabled: !!projectId });
   const candidates = listings.data?.items.filter(item => item.intent === property.intent && item.projectId === projectId && !excluded.includes(item.id)) ?? [];
   return <div className="flex flex-col gap-2 print:hidden">
     <span className="mb-1 text-base font-semibold text-[#1f1f1f]">Add Property</span>
-    <ComparisonSelect label="project" value={projectId} options={projectOptions} onSearch={setSearch} loading={!!search.trim() && projects.isFetching} empty={search.trim() ? "No project found." : "Please search project."} onChange={id => { setProjectId(id); setProjectName(projectOptions.find(item => item.id === id)?.name ?? ""); setListingId(""); }} />
+    <ComparisonSelect label="project" value={projectId} options={projectOptions} onSearch={setSearch} loading={!!typed && (settling || projects.isFetching)} empty={typed ? "No project found." : "Please search project."} onChange={id => { setProjectId(id); setProjectName(projectOptions.find(item => item.id === id)?.name ?? ""); setListingId(""); }} />
     <ComparisonSelect label="unit" value={listingId} options={candidates.map(item => ({ id: item.id, name: item.title }))} loading={!!projectId && listings.isFetching} empty="No unit found." onChange={setListingId} />
-    {projects.isError && !!search.trim() && <button type="button" className="text-xs underline" onClick={() => projects.refetch()}>Retry projects</button>}
+    {projects.isError && !!typed && !settling && <button type="button" className="text-xs underline" onClick={() => projects.refetch()}>Retry projects</button>}
     {listings.isError && <button type="button" className="text-xs underline" onClick={() => listings.refetch()}>Retry units</button>}
     <Button className="mt-3 h-11 w-full rounded-md bg-[#18181b] text-base font-semibold text-white shadow-sm hover:bg-[#303033] max-md:mt-2 max-md:h-9 max-md:text-sm" onClick={() => {
       if (!projectId) { toast.error("Please select a project.", { position: "bottom-right" }); return; }
@@ -429,7 +434,7 @@ export function ListingComparison({ property }: { property: Property }) {
       )}
 
       <div className="min-w-0 overflow-x-auto border border-[#dfe1e3] bg-[#f5f5f5]" tabIndex={0} role="region" aria-label="Property comparison table">
-        <table className="w-full min-w-[800px] table-fixed border-collapse text-left text-xs md:min-w-0 [&_button]:max-w-full md:[&_button]:whitespace-normal">
+        <table className="w-full min-w-[800px] table-fixed border-collapse text-left text-xs md:min-w-[1120px] lg:min-w-0 [&_button]:max-w-full lg:[&_button]:whitespace-normal">
           <caption className="sr-only">Compare up to three {property.intent === "rent" ? "rental" : "sale"} properties.</caption>
           <thead>
             <tr>

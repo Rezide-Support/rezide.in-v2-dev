@@ -15,7 +15,7 @@ export type SolutionCard = {
 };
 
 const REGISTER = { text: "Register your account, its free", href: "/signup" };
-const REALTOR_CORNER = "/realtor-corner";
+const REALTOR_CORNER = "/realtors";
 
 export const SOLUTIONS: { id: string; label: string; cards: SolutionCard[] }[] = [
   {
@@ -185,7 +185,7 @@ export const TEAM: TeamMember[] = [
   {
     slug: "viraj-bhatia",
     name: "Viraj Bhatia",
-    image: img("team/viraj-bhatia1"),
+    image: img("team/viraj-bhatia1-1600"),
     width: 640,
     height: 800,
     linkedin: "https://www.linkedin.com/in/viraj-bhatia/",
@@ -201,7 +201,7 @@ export const TEAM: TeamMember[] = [
   {
     slug: "rukmani-chalsey",
     name: "Rukmani Chalsey",
-    image: img("team/rukmani-chalsey1"),
+    image: img("team/rukmani-chalsey1-1600"),
     width: 640,
     height: 426,
     linkedin: "https://in.linkedin.com/in/rukmani-chalsey?trk=org-employees",

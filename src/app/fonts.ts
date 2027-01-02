@@ -5,6 +5,7 @@ import localFont from "next/font/local";
  * Montserrat and Special Gothic are SIL Open Font License faces.
  * The latin and latin-ext subsets are separate families so the browser falls
  * back to the extended file for glyphs such as the rupee sign (U+20B9).
+ * Only Montserrat, used on every page, is preloaded: the others load where their text shows (PERF-71).
  */
 export const montserrat = localFont({
   src: [
@@ -42,6 +43,7 @@ export const specialGothicExpanded = localFont({
   ],
   variable: "--font-special-gothic-expanded",
   display: "swap",
+  preload: false,
 });
 
 export const fontVariables = [

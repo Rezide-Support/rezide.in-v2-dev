@@ -10,6 +10,7 @@ import {
   fetchPropertyGroups,
   listingUnitTypeCounts,
 } from "./properties";
+import { shownCount, type HomeCount } from "./home-requests";
 import { cdnImage } from "./property-mapper";
 import { serviceListingRail, usesFrontendService, type ServiceListingRail } from "./frontend-service";
 
@@ -18,7 +19,11 @@ import { serviceListingRail, usesFrontendService, type ServiceListingRail } from
  * possession and localities take a city, and listing budgets a property type.
  * byType and byBhk take the city too, so each card counts the list it opens.
  * Contract: docs/API.md → Home page rails.
+ *
+ * This file is the server's side; the browser's requests are in ./home-requests (performance audit PERF-95).
  */
+
+export { fetchProjectRail, fetchPropertyRail, shownCount, type HomeCount } from "./home-requests";
 
 const PROJECT_HOME = "/inventory/project/home-page";
 const LISTING_HOME = "/inventory/listing/home-page";
@@ -30,9 +35,6 @@ const PROPERTY_TYPES: Partial<Record<PropertyCategory, string>> = {
   retail: "retail",
   land: "land",
 };
-
-/** A count as the backend words it: "326+ listings" is at least 326. */
-export type HomeCount = { count: number; plus: boolean };
 
 /** "326+ listings" → { count: 326, plus: true }; anything else counts as none. */
 export function parseCount(text: unknown): HomeCount {
@@ -62,15 +64,6 @@ export type HomeArea = HomeCount & {
   min?: number;
   max?: number;
 };
-
-/**
- * A listing count as a card shows it, worded as the project cards are: above 115 the card shows 15
- * fewer with a "+", so it never promises more than its list; above 10 it carries a "+".
- */
-export function shownCount(total: number): HomeCount {
-  const count = total > 115 ? total - 15 : total;
-  return { count, plus: count > 10 };
-}
 
 type BackendLocality = {
   locality?: string;
@@ -306,7 +299,6 @@ export async function loadProjectRail<R extends ProjectRail>(
 
 /* ---------------- Shared by every visitor ---------------- */
 
-const isServer = typeof window === "undefined";
 /**
  * How long one tab's cards are shared on this server. Each tab is cached on its own, so only the
  * tabs visitors actually open are loaded and kept. The counts move slowly; 5 minutes is plenty fresh.
@@ -315,23 +307,13 @@ const HOME_TTL_MS = 5 * 60_000;
 /** City × purpose × category × tab (and city × status × tab) entries kept per server process; each is a few KB. */
 const homeRails = sharedCache("homeRails.v2", 1000);
 
-/**
- * One Properties home tab. In the browser it comes from this app's server (/api/home/properties),
- * which loads it from the backend once per city, purpose, category and tab every few minutes and
- * shares it with every visitor.
- */
-export async function fetchPropertyRail<R extends PropertyRail>(intent: Intent, city: string, category: PropertyCategory, rail: R): Promise<PropertyRailData[R]> {
-  if (isServer) return homeRails.get(`properties|${intent}|${city}|${category}|${rail}`, HOME_TTL_MS, () => loadPropertyRail(intent, city, category, rail));
-  const { data } = await api.get<PropertyRailData[R]>("/api/home/properties", { baseURL: "", params: { intent, city, category, rail } });
-  return data;
-}
+/** One Properties home tab, loaded from the backend once every few minutes and shared by every visitor. */
+export const sharedPropertyRail = <R extends PropertyRail>(intent: Intent, city: string, category: PropertyCategory, rail: R): Promise<PropertyRailData[R]> =>
+  homeRails.get(`properties|${intent}|${city}|${category}|${rail}`, HOME_TTL_MS, () => loadPropertyRail(intent, city, category, rail));
 
-/** One Projects home tab, shared the same way (/api/home/projects). */
-export async function fetchProjectRail<R extends ProjectRail>(city: string, status: ProjectStatus, rail: R): Promise<ProjectRailData[R]> {
-  if (isServer) return homeRails.get(`projects|${city}|${status}|${rail}`, HOME_TTL_MS, () => loadProjectRail(city, status, rail));
-  const { data } = await api.get<ProjectRailData[R]>("/api/home/projects", { baseURL: "", params: { city, status, rail } });
-  return data;
-}
+/** One Projects home tab, shared the same way. */
+export const sharedProjectRail = <R extends ProjectRail>(city: string, status: ProjectStatus, rail: R): Promise<ProjectRailData[R]> =>
+  homeRails.get(`projects|${city}|${status}|${rail}`, HOME_TTL_MS, () => loadProjectRail(city, status, rail));
 
 /** Forgets the shared rails (tests). */
 export const resetHomeRails = () => homeRails.clear();

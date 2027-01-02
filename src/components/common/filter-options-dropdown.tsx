@@ -10,10 +10,10 @@ export type FilterOption = { value: string; label: string };
  * Options mount on open and are revealed in batches of ten inside the menu.
  * `triggerClassName` resizes the button to sit with its neighbours (e.g. pill-sized beside filter chips).
  */
-export function FilterOptionsDropdown({ label, options, selected, onToggle, onOpenChange, loading, failed, onRetry, empty = "No options available.", description, single = false, triggerClassName }: {
+export function FilterOptionsDropdown({ label, options, selected, onToggle, onOpenChange, loading, failed, onRetry, empty = "No options available.", description, single = false, selectedLabel, triggerClassName }: {
   label: string; options: FilterOption[]; selected: string[]; onToggle: (value: string) => void;
   onOpenChange?: (open: boolean) => void; loading?: boolean; failed?: boolean; onRetry?: () => void;
-  empty?: string; description?: string; single?: boolean; triggerClassName?: string;
+  empty?: string; description?: string; single?: boolean; selectedLabel?: string; triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -26,7 +26,7 @@ export function FilterOptionsDropdown({ label, options, selected, onToggle, onOp
   return <Popover open={open} onOpenChange={changeOpen}>
     <PopoverTrigger asChild>
       <button type="button" aria-label={label} className={cn("flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-rez-smoke bg-white px-3.5 py-2.5 text-left text-sm text-black shadow-none hover:border-black focus-visible:outline-2 focus-visible:outline-rez-mocaccino data-[state=open]:border-rez-mocaccino", triggerClassName)}>
-        <span className="min-w-0"><span className="block font-medium">{single && picked.length ? picked[0].label : label}</span>{!single && selected.length > 0 && <span className="mt-0.5 block truncate text-xs text-rez-graphite">{picked.length ? picked.map(option => option.label).join(", ") : `${selected.length} selected`}</span>}</span>
+        <span className="min-w-0"><span className="block font-medium">{single ? picked[0]?.label ?? selectedLabel ?? label : label}</span>{!single && selected.length > 0 && <span className="mt-0.5 block truncate text-xs text-rez-graphite">{picked.length ? picked.map(option => option.label).join(", ") : `${selected.length} selected`}</span>}</span>
         <ChevronDown className="size-4 shrink-0 text-rez-graphite" />
       </button>
     </PopoverTrigger>

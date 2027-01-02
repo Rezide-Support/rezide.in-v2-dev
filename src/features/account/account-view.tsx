@@ -130,8 +130,8 @@ function ActivityList({ tab, filter, user }: { tab: ActivityTab; filter: Activit
                 <li key={it.kind === "project" ? it.projectId : it.propertyId} className="flex flex-col gap-2">
                   {it.note && <p className="rounded-xl border border-rez-smoke px-3.5 py-2.5 text-[13px] font-medium">{it.note}</p>}
                   {it.kind === "project"
-                    ? <ProjectWideCard project={it.project} />
-                    : <PropertyCard property={it.property} layout="row" />}
+                    ? <ProjectWideCard project={it.project} useProjectSharePopup={hasProjectActivity(tab)} />
+                    : <PropertyCard property={it.property} layout="row" updatedInRealtorRow={tab === "viewed" || tab === "shortlisted"} />}
                 </li>
               ))}
             </ul>
@@ -388,8 +388,8 @@ export function AccountView() {
 
   return (
     <div className="mx-auto grid w-full max-w-[1156px] flex-1 grid-cols-1 items-start gap-4 px-4 py-2 md:w-[calc(100%_-_64px)] md:max-w-[1280px] lg:grid-cols-[calc(280px*var(--property-space-scale,1))_minmax(0,1fr)] md:gap-6 md:px-0 xl:grid-cols-[calc(364px*var(--property-space-scale,1))_minmax(0,1fr)] xl:gap-9">
-      {/* Phones reach these pages from the header's account menu, so the sidebar is for wider screens only. */}
-      <div className="flex min-w-0 flex-col max-md:hidden lg:sticky lg:top-5">
+      {/* Phones and tablets use the header's account menu. */}
+      <div className="hidden min-w-0 flex-col lg:sticky lg:top-5 lg:flex">
         <AccountSidebar key={pathname} session={session} active={tab} compact />
       </div>
       <section className="flex min-w-0 flex-col gap-6 pt-2 md:gap-9 md:pt-1" aria-label={tab === "settings" ? "Settings" : undefined} aria-labelledby={tab === "settings" ? undefined : "account-title"}>

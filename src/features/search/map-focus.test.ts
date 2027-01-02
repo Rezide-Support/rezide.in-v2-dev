@@ -1,18 +1,49 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapItem } from "@/services/map-search";
 import type { Property } from "@/types/models";
-import { clusterArea, clusterMembers, distanceMetres, mapItemId } from "./map-focus";
+import { clusterArea, clusterMembers, distanceMetres, loadH3, mapItemId, needsH3 } from "./map-focus";
 import { escapeHtml, popupHtml, toMapPoints } from "./map-popup";
+
+// Notes when the H3 library is loaded.
+const library = vi.hoisted(() => ({ loaded: false }));
+vi.mock("h3-js", async (original) => {
+  library.loaded = true;
+  return original();
+});
 
 const CONTEXT = { city: "Mumbai", intent: "buy", category: "homes" } as const;
 // A real cell from the Spatial API, and a point inside it.
 const CELL = "H3_87608b568ffffff";
 const INSIDE = { lat: 19.0694, lng: 72.9119 };
 
-describe("cluster circle", () => {
-  it("encloses an H3 cluster's hexagon", () => {
+describe("the H3 library (performance audit PERF-70)", () => {
+  it("isn't loaded with the map, only when asked for", async () => {
+    expect(library.loaded).toBe(false);
+    await loadH3();
+    expect(library.loaded).toBe(true);
+  });
+
+  it("is needed only for an H3 cluster whose bounds the service didn't send", () => {
+    const bounds: [number, number, number, number] = [72.8, 19.0, 72.82, 19.02];
+    expect(needsH3(CELL)).toBe(true);
+    expect(needsH3(CELL, bounds)).toBe(false);
+    expect(needsH3("C5982648826.160.373", bounds)).toBe(false);
+    expect(needsH3("C5982648826.160.373")).toBe(false);
+    expect(needsH3(undefined)).toBe(false);
+  });
+
+  it("can be missing: the circle falls back to the grouping radius", () => {
     const area = clusterArea(CELL, [INSIDE.lat, INSIDE.lng], 12);
-    expect(area).toMatchObject({ cell: "87608b568ffffff", resolution: 7 });
+    expect(area.contains).toBeUndefined();
+    expect(area).toEqual(clusterArea("SC_123", [INSIDE.lat, INSIDE.lng], 12));
+  });
+});
+
+describe("cluster circle", () => {
+  it("encloses an H3 cluster's hexagon", async () => {
+    const area = clusterArea(CELL, [INSIDE.lat, INSIDE.lng], 12, undefined, await loadH3());
+    expect(area.contains?.(INSIDE)).toBe(true);
+    expect(area.contains?.({ lat: 19.3, lng: 72.9 })).toBe(false);
     expect(area.radius).toBeGreaterThan(1000);
     expect(area.radius).toBeLessThan(2000);
   });
@@ -27,7 +58,7 @@ describe("cluster circle", () => {
 
   it("falls back to the grouping radius for a Supercluster id", () => {
     const area = clusterArea("SC_123", [19, 72], 12);
-    expect(area.cell).toBeUndefined();
+    expect(area.contains).toBeUndefined();
     expect(area.center).toEqual([19, 72]);
     expect(area.radius).toBeGreaterThan(0);
     // One zoom in, each pixel covers half the ground.
@@ -40,8 +71,8 @@ describe("clusterMembers", () => {
   const beside: MapItem = { type: "listing", listingId: "BESIDE", title: "Beside", ...INSIDE };
   const far: MapItem = { type: "listing", listingId: "FAR", title: "Far", lat: 19.3, lng: 72.9 };
 
-  it("keeps what's in the cell, leaving out pins already separate when it was tapped", () => {
-    const area = clusterArea(CELL, [INSIDE.lat, INSIDE.lng], 12);
+  it("keeps what's in the cell, leaving out pins already separate when it was tapped", async () => {
+    const area = clusterArea(CELL, [INSIDE.lat, INSIDE.lng], 12, undefined, await loadH3());
     expect(clusterMembers([inside, far], area)).toEqual([inside]);
     expect(clusterMembers([inside, beside, far], area, { count: 1, separate: new Set([mapItemId(beside)]) })).toEqual([inside]);
   });

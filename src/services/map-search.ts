@@ -120,8 +120,8 @@ export type CityBoundary = {
   displayGeometry?: BoundaryGeometry;
 };
 type BoundaryGeometry = { type: "Polygon"; coordinates: [number, number][][] } | { type: "MultiPolygon"; coordinates: [number, number][][][] };
-/** Changes whenever the boundary response changes shape, so a browser-cached older response isn't reused (2: displayGeometry). */
-const BOUNDARY_RESPONSE_VERSION = "2";
+/** Changes whenever the boundary response changes, so a browser-cached older response isn't reused (2: displayGeometry; 3: less smoothing). */
+const BOUNDARY_RESPONSE_VERSION = "3";
 
 /** `lng,lat;lng,lat;…` at 6 decimals (≈ 0.1 m), the service's `polygon` format. */
 export const encodePolygon = (points: LatLng[]) => points.map(([lat, lng]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join(";");

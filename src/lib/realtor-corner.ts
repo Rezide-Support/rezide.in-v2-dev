@@ -1,12 +1,11 @@
-import { useSyncExternalStore } from "react";
-
 /**
- * Realtor Corner lives on its own site. Which one opens depends on where this app runs:
- * localhost, local network and Vercel deployments use the test link; everything else is production.
+ * Broker Corner, the realtors' own app (sign-in, dashboard, plans), lives on its own site. Which one opens depends on
+ * where this app runs: localhost, local network and Vercel deployments use the test site; everything else is production.
+ * The public realtor pages are in this app, under /realtors (src/features/realtor-site).
  */
-export const REALTOR_CORNER_URLS = {
-  test: "https://broker.development.rezide.in/",
-  production: "https://broker.rezide.in/",
+export const BROKER_APP_URLS = {
+  test: "https://broker.development.rezide.in",
+  production: "https://brokers.rezide.in",
 } as const;
 
 /** localhost, 127.0.0.1, a phone on the local network (192.168.x.x ...) or a *.vercel.app deployment. */
@@ -19,13 +18,6 @@ export function isTestHost(hostname: string) {
   );
 }
 
-export function getRealtorCornerUrl(hostname: string) {
-  return isTestHost(hostname) ? REALTOR_CORNER_URLS.test : REALTOR_CORNER_URLS.production;
-}
-
-const subscribe = () => () => {};
-
-/** The Realtor Corner link for this environment: production while rendering on the server, corrected right after load. */
-export function useRealtorCornerUrl() {
-  return useSyncExternalStore(subscribe, () => getRealtorCornerUrl(window.location.hostname), () => REALTOR_CORNER_URLS.production);
+export function getBrokerAppUrl(hostname: string) {
+  return isTestHost(hostname) ? BROKER_APP_URLS.test : BROKER_APP_URLS.production;
 }

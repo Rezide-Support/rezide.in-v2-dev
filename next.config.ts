@@ -16,7 +16,8 @@ const spatialOrigin = (() => {
  * images from Unsplash, the Rezide CDN/backend, Google Maps and OpenStreetMap tiles; API
  * calls to the Rezide backend and the spatial-search service; everything else
  * from this origin. Google Maps (landmark map, directions iframe and place icons) as
- * rezide.in uses it. `'unsafe-inline'` is kept for scripts/styles because the
+ * rezide.in uses it. The realtor pages (/realtors) add Zanoo's chat widget and the
+ * Learning Center film on Rezide's S3 bucket. `'unsafe-inline'` is kept for scripts/styles because the
  * App Router injects inline hydration scripts and Tailwind/Leaflet inject inline
  * styles; a nonce-based policy is a future hardening. Dev adds `'unsafe-eval'`
  * and websockets for Turbopack HMR.
@@ -30,11 +31,11 @@ const csp = [
   `img-src 'self' data: blob: https://images.unsplash.com https://cdn.rezide.in https://api.rezide.in https://tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://cdnjs.cloudflare.com${isDev ? " https://*.devtunnels.ms http://localhost:*" : ""}`,
   `font-src 'self' data: https://fonts.gstatic.com`,
   `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
-  `script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://widget.zanoo.in${isDev ? " 'unsafe-eval'" : ""}`,
   // TEMPORARY (dev only): `https://*.devtunnels.ms` lets local testing use a backend dev tunnel. Remove after testing.
   `connect-src 'self' https://api.rezide.in https://si.rezide.in https://*.googleapis.com https://*.gstatic.com https://*.google.com${isDev ? ` ws: wss: https://*.devtunnels.ms${spatialOrigin ? ` ${spatialOrigin}` : ""}` : ""}`,
   `worker-src 'self' blob:`,
-  `media-src 'self' https://cdn.rezide.in https://api.rezide.in`,
+  `media-src 'self' https://cdn.rezide.in https://api.rezide.in https://rezide.s3.ap-south-1.amazonaws.com`,
   // Preserve developer-hosted HTTPS tours as well as Google Maps and video embeds.
   `frame-src https:`,
   ...(isDev ? [] : [`upgrade-insecure-requests`]),
@@ -62,7 +63,15 @@ const LEGACY_AGENT_IDS = [
   ["crest", "priya-nair"],
 ] as const;
 
+/**
+ * Crawlers that read only the HTML as sent, so they get the title and description in <head> instead of streamed in later.
+ * First Next.js's own list (next/dist/shared/lib/router/utils/html-bots.js), which this setting replaces; then AI assistants.
+ */
+const HTML_LIMITED_BOTS =
+  /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|PerplexityBot|Perplexity-User|meta-externalagent|Amazonbot|CCBot|DuckAssistBot|MistralAI-User/i;
+
 const nextConfig: NextConfig = {
+  htmlLimitedBots: HTML_LIMITED_BOTS,
   allowedDevOrigins: ["192.168.1.29"],
   cacheComponents: true,
   partialPrefetching: true,
@@ -70,7 +79,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Security headers on every route (security audit A-9).
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The category banners' ready-made sizes (PERF-57): browsers keep them 4 hours, as they did from the image optimizer.
+      { source: "/images/property/:banner(\\w+-hero-\\d+\\.webp)", headers: [{ key: "Cache-Control", value: "public, max-age=14400, must-revalidate" }] },
+    ];
   },
   turbopack: {
     rules: {
@@ -89,10 +102,12 @@ const nextConfig: NextConfig = {
     return [
       // The listings page used to live at /search; query strings carry over.
       { source: "/search", destination: "/properties", permanent: true },
-      // Agent pages moved from /realtors/<firm>-<agent> to /realtors/<firm>/<agent> (v1's firm → agent hierarchy).
+      // Realtor Corner is now the realtor site at /realtors.
+      { source: "/realtor-corner", destination: "/realtors", permanent: true },
+      // Agent pages moved from /realtors/<firm>-<agent> to /brokers/<firm>/<agent> (v1's firm → agent hierarchy).
       ...LEGACY_AGENT_IDS.map(([firm, agent]) => ({
         source: `/realtors/${firm}-${agent}`,
-        destination: `/realtors/${firm}/${agent}`,
+        destination: `/brokers/${firm}/${agent}`,
         permanent: true,
       })),
       // The dashboard opens on Contacts. Redirecting here (not in a page) avoids rendering an empty segment.

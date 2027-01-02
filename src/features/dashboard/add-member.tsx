@@ -205,7 +205,7 @@ export function AddMemberPage() {
               <Link href="/dashboard/teams">Back to Teams</Link>
             </Button>
             <Button asChild>
-              <Link href="/realtor-corner#pricing">Buy Licenses</Link>
+              <Link href="/realtors/pricing">Buy Licenses</Link>
             </Button>
           </div>
         </Card>

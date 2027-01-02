@@ -100,7 +100,7 @@ function DirectoryFirmProfile({ firmName }: { firmName: string }) {
         <header className="hidden border-b border-rez-smoke pb-1 sm:block"><h1 className="text-base font-semibold [overflow-wrap:anywhere]">{firm.name}</h1><p className="mt-1 text-sm text-rez-graphite">{firm.entityType}</p></header>
         <section><h2 className="mb-2 text-sm font-semibold sm:text-base">About the firm</h2>{firm.about && <p className="whitespace-pre-line text-xs leading-relaxed text-rez-graphite [overflow-wrap:anywhere] sm:text-sm">{firm.about}</p>}</section>
         <dl className="grid gap-5 text-sm sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 lg:text-base [&_dt]:font-semibold [&_dd]:mt-2 [&_dd]:text-xs [&_dd]:text-rez-graphite sm:[&_dd]:text-sm">
-          <div><dt>Operating since</dt><dd>{firm.since || "Not provided"}</dd></div>
+          <div><dt>Operating since</dt><dd>{firm.since || "NA"}</dd></div>
           <div><dt>Team Size</dt><dd>{firm.people.length}</dd></div>
           <div className="hidden sm:block [&_button]:text-[#0066ff]"><dt>Address</dt><dd><FirmAddressDialog firmName={firm.name} addresses={firm.addressCards ?? []} /></dd></div>
           <div className={PILL_SECTION}>

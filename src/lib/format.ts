@@ -2,6 +2,22 @@
 
 const trim = (s: string) => s.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
 
+// Shared: creating a formatter costs far more than using one, and toLocaleString creates one on
+// every call (performance audit PERF-93).
+const grouped = new Intl.NumberFormat("en-IN");
+const ungrouped = new Intl.NumberFormat("en-IN", { useGrouping: false });
+const fixedDecimals = new Map<number, Intl.NumberFormat>();
+
+function decimalFormat(decimals: number | undefined): Intl.NumberFormat {
+  if (decimals === undefined) return grouped;
+  let format = fixedDecimals.get(decimals);
+  if (!format) {
+    format = new Intl.NumberFormat("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    fixedDecimals.set(decimals, format);
+  }
+  return format;
+}
+
 /** ₹ 1.45 Cr · ₹ 68 L · ₹ 45k. Appends " / mo" for rents. */
 export function formatPrice(value: number, opts: { monthly?: boolean; compact?: boolean; decimals?: number } = {}): string {
   const amount = (n: number, digits: number) => opts.decimals === undefined ? trim(n.toFixed(digits)) : n.toFixed(opts.decimals);
@@ -10,7 +26,7 @@ export function formatPrice(value: number, opts: { monthly?: boolean; compact?: 
   if (value >= 1_00_00_000) out = `₹${sep}${amount(value / 1_00_00_000, 2)} Cr`;
   else if (value >= 1_00_000) out = `₹${sep}${amount(value / 1_00_000, 2)} L`;
   else if (value >= 1_000) out = `₹${sep}${amount(value / 1_000, 1)}k`;
-  else out = `₹${sep}${value.toLocaleString("en-IN", { minimumFractionDigits: opts.decimals, maximumFractionDigits: opts.decimals })}`;
+  else out = `₹${sep}${decimalFormat(opts.decimals).format(value)}`;
   return opts.monthly ? `${out} / mo` : out;
 }
 
@@ -18,10 +34,10 @@ export function formatPrice(value: number, opts: { monthly?: boolean; compact?: 
 const projectPsf = new Intl.NumberFormat("en-IN", { maximumSignificantDigits: 3 });
 export const formatProjectPsf = (rate: number) => `(Rs ${projectPsf.format(rate)}/- psf)`;
 
-export const formatNumber = (n: number) => n.toLocaleString("en-IN");
+export const formatNumber = (n: number) => grouped.format(n);
 
 export const formatAreaNumber = (value: number | string) =>
-  typeof value === "number" ? value.toLocaleString("en-IN", { useGrouping: false }) : value.replace(/(?<=\d),(?=\d)/g, "");
+  typeof value === "number" ? ungrouped.format(value) : value.replace(/(?<=\d),(?=\d)/g, "");
 
 export const formatArea = (sqft: number) => `${formatAreaNumber(sqft)} sq ft`;
 

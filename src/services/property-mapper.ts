@@ -1,6 +1,6 @@
 import { validCoordinates } from "@/lib/listing-locality";
 import { CDN_ORIGIN } from "@/lib/api/origins";
-import { listingMedia, uniqueGalleryPhotos } from "@/lib/listing-media";
+import { cdnImage, listingMedia, uniqueGalleryPhotos } from "@/lib/listing-media";
 import type {
   Facing,
   Furnishing,
@@ -136,7 +136,7 @@ export type BackendListingPage = { data?: BackendListing[]; result_sale?: number
 
 /** Listing photos and videos live on the Rezide CDN under their key. */
 const cdn = (key: string, ext: "jpeg" | "mp4") => listingMedia(key, ext) ?? "";
-export const cdnImage = (key: string) => cdn(key, "jpeg");
+export { cdnImage };
 
 /** Where a listing's brochure PDF lives on the CDN, as rezide.in links it. */
 export const brochureUrlFor = (listingId: string) => `${CDN_ORIGIN}/images/${encodeURIComponent(listingId)}_brochure.pdf`;

@@ -14,7 +14,8 @@ import { homeQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { PHOTO_IDS, unsplash } from "@/content/media";
 import { usePreferredCity } from "@/stores/preferences";
-import { shownCount, type ProjectRail, type PropertyRail } from "@/services/home";
+import { shownCount } from "@/services/home-requests";
+import type { ProjectRail, PropertyRail } from "@/services/home";
 import type { Intent, ProjectStatus, PropertyCategory } from "@/types/models";
 
 /** `plus` marks a count the backend words as "at least" ("326+ listings"); `image` overrides the stock photo. */
@@ -244,14 +245,7 @@ export function ProjectRails({ status }: { status: ProjectStatus }) {
         <div className="flex flex-wrap items-center justify-between gap-6 max-lg:flex-col max-lg:items-center max-lg:gap-4">
           <h2 id={headingId} className="text-[28px] leading-[1.1] font-semibold tracking-[-0.02em] text-pretty max-lg:text-center max-sm:text-[22px] md:text-[clamp(28px,2.1vw,36px)]">
             <span className="text-rez-mocaccino-ink">{city}</span>{" "}
-            {status === "uc" ? (
-              <>
-                <span className="sm:hidden">Under Const.</span>
-                <span className="max-sm:hidden">{statusLabel}</span>
-              </>
-            ) : (
-              statusLabel
-            )}
+            {statusLabel}
           </h2>
           <Segmented
             label="Browse by"

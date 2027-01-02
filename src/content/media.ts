@@ -103,8 +103,8 @@ export type HeroKey =
 
 /**
  * Hero photography with the credits shown in the prototype.
- * The local heroes are WebP (quality 90, 2880 px wide), not the original 1.9–3.6 MB PNGs, so the
- * image optimizer resizes them with less CPU. Retail and industrial were the same picture, so they
+ * The local heroes are WebP (quality 90, 2880 px wide), not the original 1.9–3.6 MB PNGs, and are
+ * shown from ready-made smaller copies (heroLoader below). Retail and industrial were the same picture, so they
  * share one file and its resized copies (performance audit PERF-08).
  */
 export const HERO_IMAGES: Record<HeroKey, { src: string; credit: string; href: string }> = {
@@ -119,3 +119,15 @@ export const HERO_IMAGES: Record<HeroKey, { src: string; credit: string; href: s
   realtor: { src: unsplash("photo-1647580427155-0483906cb9de", 2400), credit: "Eric Ardito", href: "https://unsplash.com/@ericardito" },
   corner: { src: unsplash("photo-1560250097-0b93528c311a", 2400), credit: "LinkedIn Sales Solutions", href: "https://unsplash.com/@linkedinsalesnavigator" },
 };
+
+/** The widths each local hero is saved in, smallest first (made by scripts/make-hero-sizes.mjs). */
+export const HERO_WIDTHS = [640, 750, 828, 1080, 1200, 1920, 2048, 2880];
+
+/**
+ * next/image loader for the local heroes: the ready-made copy for a screen width, so the server does
+ * no resizing. The image optimizer made each size again every 4 hours and after every deploy
+ * (performance audit PERF-57). Undefined for the Unsplash heroes, which still use the optimizer.
+ */
+export const heroLoader = (src: string) => (src.startsWith("/") ? readyMadeHero : undefined);
+const readyMadeHero = ({ src, width }: { src: string; width: number }) =>
+  src.replace(/\.webp$/, `-${HERO_WIDTHS.find((ready) => ready >= width) ?? HERO_WIDTHS[HERO_WIDTHS.length - 1]}.webp`);

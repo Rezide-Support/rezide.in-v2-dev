@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { pathAfterSignOut } from "@/lib/api/auth-redirect";
 import { LogOut } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import {
@@ -28,7 +29,7 @@ const VIEWS = [
   { value: "owner", label: "Home Owner" },
 ] as const;
 
-const ROW = "h-11 cursor-pointer gap-3 rounded-[10px] px-3 text-[15px] font-medium text-black focus:bg-rez-cloud focus:text-black";
+const ROW = "my-1 h-11 cursor-pointer gap-3 rounded-[10px] px-3 text-[15px] font-medium text-black focus:bg-rez-cloud focus:text-black";
 
 /**
  * The signed-in customer's account menu, opened from their initials in the header (as on rezide.in
@@ -106,7 +107,9 @@ function AccountMenuItems({ session, name }: { session: Session; name: string })
         className={ROW}
         onSelect={() => {
           signOut();
-          router.push("/");
+          // Stay on a public page (it re-renders as signed out); leave private pages for home.
+          const target = pathAfterSignOut(pathname);
+          if (target) router.push(target);
         }}
       >
         <LogOut size={18} strokeWidth={1.8} aria-hidden />

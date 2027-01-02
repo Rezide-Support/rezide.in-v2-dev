@@ -19,9 +19,9 @@ import { offerRow, visitRow } from "@/features/account/presenters";
 import type { MapArea } from "@/features/search/match";
 import type { BoundaryFilter } from "@/services/map-search";
 import { fetchOffers, fetchOwnerListings, fetchVisits } from "@/services/account";
-import { fetchActivity, fetchShortlistIds, fetchViewedIds, type ActivityUser } from "@/services/activity";
+import { fetchActivity, fetchShortlistIds, fetchViewedIds, type ActivityUser } from "@/services/activity-requests";
 import { fetchUser } from "@/services/auth";
-import { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyGroups } from "@/services/properties";
+import { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyGroups } from "@/services/property-requests";
 import {
   fetchCities,
   fetchCityId,
@@ -35,7 +35,8 @@ import {
 import { fetchTransactions, type TransactionKind } from "@/services/transactions";
 import { fetchFloorPlans, fetchUnitPlans } from "@/services/project-plans";
 import { MAP_PAGE_SIZE } from "@/lib/constants";
-import { fetchProjectRail, fetchPropertyRail, type ProjectRail, type PropertyRail } from "@/services/home";
+import { fetchProjectRail, fetchPropertyRail } from "@/services/home-requests";
+import type { ProjectRail, PropertyRail } from "@/services/home";
 import { fetchLandmarks, fetchLocalityList, fetchLocalityPhoto, type LocalityListFilters } from "@/services/localities";
 import {
   fetchAssociableProjects,
@@ -137,13 +138,18 @@ const keepPreviousInCity =
   <T>(previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }): T | undefined =>
     previousQuery && cityOfKey(previousQuery.queryKey) === city ? previous : undefined;
 
+/*
+ * The property search, map list and count, and the project search and count, pass on TanStack Query's
+ * `signal`, so a request replaced by a newer one (another filter, page or map area) is cancelled in
+ * the browser instead of running to the end (performance audit PERF-60).
+ */
 export const propertyQueries = {
   /** `area`: only the listings in that part of the map. */
   search: (c: PropertySearchCriteria, area?: MapArea) =>
     queryOptions({
       // View mode does not change results, so it is not part of the key.
       queryKey: ["properties", "search", { ...c, view: undefined }, area ?? null] as const,
-      queryFn: () => fetchProperties(c, area),
+      queryFn: ({ signal }) => fetchProperties(c, area, undefined, undefined, undefined, signal),
       staleTime: CATALOG_STALE,
       placeholderData: keepPreviousInCity(c.city),
     }),
@@ -155,7 +161,7 @@ export const propertyQueries = {
   mapList: (c: PropertySearchCriteria, area: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}) =>
     infiniteQueryOptions({
       queryKey: ["properties", "map-list", { ...c, view: undefined, page: undefined, perPage: undefined }, area, focus ?? null, focus ? "all-cluster-members" : "visible-pins", mapZoom ?? null, boundary.cityBoundary ?? null, boundary.polygon ?? null] as const,
-      queryFn: ({ pageParam }) => fetchProperties({ ...c, page: pageParam, perPage: MAP_PAGE_SIZE }, area, focus, mapZoom, boundary),
+      queryFn: ({ pageParam, signal }) => fetchProperties({ ...c, page: pageParam, perPage: MAP_PAGE_SIZE }, area, focus, mapZoom, boundary, signal),
       initialPageParam: 1,
       getNextPageParam: (last) => (last.page < last.pageCount ? last.page + 1 : undefined),
       staleTime: CATALOG_STALE,
@@ -178,7 +184,7 @@ export const propertyQueries = {
   count: (c: PropertySearchCriteria) =>
     queryOptions({
       queryKey: ["properties", "count", { ...c, view: undefined, sort: undefined, page: undefined, perPage: undefined }] as const,
-      queryFn: () => fetchPropertyCount(c),
+      queryFn: ({ signal }) => fetchPropertyCount(c, signal),
       staleTime: CATALOG_STALE,
     }),
   /** Listings grouped per locality or project (the grouped result views). */
@@ -227,7 +233,7 @@ export const projectQueries = {
   search: (c: ProjectSearchCriteria) =>
     queryOptions({
       queryKey: ["projects", "search", c] as const,
-      queryFn: () => fetchProjects(c),
+      queryFn: ({ signal }) => fetchProjects(c, signal),
       staleTime: CATALOG_STALE,
       placeholderData: keepPreviousInCity(c.city),
     }),

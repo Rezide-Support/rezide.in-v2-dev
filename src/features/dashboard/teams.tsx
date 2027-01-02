@@ -63,7 +63,7 @@ function SeatsFullDialog({ total, onClose }: { total: number; onClose: () => voi
             Close
           </Button>
           <Button asChild className={dialogBtn}>
-            <Link href="/realtor-corner#pricing">Buy Licenses</Link>
+            <Link href="/realtors/pricing">Buy Licenses</Link>
           </Button>
         </>
       }
@@ -333,7 +333,7 @@ export function TeamsPage() {
           </p>
         </div>
         <Button asChild variant="warm" className="h-10 w-fit px-5 text-[max(12px,calc(15px*var(--property-type-scale,1)))]">
-          <Link href="/realtor-corner#pricing">Buy Licenses</Link>
+          <Link href="/realtors/pricing">Buy Licenses</Link>
         </Button>
       </section>
 

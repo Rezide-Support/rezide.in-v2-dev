@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { setShortlisted } from "@/services/activity";
+import { setShortlisted } from "@/services/activity-requests";
 import { useSavedStore } from "@/stores/saved";
 import { useSession } from "@/stores/session";
 import type { Property } from "@/types/models";

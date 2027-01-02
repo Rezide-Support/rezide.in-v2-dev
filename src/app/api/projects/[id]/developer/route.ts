@@ -33,7 +33,9 @@ export async function GET(request: Request, { params }: RouteContext<"/api/proje
   return new Response(null, {
     status: 307,
     headers: {
-      Location: new URL(path, request.url).toString(),
+      // Relative on purpose: behind the Docker/nginx proxy request.url is the internal address
+      // (http://localhost:3051), and an absolute URL built from it sent visitors there.
+      Location: path,
       ...(failed ? { "Cache-Control": "no-store" } : publicCache(REDIRECT_CACHE_SECONDS)),
     },
   });

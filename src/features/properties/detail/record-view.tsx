@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { accountQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { recordView } from "@/services/activity";
+import { recordView } from "@/services/activity-requests";
 import { useSession } from "@/stores/session";
 import type { Intent } from "@/types/models";
 

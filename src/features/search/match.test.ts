@@ -81,6 +81,18 @@ describe("property matching over the fixed inventory", () => {
     expect(searchProperties([listing], criteria).items).toHaveLength(1);
   });
 
+  it("matches a chosen locality on the address's locality or sub-region, and the location line only without a locality", () => {
+    const criteria = defaultPropertyCriteria({ city: "Mumbai", intent: "buy", category: "homes" });
+    const listing = { ...PROPERTIES[0], city: "Mumbai", intent: "buy" as const, category: "homes" as const, locality: "Vile Parle East", subRegion: "Vile Parle East", localityName: "Tejpal Road", locationLabel: "Tejpal Scheme Road Number 2, Navpada, Vile Parle East, Mumbai" };
+    const total = (locality: string, p: (typeof PROPERTIES)[number] = listing) => searchProperties([p], { ...criteria, localities: [locality] }).total;
+    expect(total("Navpada")).toBe(0);
+    expect(total("Tejpal Road")).toBe(1);
+    expect(total("Vile Parle East")).toBe(1);
+    const noLocality = { ...listing, localityName: undefined };
+    expect(total("Navpada", noLocality)).toBe(1);
+    expect(total("Navpad", noLocality)).toBe(0);
+  });
+
   it("ANDs different filter groups together", () => {
     const r = search({ localities: ["Worli"], bhk: ["3 BHK"] });
     expect(r.items.every((p) => p.locality === "Worli" && p.bhk === 3)).toBe(true);

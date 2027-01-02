@@ -16,7 +16,7 @@ export function SiteFooter() {
             {/* Eager: on short pages the logo is the largest thing on screen (Next.js warns when it loads lazily).
                 Low priority: on every other page it is far below the fold, so it is not preloaded and doesn't
                 compete with the page's hero image (PERF-42). */}
-            <Image src="/images/footer-logo.png" alt="Rezide" width={251} height={66} loading="eager" fetchPriority="low" className="w-[251px] max-w-full" style={{ height: "auto" }} />
+            <Image src="/images/footer-logo-640.png" alt="Rezide" width={251} height={66} loading="eager" fetchPriority="low" className="w-[251px] max-w-full" style={{ height: "auto" }} />
           </Link>
           <p className="leading-normal">The only place for you to browse 100% trusted and authentic properties.</p>
           {/* Phones and tablets show it centred below the links instead (Figma). */}
@@ -29,7 +29,8 @@ export function SiteFooter() {
               {column.map(link => (
                 <li key={link.label} className="leading-normal">
                   {link.href ? (
-                    <Link href={link.href} className="block hover:text-rez-mocaccino">{link.label}</Link>
+                    // Few visitors open these, so they load on a click, not for everyone who scrolls this far.
+                    <Link href={link.href} prefetch={false} className="block hover:text-rez-mocaccino">{link.label}</Link>
                   ) : (
                     <span title="Content not yet published" className="block">{link.label}<span className="sr-only"> (coming soon)</span></span>
                   )}

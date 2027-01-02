@@ -5,7 +5,6 @@ import { uniqueGalleryPhotos } from "@/lib/listing-media";
 import { cache } from "react";
 import { sharedCache } from "@/lib/shared-cache";
 import { ApiError, api } from "@/lib/api/client";
-import { serializePropertyCriteria } from "@/features/search/criteria";
 import { groupProperties, paginate, sortProperties, searchProperties, unitTypeCounts, type MapArea } from "@/features/search/match";
 import { UNIT_TYPES } from "@/lib/constants";
 import { SALE_PROPERTY_TYPES } from "@/features/search/sale-filter-options";
@@ -30,9 +29,13 @@ import {
  * calls the listing endpoints itself: it asks this app's server
  * (src/app/api/properties), which calls the backend and maps the result, so a
  * withheld price never reaches the browser. Contract: docs/API.md → Properties.
+ *
+ * This file is the server's side. The browser's requests are in ./property-requests, so none of this
+ * is in the JavaScript visitors download (performance audit PERF-95).
  */
 
-const isServer = typeof window === "undefined";
+export { fetchProperties, fetchPropertiesByIds, fetchProperty, fetchPropertyCount, fetchPropertyGroups } from "./property-requests";
+
 const emptyPage = (c: PropertySearchCriteria): Paginated<Property> => ({
   items: [],
   total: 0,
@@ -99,15 +102,6 @@ async function loadListingCount(criteria: PropertySearchCriteria, projectNames: 
   }
   return total;
 }
-
-const toParams = (sp: URLSearchParams) => {
-  const out: Record<string, string | string[]> = {};
-  for (const key of new Set(sp.keys())) {
-    const values = sp.getAll(key);
-    out[key] = values.length > 1 ? values : values[0];
-  }
-  return out;
-};
 
 /** Candidate limit for other units in this project. */
 const SIMILAR_COUNT = 10;
@@ -213,10 +207,10 @@ export const getListingDetail = cache(async (id: string): Promise<PropertyDetail
 /**
  * The listing page from the frontend service: the listing (hide flags applied by the service),
  * then the same extras as before (similar units, broker, project). Combined units' configurations
- * aren't in the service's answer, so those listings show their own unit only.
+ * aren't in the service's answer, so those listings offer their own unit's configuration only.
  */
 async function serviceListingPage(id: string): Promise<PropertyDetail> {
-  const property = await serviceListingDetail(id);
+  const { property, configuration } = await serviceListingDetail(id);
   const [similar, realtor, { project, projectStock }] = await Promise.all([
     otherUnits(property),
     listingExtras
@@ -225,13 +219,15 @@ async function serviceListingPage(id: string): Promise<PropertyDetail> {
     property.projectHidden ? Promise.resolve({ project: null, projectStock: undefined }) : findListingProject(property.projectId, property.city),
   ]);
   const planPhotos = uniqueGalleryPhotos(property.planPhotos ?? []);
+  const page = { ...property, realtorFirmId: realtor?.firmId || property.realtorFirmId, contactPersonId: realtor?.id, rooms: property.rooms ?? [], planImages: planPhotos.map((photo) => photo.url), planPhotos };
   return {
-    property: { ...property, realtorFirmId: realtor?.firmId || property.realtorFirmId, contactPersonId: realtor?.id, rooms: property.rooms ?? [], planImages: planPhotos.map((photo) => photo.url), planPhotos },
+    property: page,
     realtor,
     similar,
     project,
     projectStock,
-    configurations: [],
+    // The Property and Dimensions tabs' menu, as v1 showed it (v1's `config_name`).
+    configurations: configuration ? [{ ...configuration, property: page }] : [],
   };
 }
 
@@ -242,13 +238,6 @@ async function listingBroker(id: string, firmName: string) {
   const person = data?.agent?._id ? data.agent : data?.manager;
   if (!person?._id) return findRealtor(id);
   return toRealtor(person, { _id: data.firm_id, general_information: { firm_name: firmName }, managers: [person] });
-}
-
-/** Listing detail: on the server it calls the backend; in the browser it goes through /api/properties/{id}. */
-export async function fetchProperty(id: string): Promise<PropertyDetail> {
-  if (isServer) return getListingDetail(id);
-  const { data } = await api.get<PropertyDetail>(`/api/properties/${encodeURIComponent(id)}`, { baseURL: "" });
-  return data;
 }
 
 /** Listings the counts, groups and map list are computed from. */
@@ -340,44 +329,6 @@ export async function listingGroups(criteria: PropertySearchCriteria, groupBy: P
   return { groupBy, groups };
 }
 
-/** Listing query string without paging, sorting or view (they don't change counts or groups). */
-const filterParams = (criteria: PropertySearchCriteria) =>
-  toParams(serializePropertyCriteria({ ...criteria, view: "list", sort: "latest", page: 1, perPage: 9 }));
-
-/** Result count for the sale filter drawer, using the backend's dedicated count endpoint. */
-export async function fetchPropertyCount(criteria: PropertySearchCriteria): Promise<number> {
-  if (isServer) return countPropertyListings(criteria);
-  const { data } = await api.get<{ total: number }>("/api/properties/count", {
-    baseURL: "",
-    params: filterParams(criteria),
-  });
-  return data.total;
-}
-
-/** Location / Projects views: computed on the server; the browser asks /api/properties/groups. */
-export async function fetchPropertyGroups(criteria: PropertySearchCriteria, groupBy: PropertyGroupBy): Promise<PropertyGroups> {
-  if (isServer) return listingGroups(criteria, groupBy);
-  const { data } = await api.get<PropertyGroups>("/api/properties/groups", {
-    baseURL: "",
-    params: { ...filterParams(criteria), groupBy },
-  });
-  return data;
-}
-
-/** Listing search, optionally within part of the map: on the server it calls the backend; in the browser it goes through /api/properties. */
-export async function fetchProperties(criteria: PropertySearchCriteria, area?: MapArea, focus?: string, mapZoom?: number, boundary: BoundaryFilter = {}): Promise<Paginated<Property>> {
-  if (isServer) return area ? searchListingsInArea(criteria, area, focus, mapZoom, boundary) : searchListings(criteria);
-  const { data } = await api.get<Paginated<Property>>("/api/properties", {
-    // This app's own route, not the backend: no base URL.
-    baseURL: "",
-    params: { ...toParams(serializePropertyCriteria({ ...criteria, view: "list" })), bbox: area?.join(","), focus, mapZoom, ...(area ? boundary : {}) },
-  });
-  return data;
-}
-
-/** Listings per request to /api/properties/by-ids (the route accepts up to three). */
-const BY_IDS_CHUNK = 3;
-
 /** Resolve card data without loading the broker, similar listings, or other page details. */
 export async function getPropertyCardsByIds(listingIds: string[]): Promise<Property[]> {
   const { data } = await api.post<BackendListingPage>("/Inventory/listing/ids", { listingIds })
@@ -402,20 +353,4 @@ export async function getPropertyCardsByIds(listingIds: string[]): Promise<Prope
     const listing = records.get(id);
     return listing ? [toProperty(listing)] : [];
   });
-}
-
-/**
- * Several listings' card data in one batched read per three (POST /api/properties/by-ids →
- * POST /Inventory/listing/ids), for places that show only a name, photo and price.
- */
-export async function fetchPropertiesByIds(ids: string[]): Promise<Property[]> {
-  const wanted = [...new Set(ids.filter((id) => BACKEND_ID_PATTERN.test(id)))];
-  if (wanted.length === 0) return [];
-  const chunks = Array.from({ length: Math.ceil(wanted.length / BY_IDS_CHUNK) }, (_, i) => wanted.slice(i * BY_IDS_CHUNK, (i + 1) * BY_IDS_CHUNK));
-  const pages = await Promise.all(chunks.map(async (listingIds) => {
-    if (isServer) return getPropertyCardsByIds(listingIds);
-    const { data } = await api.post<{ items?: Property[] }>("/api/properties/by-ids", { listingIds }, { baseURL: "" });
-    return data.items ?? [];
-  }));
-  return pages.flat();
 }

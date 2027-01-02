@@ -27,6 +27,9 @@ export function listingMedia(value: unknown, extension: "jpeg" | "mp4" = "jpeg")
   return `${CDN_ORIGIN}/images/${key}${/\.[a-z\d]{2,5}(?:\?|$)/i.test(key) ? "" : `.${extension}`}`;
 }
 
+/** A photo on the Rezide CDN under its key. */
+export const cdnImage = (key: string) => listingMedia(key, "jpeg") ?? "";
+
 export function youtubeEmbed(value: string): string | undefined {
   try {
     const url = new URL(value);

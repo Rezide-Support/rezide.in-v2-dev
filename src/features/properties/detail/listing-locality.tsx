@@ -9,7 +9,7 @@ import { localityCategories, localityDirectionsUrl, validCoordinates, type Local
 import { useNearViewport } from "@/lib/use-near-viewport";
 
 /** The same box LocalityMap shows while Google Maps loads, so nothing moves when the map arrives. */
-const mapPlaceholder = <div role="status" className="grid h-[300px] place-items-center rounded-lg bg-gray-100 text-sm">Loading map?</div>;
+const mapPlaceholder = <div role="status" className="grid h-[300px] place-items-center rounded-lg bg-gray-100 text-sm">Loading map…</div>;
 /**
  * Google Maps' React library is loaded with the map, not with the listing page (performance audit PERF-37).
  * On phones and tablets the Locality section sits far down the page, and many visitors never reach it.
@@ -83,7 +83,7 @@ function LocalityContent({ locality }: { locality: ListingLocalityData }) {
         {preview.data?.id && <a href={`/locality/${encodeURIComponent(preview.data.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`Explore ${locality.name}`} className="absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black" />}
       </div>
       <div ref={map} className="scroll-mt-32">
-        {!locality.coords ? <div className="grid h-[300px] place-items-center rounded-lg bg-gray-100 p-5 text-center text-sm">Map unavailable for this listing.</div> : !apiKey ? <div className="grid h-[300px] place-items-center rounded-lg bg-gray-100 p-5 text-center text-sm">Map unavailable. Google Maps configuration is required.</div> : directions ? <iframe title={`Driving directions to ${selected?.placeName}`} src={directions} width="100%" height="300" className="rounded-lg border-0" loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> : near ? <LocalityMap key={category} apiKey={apiKey} coords={locality.coords} landmarks={landmarks.data ?? emptyLandmarks} /> : mapPlaceholder}
+        {!locality.coords ? <div className="grid h-[300px] place-items-center rounded-lg bg-gray-100 p-5 text-center text-sm">Map unavailable for this listing.</div> : !apiKey ? <div className="grid h-[300px] place-items-center rounded-lg bg-gray-100 p-5 text-center text-sm">Map unavailable. Google Maps configuration is required.</div> : directions ? <iframe title={`Driving directions to ${selected?.placeName}`} src={directions} width="100%" height="300" className="rounded-lg border-0" loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> : near ? <LocalityMap apiKey={apiKey} coords={locality.coords} landmarks={landmarks.data ?? emptyLandmarks} loading={landmarks.isLoading} /> : mapPlaceholder}
       </div>
     </div>
     {locality.projectId && <>

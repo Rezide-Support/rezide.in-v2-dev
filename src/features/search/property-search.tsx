@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/brand/icon";
 import { RemovableChip } from "@/components/common/chip";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
@@ -46,11 +46,11 @@ import { LoadMore } from "./load-more";
 import { createHighlightStore } from "./highlight-store";
 import { HighlightableCard, HighlightedMap } from "./highlighted-results";
 import { useUrlCriteria } from "./use-url-criteria";
-import { useSearchSuggestions } from "./use-search-suggestions";
-import type { SearchSuggestion, SuggestionKind } from "@/services/locations";
+import { PropertySearchForm } from "./property-search-form";
+import type { SuggestionCheck } from "./use-search-suggestions";
+import { createSearchTextStore } from "./search-text-store";
 
 type MapCard = "compact" | "photo" | "full";
-const PROPERTY_SUGGESTION_KINDS = ["locality", "subRegion", "project", "developer"] as const satisfies readonly SuggestionKind[];
 
 /**
  * Card used beside the map. The prototype offered three designs (A/B/C) as a
@@ -250,22 +250,18 @@ function PropertyListingSearch() {
   // The hovered result, outside this component's state: a hover re-renders only the cards going
   // on or off and the map, not this whole page (performance audit PERF-11).
   const [highlight] = useState(createHighlightStore);
-  const [q, setQ] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchActive, setSearchActive] = useState(-1);
+  // The text being typed, outside this component's state too: a key press re-renders only the search
+  // box, not every card (performance audit PERF-72). Kept here so it survives List <-> Map.
+  const [searchText] = useState(createSearchTextStore);
   const inputId = useId();
-  const suggestionListId = useId();
-  const { suggestions, isFetching: suggestionsFetching, isError: suggestionsError, refetch: refetchSuggestions } =
-    useSearchSuggestions(q, { city: criteria.city, kinds: PROPERTY_SUGGESTION_KINDS });
+  // Suggests only projects with listings for these filters (Sale / Rent, category, availability...).
+  const suggestionCheck: SuggestionCheck = { for: "properties", criteria: urlCriteria };
   const setPreferredCity = usePreferencesStore((s) => s.setCity);
 
   // The URL holds the applied search terms; the input is only a draft for the next term.
   const terms = useMemo(() => queryTerms(criteria.q), [criteria.q]);
-  const [lastQ, setLastQ] = useState(criteria.q);
-  if (lastQ !== criteria.q) {
-    setLastQ(criteria.q);
-    setQ("");
-  }
+  // The box empties when the applied search changes, however it changed (e.g. the Back button).
+  useLayoutEffect(() => searchText.set(""), [criteria.q, searchText]);
 
   useEffect(() => {
     setPreferredCity(criteria.city);
@@ -354,83 +350,14 @@ function PropertyListingSearch() {
   // Loading the next 10 on the map doesn't dim the list already shown.
   const pending = (showGroups ? grouped.isFetching || view === "proj" && projects.isFetching : isMap ? mapQuery.isFetching && !mapQuery.isFetchingNextPage : query.isFetching);
 
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (searchOpen && searchActive >= 0 && suggestions[searchActive]) {
-      pickSuggestion(suggestions[searchActive]);
-      return;
-    }
-    setSearchOpen(false);
-    setSearchActive(-1);
-    addTerm(q);
-  };
   // Each search adds a term, as many as the user likes; one already applied (any letter case) isn't added twice.
   const addTerm = (input: string) => {
     const { terms: next, status } = addSearchTerm(terms, input);
     if (status === "empty") return;
-    setQ("");
+    searchText.set("");
     if (status === "added") update({ q: joinQueryTerms(next) });
   };
   const removeTerm = (term: string) => update({ q: joinQueryTerms(terms.filter((t) => t !== term)) });
-  const pickSuggestion = (suggestion: SearchSuggestion) => {
-    setSearchOpen(false);
-    setSearchActive(-1);
-    addTerm(suggestion.name);
-  };
-  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      setSearchOpen(false);
-      return;
-    }
-    if (!suggestions.length || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-    event.preventDefault();
-    setSearchOpen(true);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    setSearchActive((active) => active < 0
-      ? step === 1 ? 0 : suggestions.length - 1
-      : (active + step + suggestions.length) % suggestions.length);
-  };
-  const suggestionPopup = searchOpen && q.trim() ? (
-    <div
-      id={suggestionListId}
-      role="listbox"
-      aria-label="Search suggestions"
-      className="absolute top-full right-0 left-0 z-30 mt-2 max-h-[min(360px,50vh)] overflow-y-auto rounded-[20px] border border-rez-smoke bg-white p-1.5 shadow-rez-lg"
-    >
-      {suggestions.map((suggestion, index) => (
-        <button
-          key={`${suggestion.kind}:${suggestion.id || suggestion.name}`}
-          id={`${suggestionListId}-${index}`}
-          type="button"
-          role="option"
-          aria-selected={searchActive === index}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => pickSuggestion(suggestion)}
-          className={cn(
-            "flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm hover:bg-rez-cloud",
-            searchActive === index && "bg-rez-cloud",
-          )}
-        >
-          <span>{suggestion.name}</span>
-          <span className="ml-3 text-xs capitalize text-rez-graphite">
-            {suggestion.kind === "subRegion" ? "Sub-region" : suggestion.kind}
-          </span>
-        </button>
-      ))}
-      {suggestionsFetching && suggestions.length === 0 && <p role="status" className="p-3 text-sm text-rez-graphite">Searching…</p>}
-      {suggestionsError ? (
-        <p role="status" className="p-3 text-sm text-rez-graphite">
-          Suggestions unavailable.{" "}
-          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => void refetchSuggestions()} className="underline">
-            Retry
-          </button>
-        </p>
-      ) : !suggestionsFetching && suggestions.length === 0 ? (
-        <p role="status" className="p-3 text-sm text-rez-graphite">No suggestions. Submit to search this text.</p>
-      ) : null}
-    </div>
-  ) : null;
 
   const changeIntent = (intent: Intent) =>
     update({
@@ -739,42 +666,7 @@ function PropertyListingSearch() {
             <HighlightedMap store={highlight} spatialFilters={spatialFilters} boundary={mapBoundary} cityBoundary={cityBoundary.data} boundaryNotice={boundaryNotice} onBoundaryChange={changeMapBoundary} markersEnabled={boundaryReady} properties={data?.items} key={criteria.city} city={criteria.city} intent={criteria.intent} category={criteria.category} budgetMin={criteria.budgetMin} budgetMax={criteria.budgetMax} onViewChange={onMapView} onResultsChange={setMapResults} renderToolbar={({ focused, clearFocus }) => (
             <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex flex-col gap-2 sm:gap-2.5">
             <div className="flex items-center gap-2 sm:gap-2.5">
-              <form
-                role="search"
-                onSubmit={submit}
-                className="pointer-events-auto flex h-[52px] max-sm:h-11 max-w-[520px] min-w-0 flex-1 items-center gap-1 rounded-full bg-white pr-1.5 pl-[18px] shadow-rez-md focus-within:ring-2 focus-within:ring-rez-mocaccino"
-              >
-                <Icon name="search" size={18} />
-                <label htmlFor={inputId} className="sr-only">
-                  {placeholder}
-                </label>
-                <div className="relative min-w-0 flex-1">
-                  <input
-                    id={inputId}
-                    value={q}
-                    onChange={(e) => {
-                      setQ(e.target.value);
-                      setSearchOpen(true);
-                      setSearchActive(-1);
-                    }}
-                    onFocus={() => setSearchOpen(true)}
-                    onBlur={() => setSearchOpen(false)}
-                    onKeyDown={onSearchKeyDown}
-                    placeholder={placeholder}
-                    autoComplete="off"
-                    role="combobox"
-                    aria-autocomplete="list"
-                    aria-expanded={searchOpen && q.trim() !== ""}
-                    aria-controls={searchOpen && q.trim() !== "" ? suggestionListId : undefined}
-                    aria-activedescendant={searchOpen && searchActive >= 0 ? `${suggestionListId}-${searchActive}` : undefined}
-                    className="h-full w-full min-w-0 bg-transparent px-2.5 text-[max(12px,calc(15px*var(--property-type-scale,1)))] outline-none placeholder:text-[#767a88]"
-                  />
-                  {suggestionPopup}
-                </div>
-                <button type="submit" className="sr-only">
-                  Search
-                </button>
-              </form>
+              <PropertySearchForm variant="map" store={searchText} city={criteria.city} check={suggestionCheck} label={placeholder} onSearch={addTerm} />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -926,54 +818,7 @@ function PropertyListingSearch() {
         ) : (
         <>
         <div className="flex min-w-0 items-center gap-2 sm:gap-4 [--spacing:0.25rem] [--text-xs:0.75rem] [--text-sm:0.875rem]">
-          <form
-            role="search"
-            onSubmit={submit}
-            className="flex min-w-0 flex-1 items-center rounded-md border border-rez-smoke bg-white focus-within:border-rez-mocaccino sm:rounded-full sm:py-1.5 sm:pr-1.5 sm:pl-3.5 sm:shadow-rez-sm"
-          >
-            <Icon name="search" size={18} className="ml-3 shrink-0 text-rez-graphite sm:ml-1" />
-            <label htmlFor={inputId} className="sr-only">
-              {placeholder}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <input
-                id={inputId}
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setSearchOpen(true);
-                  setSearchActive(-1);
-                }}
-                onFocus={() => setSearchOpen(true)}
-                onBlur={() => setSearchOpen(false)}
-                onKeyDown={onSearchKeyDown}
-                placeholder="Search for location or building"
-                autoComplete="off"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={searchOpen && q.trim() !== ""}
-                aria-controls={searchOpen && q.trim() !== "" ? suggestionListId : undefined}
-                aria-activedescendant={searchOpen && searchActive >= 0 ? `${suggestionListId}-${searchActive}` : undefined}
-                className="h-10 w-full min-w-0 bg-transparent px-2.5 text-sm outline-none placeholder:text-[#767a88] sm:h-[clamp(40px,2.75vw,48px)] short:h-9 sm:px-3 sm:text-[clamp(14px,0.86vw,15px)]"
-              />
-              {suggestionPopup}
-            </div>
-            {q && (
-              <button
-                type="button"
-                // Clears only the typed text: each applied term has its own chip.
-                onClick={() => setQ("")}
-                aria-label="Clear search text"
-                className="mr-1 flex size-9 items-center justify-center rounded-full text-rez-graphite hover:bg-rez-cloud hover:text-black"
-              >
-                <Icon name="x" size={14} />
-              </button>
-            )}
-            <Button type="submit" size="lg" className="h-[clamp(40px,2.75vw,48px)] short:h-9 px-[clamp(18px,1.37vw,24px)] text-[clamp(15px,0.92vw,16px)] max-sm:hidden">
-              <Icon name="search" size={20} />
-              Search
-            </Button>
-          </form>
+          <PropertySearchForm variant="list" store={searchText} city={criteria.city} check={suggestionCheck} label={placeholder} onSearch={addTerm} />
           {filtersButton}
         </div>
 
@@ -1009,10 +854,10 @@ function PropertyListingSearch() {
         <div className="flex min-w-0 flex-col gap-3 border-t border-rez-smoke pt-3 lg:flex-row lg:items-center lg:justify-between [&>p]:text-sm">
           {summary}
           {!showGroups && (
-            <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:flex sm:items-center sm:gap-4">
+            <div className="grid min-w-0 grid-cols-[minmax(64px,1fr)_minmax(calc((100%-theme(spacing.3))*0.6),max-content)] gap-3 sm:flex sm:items-center sm:gap-4">
               <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-rez-graphite sm:flex-row sm:items-center sm:gap-2.5 sm:text-sm">
                 Per page
-                <SearchSelect size="sm" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Results per page" className="w-full min-w-0 justify-between gap-2 px-3 sm:w-auto sm:min-w-20">
+                <SearchSelect size="sm" value={criteria.perPage} onValueChange={(value) => update({ perPage: Number(value) })} aria-label="Results per page" className="w-full min-w-0 justify-between gap-1 px-2.5 sm:w-auto sm:min-w-20 sm:gap-2 sm:px-3">
                   {PER_PAGE_OPTIONS.map((n) => (
                     <option key={n} value={n}>
                       {n}
@@ -1024,7 +869,7 @@ function PropertyListingSearch() {
                 Sort by
                 <SearchSelect
                   size="sm"
-                  className="w-full min-w-0 justify-between gap-2 px-3 max-sm:min-h-10 max-sm:data-[size=default]:h-auto max-sm:*:data-[slot=select-value]:line-clamp-none max-sm:*:data-[slot=select-value]:whitespace-normal sm:w-auto"
+                  className="w-full min-w-0 justify-between gap-1 px-2.5 text-xs sm:w-auto sm:gap-2 sm:px-3 sm:text-sm"
                   value={criteria.sort}
                   onValueChange={(value) => update({ sort: value as PropertySearchCriteria["sort"] })} aria-label="Sort results"
                 >

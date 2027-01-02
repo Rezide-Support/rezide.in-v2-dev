@@ -7,6 +7,7 @@ import { ConfigurationTable, MobileStatusLine, PROJECT_CARD_METRICS, PROJECT_CAR
 import { ConfigurationRangeSheet } from "@/features/projects/configuration-range-sheet";
 import { ProjectMediaButtons } from "@/features/projects/project-media";
 import { ShareButton } from "@/features/properties/share-button";
+import { ShareProjectButton } from "../share-project";
 import { Viewer } from "@/features/properties/detail/media-gallery";
 import { formatAreaRange, formatPriceRange } from "@/features/properties/detail/format";
 import { SaveIconButton } from "@/features/properties/detail/save-actions";
@@ -30,7 +31,7 @@ function Row({ icon: IconCmp, label, children }: { icon: typeof Building2; label
 }
 
 /** Wide project card for account activity and the Similar / Nearby rails. */
-export function ProjectWideCard({ project: p, similar = false }: { project: Project; similar?: boolean }) {
+export function ProjectWideCard({ project: p, similar = false, useProjectSharePopup = false }: { project: Project; similar?: boolean; useProjectSharePopup?: boolean }) {
   const amen = p.amenities.slice(0, 2).join(" · ");
   const extra = p.amenities.length - 2;
   // rezide.in's "Details": the per-configuration table, opened from the Configurations row or the side panel.
@@ -83,7 +84,9 @@ export function ProjectWideCard({ project: p, similar = false }: { project: Proj
             <div className="z-20 flex shrink-0 gap-1 [&_button]:size-9 max-[992px]:absolute max-[992px]:top-2 max-[992px]:right-2 max-[992px]:gap-3 max-[992px]:[&_button]:size-6 max-[992px]:[&_button]:bg-white max-[992px]:[&_button]:p-0 max-[992px]:[&_svg]:size-3.5">
               <SaveIconButton list="shortlist" kind="project" id={p.id} title={p.name} />
               <SaveIconButton list="compare" kind="project" id={p.id} title={p.name} />
-              <ShareButton iconOnly title={p.name} path={projectPath(p)} className="size-9 border-transparent" />
+              {useProjectSharePopup
+                ? <ShareProjectButton project={p} className="size-9 border-transparent text-[#747480] hover:text-black min-[993px]:[&_svg]:size-[18px]" />
+                : <ShareButton iconOnly title={p.name} path={href} className="size-9 border-transparent" />}
             </div>
           </div>
           <div className="mt-2 max-[992px]:mt-4 max-[992px]:space-y-4">

@@ -189,7 +189,7 @@ export default function TermsConditionsPage() {
               During the signing process, Rezide may collect personal data
               and other information as described below:
             </p>
-            <p className="mb-2 text-justify text-sm font-normal text-[#6A6A6A]">
+            <div className="mb-2 text-justify text-sm font-normal text-[#6A6A6A]">
               <ul>
                 <li>
                   • We may collect personal data from the members during
@@ -239,7 +239,7 @@ export default function TermsConditionsPage() {
                   permission.
                 </li>
               </ul>
-            </p>
+            </div>
             <h4 className="my-2 text-sm font-semibold text-[#000000]">
               Use of Member&apos;s Personal Data and Other Information
             </h4>
@@ -274,7 +274,7 @@ export default function TermsConditionsPage() {
               data with third parties without any prior notice to you, as
               set forth below -
             </p>
-            <p className="mb-2 text-justify text-sm font-normal text-[#6A6A6A]">
+            <div className="mb-2 text-justify text-sm font-normal text-[#6A6A6A]">
               <ul>
                 <li>
                   • Subsidiaries: We may share your personal data with our
@@ -300,7 +300,7 @@ export default function TermsConditionsPage() {
                   the public and protect against legal liability.
                 </li>
               </ul>
-            </p>
+            </div>
             <p className="mb-2 text-justify text-sm font-normal text-[#6A6A6A]">
               We do not share your personal data for marketing or
               promotional use without your consent except as part of a

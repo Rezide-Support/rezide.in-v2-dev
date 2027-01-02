@@ -16,8 +16,8 @@ import { initials } from "@/lib/format";
 import { NAV_ITEMS, isNavItemActive } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { usePreferredCity } from "@/stores/preferences";
+import { HEADER_ICON, HEADER_LOGO, menuLink, navLink, navUnderline, signInLink } from "./nav-styles";
 import { useSession } from "@/stores/session";
-import { useRealtorCornerUrl } from "@/lib/realtor-corner";
 
 /** City control. On results pages it also updates the URL so the list follows the city. */
 function HeaderCity({ variant, fullWidth = false, phoneFullWidth = false }: { variant?: "compact" | "bar"; fullWidth?: boolean; phoneFullWidth?: boolean }) {
@@ -106,13 +106,13 @@ function AccountButton({ textOnly = false }: { textOnly?: boolean }) {
     <>
       <Link
         href="/login"
-        className="flex h-9 items-center rounded-full border border-rez-smoke px-3.5 text-[13px] font-semibold hover:bg-rez-cloud md:hidden"
+        className={cn("flex md:hidden", signInLink)}
       >
         Sign in
       </Link>
       <Button asChild variant="secondary" size="icon" aria-label="Sign in" className="max-md:hidden md:order-last md:size-9">
         <Link href="/login">
-          <Icon name="user" size={20} />
+          <Icon name="user" size={HEADER_ICON} />
         </Link>
       </Button>
     </>
@@ -120,7 +120,6 @@ function AccountButton({ textOnly = false }: { textOnly?: boolean }) {
 }
 
 function DesktopNavList({ pathname }: { pathname: string }) {
-  const cornerUrl = useRealtorCornerUrl();
   return (
     <ul className="flex items-center gap-1 whitespace-nowrap">
       {NAV_ITEMS.map((item) => {
@@ -129,24 +128,14 @@ function DesktopNavList({ pathname }: { pathname: string }) {
           <li key={item.id} className={cn("items-center", active ? "flex" : "hidden lg:flex")}>
             {item.separatorBefore && <span aria-hidden className="mx-1.5 hidden h-[18px] w-px bg-rez-smoke lg:block" />}
             <Link
-              href={item.id === "corner" ? cornerUrl : item.href}
-              {...(item.id === "corner" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              scroll={false}
+              href={item.href}
+              // Realtor Corner has its own header, so it opens from the top.
+              scroll={item.id === "corner"}
               aria-current={active ? "page" : undefined}
-              className={cn(
-                // Tighter on narrower screens so the five links never run over the city divider or the account buttons.
-                "relative flex h-12 items-center px-3 text-[13px] tracking-[0.06em] uppercase transition-colors md:text-xs lg:px-2 xl:px-3 min-[1536px]:px-4",
-                active ? "font-bold text-black" : "font-medium text-rez-graphite hover:text-black",
-              )}
+              className={navLink(active)}
             >
               {item.label}
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute inset-x-3 bottom-[9px] h-[3px] origin-center rounded-full bg-rez-mocaccino transition-transform duration-300 ease-rez lg:inset-x-2 xl:inset-x-3 min-[1536px]:inset-x-4",
-                  active ? "scale-x-100" : "scale-x-0",
-                )}
-              />
+              <span aria-hidden className={navUnderline(active)} />
             </Link>
           </li>
         );
@@ -156,7 +145,6 @@ function DesktopNavList({ pathname }: { pathname: string }) {
 }
 
 function MobileNavList({ pathname, onNavigate }: { pathname: string; onNavigate: () => void }) {
-  const cornerUrl = useRealtorCornerUrl();
   return (
     <ul className="flex flex-col gap-1">
       {NAV_ITEMS.map((item) => {
@@ -164,15 +152,12 @@ function MobileNavList({ pathname, onNavigate }: { pathname: string; onNavigate:
         return (
           <li key={item.id}>
             <Link
-              href={item.id === "corner" ? cornerUrl : item.href}
-              {...(item.id === "corner" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              scroll={false}
+              href={item.href}
+              // Realtor Corner has its own header, so it opens from the top.
+              scroll={item.id === "corner"}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-12 items-center rounded-full px-4 text-[13px] tracking-[0.06em] uppercase hover:bg-rez-cloud",
-                active ? "bg-rez-cloud font-bold" : "font-medium",
-              )}
+              className={menuLink(active)}
             >
               {item.label}
             </Link>
@@ -221,8 +206,8 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
       </Suspense>
       <div className="mx-auto flex h-16 max-w-[1344px] items-center gap-2 px-4 max-sm:group-has-[.realtor-mobile-header]/realtor-header:hidden sm:gap-5 md:h-16 md:px-8 lg:gap-3 xl:gap-5">
         <Link href="/" scroll={false} aria-label="Rezide home" className="flex shrink-0 items-center text-black">
-          <Logo height={16} className="sm:hidden" />
-          <Logo height={20} className="hidden sm:block" />
+          <Logo height={HEADER_LOGO.phone} className="sm:hidden" />
+          <Logo height={HEADER_LOGO.wide} className="hidden sm:block" />
         </Link>
 
         <div className="flex min-w-0 shrink items-center gap-3 max-md:hidden max-lg:group-has-[[data-team-profile-header]]/realtor-header:hidden sm:-ml-2">
@@ -270,7 +255,7 @@ export function SiteHeader({ compact = false }: { compact?: boolean } = {}) {
                 <Link
                   href="/compare"
                   onClick={close}
-                  className="flex h-12 items-center rounded-full px-4 text-[13px] font-medium tracking-[0.06em] uppercase hover:bg-rez-cloud"
+                  className={menuLink(false)}
                 >
                   Compare
                 </Link>

@@ -280,25 +280,25 @@ type AuthCardProps = {
  * Next keeps visited pages mounted but hidden (cacheComponents → React Activity), state included.
  * After a sign-in the card holds "Signed in. Taking you to…", so signing out and opening the login
  * page again showed that stale message first. Once a sign-in has finished, hiding the page starts the
- * card afresh; a flow still in progress (number typed, OTP step) is kept as before.
+ * card afresh. Sign-up also starts fresh after leaving the page. An unfinished sign-in is preserved.
  */
-export function AuthCard(props: AuthCardProps) {
+export function AuthCard({ mode }: AuthCardProps) {
   const [run, setRun] = useState(0);
   const signedIn = useRef(false);
   // A layout-effect cleanup runs as Activity hides the page, before it can be shown again (Next's
   // "Preserving UI state" guide).
   useLayoutEffect(
     () => () => {
-      if (!signedIn.current) return;
+      if (mode !== "signup" && !signedIn.current) return;
       signedIn.current = false;
       setRun((r) => r + 1);
     },
-    [],
+    [mode],
   );
   return (
     <AuthCardFlow
       key={run}
-      {...props}
+      mode={mode}
       audience="customer"
       onSignedIn={() => {
         signedIn.current = true;

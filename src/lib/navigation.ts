@@ -21,7 +21,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "projects", label: "Projects", href: "/projects", match: ["/projects"] },
   { id: "list", label: "List Property", href: "/list-property", match: ["/list-property"] },
   { id: "realtor", label: "Find Realtor", href: "/brokers", match: ["/brokers"] },
-  { id: "corner", label: "Realtor Corner", href: "/realtor-corner", match: ["/realtor-corner"], separatorBefore: true },
+  { id: "corner", label: "Realtor Corner", href: "/realtors", match: ["/realtors"], separatorBefore: true },
 ];
 
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
@@ -45,7 +45,7 @@ export const FOOTER_COLUMNS: { label: string; href?: string }[][] = [
   [{ label: "About Us", href: "/about" },
   //  { label: "Careers" },
   //  { label: "Blog" },
-   { label: "Learning center", href:"https://brokers.rezide.in/learning-center" }],
+   { label: "Learning center", href: "/realtors/learning-center" }],
   // Phones lay this group out in two columns, row by row: Support | Privacy Policy, Terms of use | Cookies Policy.
   [
     // { label: "Support" },

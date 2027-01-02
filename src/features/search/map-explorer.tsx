@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { MAX_MAP_ZOOM, MIN_MAP_ZOOM, mapFiltersFor, type CityBoundary, type MapBoundary, type MapItem, type MapFilters } from "@/services/map-search";
 import type { Intent, LatLng, Property, PropertyCategory } from "@/types/models";
 import LeafletMap, { type MapPoint, type MapView } from "./leaflet-map";
-import { clusterArea, clusterMembers, distanceMetres, mapItemId, type ClusterFocus } from "./map-focus";
+import { clusterArea, clusterMembers, distanceMetres, loadH3, mapItemId, needsH3, type ClusterFocus } from "./map-focus";
 import { escapeHtml, toMapPoints } from "./map-popup";
 import { MIN_STEP_PX, drawnPolygon, type ScreenPoint } from "./map-draw";
 export type MapResultsState = { city: string; items: MapItem[]; loading: boolean; error: string | null; capped: boolean };
@@ -152,9 +152,9 @@ export default function MapExplorer({
   }, [points, highlightedProperty, context]);
 
   const focusCluster = useCallback(
-    (point: MapPoint) => {
+    (point: MapPoint, h3?: Awaited<ReturnType<typeof loadH3>>) => {
       if (!map) return;
-      const area = clusterArea(point.clusterId, point.position, map.getZoom(), point.bounds);
+      const area = clusterArea(point.clusterId, point.position, map.getZoom(), point.bounds, h3);
       const square = L.latLng(area.center).toBounds(area.radius * 2);
       const others = items.filter((i: MapItem) => i.type !== "cluster");
       const next: ClusterFocus = { ...area, count: point.count ?? 0, separate: area.exact ? new Set() : new Set(clusterMembers(others, area).map(mapItemId)) };
@@ -171,10 +171,33 @@ export default function MapExplorer({
     [map, items, searchView],
   );
 
+  // A tap that waits for the H3 library counts only while nothing else has happened on the map.
+  const lastAction = useRef(0);
+  useEffect(() => {
+    if (!map) return;
+    const act = () => {
+      lastAction.current++;
+    };
+    map.on("movestart click", act);
+    return () => {
+      act();
+      map.off("movestart click", act);
+    };
+  }, [map, filters]);
+
   const onPointClick = (point: MapPoint) => {
     if (!map) return;
+    const action = ++lastAction.current;
     // At the deepest zoom a cluster can't split further, so its popup shows instead.
-    if (point.kind === "cluster" && point.expansionZoom !== null && map.getZoom() < MAX_MAP_ZOOM) focusCluster(point);
+    if (point.kind === "cluster" && point.expansionZoom !== null && map.getZoom() < MAX_MAP_ZOOM) {
+      if (needsH3(point.clusterId, point.bounds)) {
+        map.closePopup();
+        // Without the library (it failed to load), the area is approximate.
+        void loadH3().catch(() => undefined).then((h3) => {
+          if (lastAction.current === action) focusCluster(point, h3);
+        });
+      } else focusCluster(point);
+    }
     if (point.kind === "project" && point.expansionZoom !== null) map.setView(point.position, Math.min(MAX_MAP_ZOOM, map.getZoom() + 2), { animate: true });
   };
 

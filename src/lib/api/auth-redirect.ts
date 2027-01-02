@@ -8,3 +8,14 @@ export function signInPathFor(pathname: string, search = ""): string | null {
   const next = encodeURIComponent(`${pathname}${search}`);
   return pathname.startsWith("/dashboard") ? `/login?role=realtor&next=${next}` : `/login?next=${next}`;
 }
+
+/** Pages that show only the signed-in user's own data, so nothing is left to show after sign-out. */
+const PRIVATE_PREFIXES = ["/account", "/dashboard"];
+
+/**
+ * Where the user goes after choosing Logout: the home page from a private page, otherwise null,
+ * meaning they stay on the page they are on (it re-renders as signed out).
+ */
+export function pathAfterSignOut(pathname: string): string | null {
+  return PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? "/" : null;
+}

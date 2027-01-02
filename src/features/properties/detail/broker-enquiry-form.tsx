@@ -17,7 +17,7 @@ import { errorMessage } from "@/lib/api/client";
 import { personName } from "@/lib/validation";
 import { sendBrokerEnquiry } from "@/services/mutations";
 import { useSession } from "@/stores/session";
-import { PROPERTY_INTENTS, type LeadListing } from "./lead-form";
+import { PROPERTY_INTENTS, type LeadListing } from "./lead-options";
 
 const schema = z.object({
   fname: personName("full name"),

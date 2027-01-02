@@ -119,6 +119,39 @@ describe("activity endpoints", () => {
     expect(JSON.parse(lookups[0].data).ids).toEqual([p1, p2]);
   });
 
+  it.each([
+    ["viewed", "/user/statistic/last/visit/u1", "visits"],
+    ["shortlisted", "/shortlist/user/statistic/u1", "shortlist"],
+  ] as const)("loads the %s tab's properties and projects at the same time (PERF-87)", async (tab, url, field) => {
+    const propertyId = "507f1f77bcf86cd799439021";
+    const projectId = "507f1f77bcf86cd799439022";
+    const bareId = "507f1f77bcf86cd799439023";
+    const rows: Record<string, object[]> = {
+      sale: [{ listing: { ...listing(propertyId), listing_details: { bhk: bareId } }, timestamp: "2026-11-01T10:00:00Z" }],
+      rent: [],
+      project: [{ type: "project", listing_id: projectId, timestamp: "2026-11-02T10:00:00Z" }],
+    };
+    backend.onGet(url).reply((config) => [200, { result: { [field]: rows[config.params.type] } }]);
+    // The listings answer only once the projects were asked for (or after a second, if they never are).
+    let projectsAsked = () => {};
+    const asked = new Promise<boolean>((resolve) => {
+      projectsAsked = () => resolve(true);
+    });
+    let together = false;
+    backend.onPost("/Inventory/listing/ids").reply(async () => {
+      together = await Promise.race([asked, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);
+      return [200, { data: [listing(propertyId)] }];
+    });
+    backend.onPost("/Inventory/project/filter/new").reply((config) => {
+      if (JSON.parse(config.data).ids?.includes(projectId)) projectsAsked();
+      return [200, { data: [{ _id: projectId, project_name: "Project One", developer_name: "Developer", city: "Mumbai", locality: "Worli" }] }];
+    });
+
+    // Newest first, whichever part finished first.
+    await expect(getActivity(tab, USER)).resolves.toMatchObject([{ kind: "project", projectId }, { kind: "property", propertyId }]);
+    expect(together).toBe(true);
+  });
+
   it("loads a tab's listings a few at a time, not all at once (FE-10)", async () => {
     // Real 24-character backend ids: the lookup skips anything else.
     const ids = Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(24, "a"));

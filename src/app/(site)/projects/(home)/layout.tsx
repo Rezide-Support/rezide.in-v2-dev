@@ -5,7 +5,7 @@ import { ProjectsHero, ProjectsHeroView } from "@/features/home/home-hero";
 export default function ProjectsHomeLayout({ children }: LayoutProps<"/projects">) {
   return (
     <>
-      <Suspense fallback={<ProjectsHeroView status="uc" />}>
+      <Suspense fallback={<ProjectsHeroView status="uc" placeholder />}>
         <ProjectsHero />
       </Suspense>
       {children}

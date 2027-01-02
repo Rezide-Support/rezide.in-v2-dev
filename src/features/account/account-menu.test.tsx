@@ -69,7 +69,25 @@ describe("header account menu", () => {
     expect(within(menu).getByRole("menuitem", { name: "Offers" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("signs out and goes home from Logout", async () => {
+  it("signs out and stays on a public page from Logout", async () => {
+    const signOut = vi.fn();
+    const original = useSessionStore.getState().signOut;
+    const path = nav.pathname;
+    useSessionStore.setState({ signOut });
+    nav.pathname = "/properties";
+    try {
+      const menu = await open();
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Logout" }));
+      expect(signOut).toHaveBeenCalledOnce();
+      expect(nav.push).not.toHaveBeenCalled();
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    } finally {
+      useSessionStore.setState({ signOut: original });
+      nav.pathname = path;
+    }
+  });
+
+  it("signs out and goes home from Logout on a private page", async () => {
     const signOut = vi.fn();
     const original = useSessionStore.getState().signOut;
     useSessionStore.setState({ signOut });

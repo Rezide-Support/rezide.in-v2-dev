@@ -1,6 +1,7 @@
 import { api } from "@/lib/api/client";
 import { mapLimited } from "@/lib/arrays";
-import type { ActivityItem, ActivityTab, Intent, Project } from "@/types/models";
+import type { ActivityItem, ActivityTab, Project } from "@/types/models";
+import { rowId, SHORTLIST, VIEWED, type ActivityUser } from "./activity-requests";
 import { toBackendPhone } from "./auth";
 import { isObjectId, toProperty, type BackendListing } from "./property-mapper";
 import { getProjectsByIds } from "./projects";
@@ -12,21 +13,14 @@ import { BACKEND_ID_PATTERN } from "@/lib/ids";
  * dashboard and listing page. Rows that carry listings are read on this app's
  * server (src/app/api/account/activity), so a withheld price never reaches the
  * browser. Contract: docs/API.md → Customer account.
+ *
+ * This file is the server's side; the browser's requests are in ./activity-requests (performance audit PERF-95).
  */
 
-const isServer = typeof window === "undefined";
+export { fetchActivity, fetchShortlistIds, fetchViewedIds, recordView, setShortlisted, type ActivityUser } from "./activity-requests";
 
 /** One backend page per activity type, as on rezide.in. */
 export const ACTIVITY_LIMIT = 24;
-
-const SHORTLIST = (userId: string) => `/shortlist/user/statistic/${encodeURIComponent(userId)}`;
-const VIEWED = (userId: string) => `/user/statistic/last/visit/${encodeURIComponent(userId)}`;
-
-/** Who the activity belongs to. Shared rows are found by phone, the others by id. */
-export type ActivityUser = { id: string; phone?: string };
-
-/** How the backend names a listing's purpose in shortlist and view records. */
-const listingType = (intent: Intent) => (intent === "rent" ? "rent" : "sale");
 
 /* ---------------- Mapping ---------------- */
 
@@ -44,12 +38,6 @@ type ActivityRow = {
 };
 
 const rowDate = (row: ActivityRow) => row.timestamp ?? row.createdAt;
-
-function rowId(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object" && "_id" in value && typeof value._id === "string") return value._id;
-  return undefined;
-}
 
 function listingOf(row: ActivityRow): BackendListing | null {
   if (row.listing?._id) return row.listing;
@@ -227,6 +215,15 @@ async function withFullProjects(rows: ActivityRow[]): Promise<ActivityRow[]> {
   });
 }
 
+/** Full records for a tab's rows. Properties and projects don't depend on each other, so both load at once (PERF-87). */
+async function withFullRecords(rows: ActivityRow[]): Promise<ActivityRow[]> {
+  const [properties, projects] = await Promise.all([
+    withFullListings(rows.filter((row) => row.type !== "project")),
+    withFullProjects(rows.filter((row) => row.type === "project")),
+  ]);
+  return [...properties, ...projects];
+}
+
 /** A share row. `listing_id` comes populated, but only `_id` is used, as on rezide.in. */
 type SharedRow = { listing_id?: { _id?: string } | string | null; createdAt?: string };
 
@@ -264,10 +261,7 @@ export async function getActivity(tab: ActivityTab, user: ActivityUser): Promise
         });
         return (data.result?.visits ?? []).map((row) => ({ ...row, type: row.type ?? type }));
       }));
-      const latest = latestPerEntity(rows.flat());
-      const properties = await withFullListings(latest.filter((row) => row.type !== "project"));
-      const projects = await withFullProjects(latest.filter((row) => row.type === "project"));
-      return toActivityItems([...properties, ...projects]);
+      return toActivityItems(await withFullRecords(latestPerEntity(rows.flat())));
     }
     case "shortlisted": {
       const rows = await Promise.all(["sale", "rent", "project"].map(async (type) => {
@@ -276,62 +270,11 @@ export async function getActivity(tab: ActivityTab, user: ActivityUser): Promise
         });
         return (data.result?.shortlist ?? []).map((row) => ({ ...row, type: row.type ?? type }));
       }));
-      const latest = latestPerEntity(rows.flat());
-      const properties = await withFullListings(latest.filter((row) => row.type !== "project"));
-      const projects = await withFullProjects(latest.filter((row) => row.type === "project"));
-      return toActivityItems([...properties, ...projects]);
+      return toActivityItems(await withFullRecords(latestPerEntity(rows.flat())));
     }
     case "shared":
       return toActivityItems(await sharedRows(user.phone));
     case "rejected":
       return toActivityItems(await sharedRows(user.phone, "reject"));
   }
-}
-
-/** One account tab: the browser goes through /api/account/activity. */
-export async function fetchActivity(tab: ActivityTab, user: ActivityUser): Promise<ActivityItem[]> {
-  if (!user.id) return [];
-  if (isServer) return getActivity(tab, user);
-  const { data } = await api.get<ActivityItem[]>("/api/account/activity", {
-    // This app's own route, not the backend: no base URL.
-    baseURL: "",
-    params: { tab, userId: user.id, phone: user.phone },
-  });
-  return data;
-}
-
-/* ---------------- Shortlist and views (browser) ---------------- */
-
-/** The ids of the user's shortlisted listings and projects. */
-export async function fetchShortlistIds(userId: string): Promise<string[]> {
-  const { data } = await api.get<{ result?: { shortlist?: { listing_id?: unknown; project_id?: unknown }[] } }>(SHORTLIST(userId));
-  return (data.result?.shortlist ?? []).flatMap((row) => {
-    const id = rowId(row.project_id) ?? rowId(row.listing_id);
-    return id ? [id] : [];
-  });
-}
-
-/** The ids of listings the user has opened, for the "Viewed" mark on cards. */
-export async function fetchViewedIds(userId: string): Promise<string[]> {
-  const { data } = await api.get<{ result?: { visits?: { listing_id?: unknown; listing?: { _id?: string } | null }[] } }>(VIEWED(userId));
-  return (data.result?.visits ?? []).flatMap((r) => {
-    const id = rowId(r.listing_id) ?? r.listing?._id;
-    return id ? [id] : [];
-  });
-}
-
-/**
- * Adds a listing, or a project ("project", as rezide.in's project cards send it), to the shortlist
- * or removes it. The backend can answer 200 without doing it, so that fails too.
- */
-export async function setShortlisted(userId: string, listingId: string, intent: Intent | "project", shortlisted: boolean): Promise<void> {
-  const { data } = await api.post<{ status?: string }>(SHORTLIST(userId), undefined, {
-    params: { listing_id: listingId, action: shortlisted ? "add" : "remove", type: intent === "project" ? "project" : listingType(intent) },
-  });
-  if (data.status !== "success") throw new Error("The shortlist wasn't updated.");
-}
-
-/** Records that the user opened a listing. */
-export async function recordView(userId: string, listingId: string, intent: Intent | "project"): Promise<void> {
-  await api.post(VIEWED(userId), undefined, { params: { listing_id: listingId, type: intent === "project" ? "project" : listingType(intent) } });
 }

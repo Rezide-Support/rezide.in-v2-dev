@@ -36,10 +36,14 @@ async function PrefetchedSearch({ searchParams }: { searchParams: PageProps<"/pr
   );
 }
 
-/** Results depend on the query string, so the interactive view streams inside Suspense. */
+/**
+ * Results depend on the query string, so the interactive view streams inside Suspense. The fallback is
+ * taller than the screen, so the footer waits below it instead of jumping down when the results
+ * arrive (performance audit PERF-54).
+ */
 export default function ProjectSearchPage({ searchParams }: PageProps<"/projects/search">) {
   return (
-    <Suspense fallback={<div className="mx-auto h-[60vh] w-full max-w-[1280px] animate-pulse px-4 pt-40" aria-busy="true" />}>
+    <Suspense fallback={<div className="mx-auto h-[200vh] w-full max-w-[1280px] animate-pulse px-4 pt-40" aria-busy="true" />}>
       <PrefetchedSearch searchParams={searchParams} />
     </Suspense>
   );

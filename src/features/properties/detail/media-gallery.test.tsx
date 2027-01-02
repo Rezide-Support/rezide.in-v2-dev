@@ -216,7 +216,7 @@ describe("Listing locality", () => {
   // Off screen: the same loading states as before, and no requests or map.
   expect(screen.getByText("Loading locality…")).toBeInTheDocument();
   expect(screen.getByText("Loading landmarks…")).toBeInTheDocument();
-  expect(screen.getByText("Loading map?")).toBeInTheDocument();
+  expect(screen.getByText("Loading map…")).toBeInTheDocument();
   expect(screen.queryByTestId("marker-map")).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
   // Scrolled near: everything loads.

@@ -85,8 +85,13 @@ function PropertyCardRealtorFooter({ property: p, listing, canContact }: {
 }
 
 /** Existing shared property card, restyled to match the Rezide listing card. */
-export function PropertyCard({ property: p, priority, layout = "stack" }: { property: Property; priority?: boolean; layout?: "stack" | "row" }) {
+export function PropertyCard({ property: p, priority, layout = "stack", updatedInRealtorRow = false }: { property: Property; priority?: boolean; layout?: "stack" | "row"; updatedInRealtorRow?: boolean }) {
   const row = layout === "row";
+  const showUpdatedInRealtorRow = row && updatedInRealtorRow;
+  const updated = <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite">
+    <p>Updated</p>
+    <p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "NA"}</p>
+  </div>;
   const rent = p.intent === "rent", path = propertyHref(p);
   const realListing = BACKEND_ID_PATTERN.test(p.id);
   const listing = realListing ? { id: p.id, firmId: p.realtorFirmId || "", brokerId: p.realtorId, name: p.title, path } : undefined;
@@ -107,19 +112,31 @@ export function PropertyCard({ property: p, priority, layout = "stack" }: { prop
       </div>
     </div>
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className={cn("flex flex-1 flex-col gap-3 px-4 py-3", row && "md:gap-2 md:px-3 md:py-2")}>
-        <div className="flex items-start justify-between gap-2">
+      <div className={cn(
+        "flex flex-1 flex-col gap-3 px-4 py-3",
+        row && "md:gap-2 md:px-3 md:py-2",
+        showUpdatedInRealtorRow && "md:justify-between md:gap-3 md:py-3",
+      )}>
+        <div className={cn("flex items-start justify-between gap-2", showUpdatedInRealtorRow && "md:mb-3")}>
           <div className="min-w-0 flex-1"><h3 title={p.title || "Property listing"} className="truncate text-base leading-6 font-semibold"><Link href={path} className="no-underline">{p.title || "Property listing"}</Link></h3>{!row && <p className="text-xs leading-4 font-medium break-words text-rez-graphite">{propertyCardLocation(p)}</p>}</div>
-          <div className="shrink-0 text-right text-xs leading-4 text-rez-graphite"><p>Updated</p><p className="mt-0.5 text-[12px] font-semibold text-black">{p.updatedAt && !Number.isNaN(Date.parse(p.updatedAt)) ? formatDate(p.updatedAt) : "NA"}</p></div>
+          {!showUpdatedInRealtorRow && updated}
         </div>
         <Link href={path} className="flex flex-wrap items-center justify-between gap-2 cursor-pointer no-underline">
           <div><p className="text-lg leading-7 font-semibold">{priceLabel(p)}</p>{!p.priceHidden && p.price > 0 && (rent ? (p.securityDeposit ? <p className="text-xs leading-4 font-medium text-rez-graphite">Deposit: {depositLabel(p.securityDeposit)}</p> : null) : <p className="text-xs leading-4 font-medium text-rez-graphite">{p.ratePerSqft ? `₹ ${formatNumber(p.ratePerSqft)} per sqft` : formatRate(p.price, p.areaSqft, rent)}</p>)}</div>
           <span className="max-w-full rounded-md bg-gray-100 px-2 py-1 text-[10.4px] break-words lg:text-sm">{p.areaBasis}: {p.areaSqft ? `${formatAreaNumber(p.areaSqft)} sqft` : "NA"}</span>
         </Link>
-        <dl className="grid grid-cols-4 rounded-md bg-[#F3F4F6] py-2">
-          {features.map(feature => <div key={feature.label} className="flex min-w-0 flex-col items-center gap-1 px-2 text-center"><dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt><dd className="text-xs leading-4 [overflow-wrap:anywhere]">{listingFactLabel(feature.value)}</dd></div>)}
+        <dl className="flex gap-1.5 overflow-x-auto rounded-md bg-[#F3F4F6] px-2 py-2">
+          {features.map(feature => (
+            <div key={feature.label} className="flex flex-[1_0_auto] flex-col items-center gap-1 text-center">
+              <dt><feature.Icon className="size-6 text-[#777783]" aria-hidden /><span className="sr-only">{feature.label}</span></dt>
+              <dd className="text-[11px] leading-4 whitespace-nowrap sm:text-xs">{listingFactLabel(feature.value)}</dd>
+            </div>
+          ))}
         </dl>
-        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite"><div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} listing={listing} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div></div>}
+        {row && <div className="flex justify-between gap-3 text-xs leading-4 text-rez-graphite">
+          <div className="min-w-0"><p>Listing Realtor</p><p className="mt-0.5 truncate text-xs font-semibold text-black [&_button]:block [&_button]:max-w-full [&_button]:truncate"><RealtorProfilePopup requireSignIn lookupId={p.realtorId} purpose={p.intent === "rent" ? "rent" : "sale"} label={p.realtorFirm || "Listing realtor"} listing={listing} known={p.realtorProfile ? { profile: p.realtorProfile, firmName: p.realtorFirm, firmId: p.realtorFirmId } : undefined} /></p></div>
+          {showUpdatedInRealtorRow && updated}
+        </div>}
       </div>
       {!row && <PropertyCardRealtorFooter property={p} listing={listing} canContact={canContact} />}
     </div>

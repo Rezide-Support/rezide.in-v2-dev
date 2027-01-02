@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { accountQueries } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { setShortlisted } from "@/services/activity";
+import { setShortlisted } from "@/services/activity-requests";
 import { COMPARE_LIMIT, useIsSaved, useSavedStore, type SavedKind, type SavedList } from "@/stores/saved";
 import { useSession } from "@/stores/session";
 import { useOpenSignIn } from "@/features/auth/sign-in-modal";

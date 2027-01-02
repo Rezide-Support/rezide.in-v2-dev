@@ -68,7 +68,7 @@ export function CreditsPage() {
         title="View Credits"
         actions={
           <Button asChild className="h-10 px-5 text-[max(12px,calc(15px*var(--property-type-scale,1)))]">
-            <Link href="/realtor-corner#pricing">
+            <Link href="/realtors/pricing">
               <Icon name="plus" size={18} /> Buy Credits
             </Link>
           </Button>

@@ -63,7 +63,7 @@ export function FirmProfileView({ slug }: { slug: string }) {
               </section>
 
               <dl className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3">
-                <Fact label="Operating since">{firm.since || "Not provided"}</Fact>
+                <Fact label="Operating since">{firm.since || "NA"}</Fact>
                 <Fact label="Team size">{firm.teamSize}</Fact>
                 <Fact label="Address">
                   <AddressDialog title="Registered address" address={firm.address} />

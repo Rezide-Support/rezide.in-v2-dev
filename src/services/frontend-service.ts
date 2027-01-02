@@ -162,6 +162,8 @@ export type ServiceListingDetail = ServiceListingCard & {
   };
   visit: { day: string | null; particularDay: string | null; startTime: string | null; endTime: string | null; occupancy: string | null };
   rooms: { name: string; length: number | null; breadth: number | null; area: number | null }[];
+  /** The unit's configuration ("A-3BHK-1276"); older services don't send it. */
+  configuration?: { id: string; name: string } | null;
   projectInfo: {
     id: string;
     name: string | null;
@@ -583,13 +585,15 @@ export function toListingDetailRecord(d: ServiceListingDetail): BackendListing {
 /** The service's ISO time ("2024-02-24T10:00:00.000Z", read from zone-less text as UTC) as that text again. */
 const backendTime = (iso: string | null) => (iso ? iso.replace("T", " ").replace(/Z$/, "") : undefined);
 
-/** A live listing's page from the service (by id or listing code). */
-export async function serviceListingDetail(id: string): Promise<Property> {
+/** A live listing's page from the service (by id or listing code), with its unit's configuration when it has a name. */
+export async function serviceListingDetail(id: string): Promise<{ property: Property; configuration: { id: string; name: string } | null }> {
   const { data } = await frontendService.get<{ data: ServiceListingDetail }>(`/v2/customers/listings/${encodeURIComponent(id)}`);
   const d = data?.data;
   if (!d?.id) throw new ApiError("Couldn't load this listing.", 502);
   // The service builds the enquiry reference from the parts the owner shows only.
-  return { ...toProperty(toListingDetailRecord(d)), ...realtorOf(d), enquiryReference: d.enquiryReference ?? undefined };
+  const property = { ...toProperty(toListingDetailRecord(d)), ...realtorOf(d), enquiryReference: d.enquiryReference ?? undefined };
+  const name = d.configuration?.name?.trim();
+  return { property, configuration: name && d.configuration?.id ? { id: d.configuration.id, name } : null };
 }
 
 /* ---------------- Developers ---------------- */

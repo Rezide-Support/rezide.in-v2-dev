@@ -14,10 +14,12 @@ import { Icon } from "@/components/brand/icon";
 import { LinkTabs } from "@/components/common/link-tabs";
 import { Button } from "@/components/ui/button";
 import {
+  defaultProjectCriteria,
+  defaultPropertyCriteria,
   projectSearchHref,
   propertySearchHref,
 } from "@/features/search/criteria";
-import { useSearchSuggestions } from "@/features/search/use-search-suggestions";
+import { useSearchSuggestions, type SuggestionCheck } from "@/features/search/use-search-suggestions";
 import { isSymbolOnlySearch, SYMBOL_ONLY_SEARCH_ERROR } from "@/features/search/search-term";
 import { HeroSuggestions } from "@/features/search/hero-suggestions";
 import { usePauseOffscreen } from "@/lib/use-pause-offscreen";
@@ -30,7 +32,7 @@ import {
   projectsHomeHref,
   propertiesHomeHref,
 } from "@/lib/home-routes";
-import { HERO_IMAGES, type HeroKey } from "@/content/media";
+import { HERO_IMAGES, heroLoader, type HeroKey } from "@/content/media";
 import { usePreferredCity } from "@/stores/preferences";
 import type { Intent, ProjectStatus, PropertyCategory } from "@/types/models";
 
@@ -49,25 +51,29 @@ const PROJECT_SUGGESTIONS: readonly SuggestionKind[] = [
   "other",
 ];
 
-function HeroPhoto({ heroKey }: { heroKey: HeroKey }) {
-  const hero = HERO_IMAGES[heroKey];
+/** `photo: null`: the same dark background without a photo, for the placeholders. */
+function HeroPhoto({ photo }: { photo: HeroKey | null }) {
+  const hero = photo && HERO_IMAGES[photo];
   return (
     <div className="hero-photo absolute inset-0 overflow-hidden">
       {/* Keyed so only the active photo is requested; the fade replays when the tab changes. */}
-      <div
-        key={heroKey}
-        className="hero-photo-frame absolute inset-0 animate-in duration-500 fade-in"
-      >
-        <Image
-          src={hero.src}
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          quality={70}
-          className="ken-burns object-cover grayscale"
-        />
-      </div>
+      {hero && (
+        <div
+          key={photo}
+          className="hero-photo-frame absolute inset-0 animate-in duration-500 fade-in"
+        >
+          <Image
+            src={hero.src}
+            loader={heroLoader(hero.src)}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            quality={70}
+            className="ken-burns object-cover grayscale"
+          />
+        </div>
+      )}
       <div
         aria-hidden
         className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.42)_0%,rgba(0,0,0,.36)_50%,rgba(0,0,0,.48)_100%)]"
@@ -95,6 +101,7 @@ function HeroShell({
   footer,
   fluid = false,
   projectLayout = false,
+  placeholder = false,
 }: {
   heroKey: HeroKey;
   title: string;
@@ -103,6 +110,8 @@ function HeroShell({
   /** Sizes follow the screen width (the projects home): smaller on laptops, full size on big monitors; phones unchanged. */
   fluid?: boolean;
   projectLayout?: boolean;
+  /** No photo: the page's own hero is on its way (see PropertiesHeroView). */
+  placeholder?: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
   usePauseOffscreen(section);
@@ -120,7 +129,7 @@ function HeroShell({
           : "md:min-h-[calc(560px*var(--property-space-scale,1))] md:pt-[calc(88px*var(--property-space-scale,1))] md:pb-20",
       )}
     >
-      <HeroPhoto heroKey={heroKey} />
+      <HeroPhoto photo={placeholder ? null : heroKey} />
       <div
         className={cn(
           "hero-content relative flex w-full flex-col items-center gap-5",
@@ -174,6 +183,7 @@ function SearchRow({
   fluid = false,
   scope = "all",
   projectLayout = false,
+  check,
 }: {
   label: string;
   placeholder: string;
@@ -186,6 +196,8 @@ function SearchRow({
   /** Field and button sizes follow the screen width (the projects home); phones unchanged. */
   fluid?: boolean;
   projectLayout?: boolean;
+  /** The search a pick runs: suggested projects it would find nothing for are left out. */
+  check?: SuggestionCheck;
 }) {
   const [q, setQ] = useState("");
   const [invalidSearch, setInvalidSearch] = useState(false);
@@ -196,7 +208,7 @@ function SearchRow({
   const listId = useId();
   const symbolOnly = isSymbolOnlySearch(q);
   const searchError = symbolOnly ? SYMBOL_ONLY_SEARCH_ERROR : invalidSearch ? "Enter a search term." : null;
-  const { suggestions } = useSearchSuggestions(symbolOnly ? "" : q, { city, kinds, scope });
+  const { suggestions } = useSearchSuggestions(symbolOnly ? "" : q, { city, kinds, scope, check });
   const showList = open && !symbolOnly && suggestions.length > 0;
 
   const pick = (s: SearchSuggestion) => {
@@ -316,9 +328,6 @@ function SearchRow({
 const MOBILE_TABS = "max-sm:border-b max-sm:border-rez-smoke max-sm:[&>ul]:flex max-sm:[&>ul]:w-full max-sm:[&>ul]:flex-nowrap max-sm:[&>ul]:justify-between";
 const MOBILE_TAB = "max-sm:h-8 max-sm:rounded-none max-sm:px-0.5 max-sm:text-[12px] max-sm:font-medium max-sm:text-rez-graphite max-sm:aria-[current=page]:bg-transparent max-sm:aria-[current=page]:font-bold max-sm:aria-[current=page]:text-black max-sm:aria-[current=page]:shadow-[inset_0_-2px_0_var(--rez-mocaccino)]";
 
-/** Short labels for phones, where the full ones don't fit on one row. */
-const SHORT_STATUS: Partial<Record<ProjectStatus, string>> = { uc: "Under Const." };
-
 /** The four promises under the property search card; homes and the commercial tabs differ. */
 const TRUST_BADGES: Record<
   "homes" | "commercial" | "other" | "projects",
@@ -402,18 +411,25 @@ function TrustBadges({ set }: { set: keyof typeof TRUST_BADGES }) {
   );
 }
 
+/**
+ * `placeholder`: shown while the page's own hero is on its way. It has no photo: which page it is
+ * isn't known yet, and a photo here was downloaded as well as the page's own (performance audit PERF-94).
+ */
 export function PropertiesHeroView({
   category,
   intent,
+  placeholder,
 }: {
   category: PropertyCategory;
   intent: Intent;
+  placeholder?: boolean;
 }) {
   const router = useRouter();
   const { city } = usePreferredCity();
   return (
     <HeroShell
       heroKey={category}
+      placeholder={placeholder}
       title="Genuine Listings Only!"
       fluid
       footer={<TrustBadges set={category === "homes" ? "homes" : "commercial"} />}
@@ -441,6 +457,8 @@ export function PropertiesHeroView({
         }
         city={city}
         kinds={PROPERTY_SUGGESTIONS}
+        // Only projects with listings for this tab (Sale / Rent and category).
+        check={{ for: "properties", criteria: defaultPropertyCriteria({ city, intent, category }) }}
         onSearch={(q) =>
           router.push(propertySearchHref({ city, intent, category, q }))
         }
@@ -480,12 +498,14 @@ export function PropertiesHero() {
   );
 }
 
-export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
+/** `placeholder`: as in PropertiesHeroView. */
+export function ProjectsHeroView({ status, placeholder }: { status: ProjectStatus; placeholder?: boolean }) {
   const router = useRouter();
   const { city } = usePreferredCity();
   return (
     <HeroShell
       heroKey={status}
+      placeholder={placeholder}
       title="Homes Every Stage"
       fluid
       projectLayout
@@ -498,21 +518,17 @@ export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
         wrap
         className={cn(MOBILE_TABS, "max-sm:border-b-0")}
         listClassName="max-sm:gap-2 max-sm:px-1.5"
-        itemWrapClassName="max-sm:min-w-0 max-sm:flex-1"
+        // Each tab takes its text's width plus an equal share of the rest, so "Under Construction" fits on one line.
+        itemWrapClassName="max-sm:min-w-0 max-sm:flex-auto"
         itemClassName={cn(
           MOBILE_TAB,
-          "max-sm:justify-center max-sm:text-[clamp(10px,3vw,12px)] max-sm:aria-[current=page]:shadow-none sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]",
+          "max-sm:justify-center max-sm:whitespace-nowrap max-sm:text-[clamp(10px,3vw,12px)] max-sm:aria-[current=page]:shadow-none sm:h-[clamp(38px,2.3vw,40px)] sm:text-[clamp(14px,0.9vw,15px)]",
         )}
         items={PROJECT_STATUS.map((s) => ({
           href: projectsHomeHref(s.id),
           label: (
             <span className={cn("max-sm:relative", s.id === status && "max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-bottom-1.5 max-sm:after:h-0.5 max-sm:after:bg-rez-mocaccino")}>
-              {SHORT_STATUS[s.id] ? (
-                <>
-                  <span className="sm:hidden">{SHORT_STATUS[s.id]}</span>
-                  <span className="max-sm:hidden">{s.label}</span>
-                </>
-              ) : s.label}
+              {s.label}
             </span>
           ),
           active: s.id === status,
@@ -524,6 +540,8 @@ export function ProjectsHeroView({ status }: { status: ProjectStatus }) {
         city={city}
         kinds={PROJECT_SUGGESTIONS}
         scope="developer"
+        // Only projects of this tab's status (Under Construction, Ready to Move, New Launches).
+        check={{ for: "projects", criteria: defaultProjectCriteria({ city, status: [status] }) }}
         fluid
         projectLayout
         onSearch={(q) =>

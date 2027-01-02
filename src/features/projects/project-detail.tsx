@@ -38,7 +38,7 @@ import { useSession } from "@/stores/session";
 /** rezide.in's small square icon buttons beside the name on phones. */
 /** Font Awesome 5 Photo Video (CC BY 4.0), as used in the legacy gallery. */
 function formatViewLabel(label: string) {
-  return label.trim().replace(/\s+/gu, " ").toLowerCase()
+  return label.replace(/\s*\/\s*/g, " / ").trim().replace(/\s+/gu, " ").toLowerCase()
     .replace(/(^|[^\p{L}\p{M}\p{N}'’])(\p{L})/gu, (_, separator: string, letter: string) => separator + letter.toUpperCase());
 }
 
